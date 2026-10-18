@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.1 (final, audited twice, see Appendix C) |
+| Version | 1.2 (audited against PRD v1.1 and decision records 0001-0008, see Appendix C) |
 | Owner | Angel |
 | Project | Final Graduation Task, Part 2, Mobile Task A |
 | Repo | `rota-mobile-app` (monorepo) |
@@ -63,7 +63,7 @@ D-04 to D-18 were settled with Angel before drafting. D-19 and D-20 came out of 
 | ID | Decision | Why |
 |---|---|---|
 | D-04 | **Monorepo** named `rota-mobile-app` with `/app`, `/server`, `/docs`, `/load-tests`. | One README, one link for the submission, one place for the agent to read. |
-| D-05 | **Backend stack:** Node.js, TypeScript, Express, Prisma, PostgreSQL (Neon). Not SQLite. | The task needs pooling, replicas, `EXPLAIN ANALYZE`, two databases, and safe concurrent writes. |
+| D-05 | **Backend stack:** Node.js, TypeScript, Express, Prisma, PostgreSQL. Not SQLite. | The task needs pooling, replicas, `EXPLAIN ANALYZE`, two databases, and safe concurrent writes. Local PostgreSQL for development and tests. The hosted provider is chosen at deploy time (decision record 0001). |
 | D-06 | **Email:** Nodemailer over SMTP. Not Resend. | Resend only delivered to Angel's own address in his tests. |
 | D-07 | **Payments:** Flutterwave in test mode, amounts in **USD cents**. | Flutterwave handles USD better than Paystack. Angel already built a Flutterwave flow. **SPIKE S1** confirms USD works in test mode. |
 | D-08 | **Sign-in:** email and password, plus **magic link**. No Google sign-in. | Magic links reuse the email and deep-link plumbing that invites and reset already need. |
@@ -117,8 +117,8 @@ Versions are pinned at Milestone 0 and written into `AGENTS.md`. Do not guess ve
 **Backend (`/server`)**
 - Node.js, TypeScript, Express
 - Prisma (two generated clients: one for the global database, one for the shards)
-- PostgreSQL on Neon (pooled connection string for the app, direct string for migrations)
-- Redis (ioredis), hosted
+- PostgreSQL (pooled connection string for the app, direct string for migrations; locally both may be the same string)
+- Redis (ioredis): hosted for the deployed app, WSL2 redis-server locally (decision record 0001)
 - BullMQ for background jobs
 - Zod for all validation
 - Pino for logs, Sentry for errors
@@ -129,7 +129,7 @@ Versions are pinned at Milestone 0 and written into `AGENTS.md`. Do not guess ve
 **Hosting**
 - Backend on Render (root directory `/server`)
 - Redis on Railway or Render Key Value
-- Neon for all PostgreSQL databases
+- PostgreSQL databases: native locally, hosted provider chosen at deploy
 
 **Rule:** the app only ever talks to the backend. The app never calls Flutterwave, Redis, or Postgres directly.
 
@@ -207,7 +207,7 @@ The app stores the access token and refresh token only in `expo-secure-store`.
 - AC: On logout, both tokens are deleted from secure store and the persisted query cache is cleared.
 
 **FR-AUTH-03** (M) `Brief: AU-03, IQ-03`
-Access tokens are short-lived JWTs (15 minutes). Refresh tokens are opaque random strings, stored **hashed**, and **rotated on every use**.
+Access tokens are short-lived JWTs (15 minutes). Refresh tokens are opaque random strings (lifetime 30 days), stored **hashed**, and **rotated on every use** (decision record 0005).
 - AC: Each refresh returns a new refresh token and invalidates the old one.
 - AC: Presenting an already-used refresh token revokes that entire token family (all tokens from that login) and returns `401 TOKEN_REUSED`.
 - AC: Each token family belongs to one device session. A stolen access token works for at most 15 minutes unless the session is revoked earlier (see FR-AUTH-04).
@@ -236,6 +236,7 @@ Email verification. New password accounts must verify their email before they ca
 - AC: Sign-up for a new email creates the user (unverified) and sends a verification link (HTTPS landing page, 24-hour single-use token). Opening it verifies the email and logs the user in.
 - AC: Sign-up for an email that already has an account sends that person a short "someone tried to sign up" email with a sign-in link. The API response is identical in both cases.
 - AC: Creating a team and accepting an invite both require a verified email.
+- AC: The verification link uses the existing `/l/magic` landing route. `POST /auth/magic-link/verify` accepts both `MAGIC` and `VERIFY_EMAIL` tokens; the server checks the token type and sets `emailVerifiedAt` (decision record 0002).
 - AC: A test proves an attacker who registers the invited email without verifying it cannot accept the invite.
 
 ### 8.2 Links and deep links
@@ -392,7 +393,7 @@ Each user has server-stored settings:
 
 **FR-SET-02** (M) `Brief: SS-03, IQ-06`
 Conflict rule: **the most recently received change wins, per setting**, using the server's `updatedAt`.
-- AC: Documented in `STATE.md` with its weakness: an edit made offline earlier but uploaded later overrides a newer edit made on another device. The device clock is never used.
+- AC: Documented in `STATE.md` with its weakness: an edit made offline earlier but uploaded later overrides a newer edit made on another device. Settings edits are allowed offline (optimistic, paused while offline and resumed on reconnect, decision record 0006). The device clock is never used.
 
 **FR-SET-03** (M) `Brief: SS-02`
 Changes on one device appear on the others without reinstalling.
@@ -446,7 +447,7 @@ Quiet hours and time zone are enforced by the server in the notification job.
 The user's upcoming shifts (next 30 days) are persisted on the device and shown when offline.
 - AC: An offline banner and a "Last updated <time>" label are visible whenever the data shown came from the cache.
 - AC: Offline shows the **My shifts** view only. The full team schedule needs a connection.
-- AC: Offline mode is **read only**. Create, edit, and swap actions are disabled with a clear message.
+- AC: Offline mode is **read only** except settings edits (FR-SET-02), which are optimistic, paused while offline, and resumed on reconnect (decision record 0006). All other writes (shifts, swaps, team, billing) stay disabled with a clear message.
 - AC: The persisted cache is cleared on logout and on logout-all.
 
 **FR-STATE-01** (M) `Brief: ST-01`
@@ -588,6 +589,7 @@ Interview question answered: the provider sends the same webhook three times. Th
 - Same key and same request: return the stored response. Same key and a different request body: `422 IDEMPOTENCY_KEY_REUSED`.
 - Keys expire after 24 hours.
 - A concurrent duplicate while the first request is still running returns `409 REQUEST_IN_PROGRESS`.
+- A row with response = null older than 2 minutes counts as abandoned. The next request with the same key may retry it (decision record 0004).
 
 ### 9.7 Ledger
 
@@ -607,7 +609,7 @@ Interview question answered: the provider sends the same webhook three times. Th
 - A scheduled job runs at each period end. Steps: apply scheduled downgrades and seat reductions, compute the renewal amount, `monthly(plan, seatLimit)` plus any carry-forward, and charge.
 - **SPIKE S1** decides how: a Flutterwave tokenized charge on the saved card if test mode allows it (Q-04), otherwise an emailed payment link that uses the same webhook path.
 - On failure the subscription becomes `PAST_DUE`. A **3-day grace period** starts (Q-05). During grace, the team works normally.
-- Owner notifications: at the failure, 1 day later, and on the last day of grace (push and email). A daily job retries the charge once per day during grace.
+- Owner notifications: at the failure, 1 day later, and on the last day of grace (push and email). A daily job retries the charge once per day during grace. Notifications are sent at 0, 1, and 2 days after the first failure; day 2 is the start of the third and last day of grace (decision record 0008).
 - When grace ends without payment, the subscription becomes `RESTRICTED`. A successful payment at any time returns it to `ACTIVE`, and the new period starts from the payment time.
 - **Restricted mode:** Managers cannot create, edit, or delete shifts, and the Owner cannot invite. Staff and Managers can still view schedules and use their offline cache. The Owner can reach billing and pay. Swap approvals are blocked.
 - AC: The server enforces restricted mode on every write route (middleware), not the app.
@@ -639,11 +641,11 @@ Two kinds of database. There are **no foreign keys across databases**. Cross-dat
 | `memberships` | id, teamId, userId, role, createdAt | unique `(teamId, userId)`, index `userId` |
 | `invites` | id, teamId, email, role, tokenHash, expiresAt, acceptedAt, revokedAt | unique `tokenHash`, index `(teamId, email)` |
 | `subscriptions` | teamId, planId, seatLimit, periodStart, periodEnd, status, scheduledPlanId, scheduledSeatLimit, carryForwardCents, cardToken (encrypted) | pk `teamId` |
-| `payment_attempts` | id, teamId, kind, amountCents, daysLeft, target (JSON), status, providerTxRef, expiresAt | index `(teamId, status)`, **unique partial index** on `teamId` where status = `INITIATED` |
+| `payment_attempts` | id, teamId, kind, amountCents, daysLeft, target (JSON), status (`INITIATED`, `SUCCEEDED`, `FAILED`, `EXPIRED`, decision record 0007), providerTxRef, expiresAt | index `(teamId, status)`, **unique partial index** on `teamId` where status = `INITIATED` |
 | `ledger_entries` | see FR-BILL-07 | index `(teamId, createdAt)`, trigger blocks update and delete |
 | `webhook_events` | id, provider, providerEventId, payload, signatureValid, status, receivedAt, processedAt | unique `(provider, providerEventId)` |
 | `idempotency_keys` | key, userId, route, requestHash, response, createdAt | unique `(userId, key)` |
-| `notification_deliveries` | id, userId, type, status, attempts, scheduledFor, sentAt | index `(userId, createdAt)` |
+| `notification_deliveries` | id, userId, type, status, attempts, tickets (JSON), scheduledFor, sentAt | index `(userId, createdAt)` |
 
 ### 10.2 Shard databases (`rota_shard_0`, `rota_shard_1`)
 
@@ -668,7 +670,7 @@ All routes live under `/api/v1`. All responses use the envelope `{ data }` or `{
 | | `POST /auth/resend-verification` | none | Rate limited. Same response always |
 | | `POST /auth/login` | none | Rate limited |
 | | `POST /auth/magic-link` | none | Rate limited. Same response for unknown emails |
-| | `POST /auth/magic-link/verify` | none | Single-use token. Also verifies the email |
+| | `POST /auth/magic-link/verify` | none | Single-use token. Accepts `MAGIC` and `VERIFY_EMAIL` tokens; verifies email and logs in (decision record 0002) |
 | | `POST /auth/refresh` | none | Rotation. `401 TOKEN_REUSED` on reuse |
 | | `POST /auth/logout` | user | One session |
 | | `POST /auth/logout-all` | user | All sessions |
@@ -700,7 +702,7 @@ All routes live under `/api/v1`. All responses use the envelope `{ data }` or `{
 | | `GET /teams/:teamId/billing/ledger` | Owner | History |
 | | `DELETE /teams/:teamId/billing/scheduled-change` | Owner | Cancels the one scheduled change |
 | Webhooks | `POST /webhooks/flutterwave` | provider | Signature verified |
-| Links | `GET /l/invite`, `GET /l/magic`, `GET /l/reset`, `GET /l/pay-return` | none | HTML landing pages that open the app |
+| Links | `GET /l/invite`, `GET /l/magic`, `GET /l/reset`, `GET /l/pay-return` | none | HTML landing pages that open the app (`/l/magic` handles both magic link and email verification, decision record 0002) |
 
 Standard error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `TOKEN_REUSED` (401), `FORBIDDEN` (403), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500).
 
@@ -713,7 +715,7 @@ Every item below is required. Each one needs a short section in `docs/ARCHITECTU
 ### 12.1 Connection pooling
 
 **FR-SYS-01** (M) `Brief: BD-01`
-- The app connects through the Neon **pooled** connection string. Migrations use the **direct** string.
+- The app connects through the **pooled** connection string. Migrations use the **direct** string (locally, both may be the same string).
 - Each Prisma client (global, shard 0, shard 1) is configured with an explicit `connection_limit`.
 - **The pool size must be justified with a calculation**, not a guess: concurrent queries is roughly requests per second times average query time (Little's law). The calculation, the measured numbers from the load test, and the chosen limit go in `ARCHITECTURE.md`. Starting value: 10 per client, then adjust from measurements.
 - AC: Total possible connections (clients times limit times instances) stays under the database's connection cap. The doc shows the arithmetic.
@@ -838,7 +840,7 @@ No secrets in the app bundle.
 **FR-SEC-06** (M) `Brief: SE-06, SH-11`
 `docs/SECURITY.md` lists **8 threats** and how each is handled, with a link to the test or code that proves it:
 1. Stolen access token. Limited by a 15-minute life and the revocation set.
-2. Stolen or replayed refresh token. Rotation and family revocation on reuse.
+2. Stolen or replayed refresh token. 30-day lifetime, rotation, and family revocation on reuse (decision record 0005).
 3. Role bypass by calling the API directly. Server-side role middleware and the matrix tests.
 4. Cross-team data access (IDOR). `teamId` required in every repository function, 404 on mismatch, isolation tests.
 5. Secrets in the repo or app bundle. Env vars only, `.env.example`, bundle audit script, secret scan of history.
@@ -1016,7 +1018,7 @@ Each milestone ends with a **Definition of Done**. Work in thin vertical slices.
 
 | # | Milestone | Definition of Done |
 |---|---|---|
-| M0 | **Foundations and spikes** | Monorepo, `AGENTS.md`, rules, `.env.example`. Global database and both shard databases migrated, with the routing function. Redis connected. Backend deployed with a healthy `/health`. **S1** Flutterwave USD checkout, webhook signature, minimum amount, and token charge proven or the fallback decided. **S2** a real push token receives a real push on Angel's phone from an EAS dev build. **S3** an emailed HTTPS link opens the app. **S4** two Prisma clients migrate and query cleanly |
+| M0 | **Foundations and spikes** | Monorepo, `AGENTS.md`, rules, `.env.example`. Local native PostgreSQL global database and both shard databases (`rota_global`, `rota_shard_0`, `rota_shard_1`) migrated, with the routing function. Redis connected. **S1** Flutterwave USD checkout, webhook signature, minimum amount, and token charge proven or the fallback decided. **S2** a real push token receives a real push on Angel's phone from an EAS dev build. **S3** an emailed HTTPS link opens the app. **S4** two Prisma clients migrate and query cleanly. Deployed backend with a healthy `/health`. At deploy time, confirm the hosted database can hold three databases (decision record 0001) |
 | M1 | **Auth** | Sign-up with email verification, login, magic link, refresh rotation with reuse detection, logout, logout-all, password reset. Secure store on the app. Auth tests green |
 | M2 | **Teams, roles, invites, permissions** | Create team, invite with seat check, accept via link, role middleware, isolation and permission tests green |
 | M3 | **Shifts, swaps, feed** | Shifts and swaps with all rules. Cursor feed with the index, `EXPLAIN ANALYZE` before and after, 10,000 seed. FlashList feed with all states. Optimistic swap with rollback |
@@ -1144,7 +1146,7 @@ Supporting requirements not tied to one brief item: FR-TEAM-01 (team creation), 
 | IQ-03 | Your access token is stolen. What can the attacker do and for how long? | FR-AUTH-03 and FR-AUTH-04: at most 15 minutes, less if the session is revoked (the Redis revocation set is checked every request). Refresh tokens rotate, and reuse revokes the family |
 | IQ-04 | Charge if a Team customer adds 3 seats with 12 days left of 30? | FR-BILL-03 worked example: **360 cents** (credit 2000, cost 2360) |
 | IQ-05 | The provider sends the same webhook three times. | FR-BILL-05: unique `(provider, providerEventId)`, one job, conditional update on the attempt |
-| IQ-06 | Quiet hours changed offline, then on the tablet. Which wins and why? | FR-SET-02: the change the server received last wins per setting. The weakness is that a late upload of an old offline edit wins |
+| IQ-06 | Quiet hours changed offline, then on the tablet. Which wins and why? | FR-SET-02: the change the server received last wins per setting. Settings edits are allowed offline (optimistic, paused while offline and resumed on reconnect, decision record 0006). The weakness is that a late upload of an old offline edit wins |
 | IQ-07 | Why `team_id` as the shard key? When does it fail? | FR-SYS-03 and `SHARDING.md`: keeps a team's data together. Fails on a very large team (hot shard) and on cross-team queries |
 | IQ-08 | Why are push notifications sent from a job, not the request? | FR-PUSH-02: push is slow and unreliable. A job gives retries with backoff, a failed list, quiet-hours delay, and keeps the request fast |
 
@@ -1220,3 +1222,9 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 - Revocation checks fail open if Redis is down, so a revoked access token could work for up to 15 minutes. Login, reset, and payment routes fail closed. Both choices are documented in `SECURITY.md`.
 - Every request does a primary-database lookup for membership and team status, because roles and billing status are never cached. The load test will show the cost. If it is too high, a short-lived cache with explicit invalidation is the first option, and it needs a decision record.
 - The scope is large for one person. The milestone order protects the highest-value work. Cuts come from the end of M7, never from M0 to M5.
+
+### C.7 Changes in this version
+
+| Version | Date | Changes |
+|---|---|---|
+| 1.2 | 2026-10-18 | Adopt provider-neutral PostgreSQL (native local PostgreSQL for dev/test, hosted provider chosen at deploy, decision record 0001). Record seven PRD gap decisions: email verification route (/l/magic, decision 0002), push ticket ids column in notification_deliveries (decision 0003), 2-minute timeout for stuck idempotency rows (decision 0004), 30-day refresh token lifetime (decision 0005), offline settings edits permitted (decision 0006), payment attempt statuses INITIATED/SUCCEEDED/FAILED/EXPIRED (decision 0007), and grace period notification schedule at day 0/1/2 (decision 0008). |

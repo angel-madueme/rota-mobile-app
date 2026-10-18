@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.1 (audited against PRD v1.1 and AGENTS.md v1.3) |
+| Version | 1.2 (audited against PRD v1.2 and AGENTS.md v1.4) |
 | Applies when | You touch anything in `/app`: screens, navigation, hooks, API client, state, storage, offline, push, deep links, billing screens, settings |
 | PRD requirements | Section 14, FR-UI-01, FR-STATE-01 to 03, FR-AUTH-02, FR-OFF-01, FR-SWAP-03, FR-SET-01 to 05, FR-FEED-04, FR-PUSH-01, 04, 05, FR-LINK-01, FR-SEC-05 |
 | AGENTS.md rules | N-01, N-03, N-06, N-10, N-14, N-15, N-18 |
@@ -122,7 +122,7 @@ Never optimistically update anything about money, seats, roles, or payments.
 - Settings load on login and on each app foreground. A change on device A shows on device B at its next foreground.
 - Each setting has its own server `updatedAt`. **The most recently received change wins per setting.** The device clock is never used.
 - `STATE.md` documents the weakness: an edit made offline earlier but uploaded later overrides a newer edit from another device (IQ-06).
-- **Open question for Angel (PRD conflict):** FR-OFF-01 says offline is read only, but FR-SET-02 and IQ-06 describe a settings edit made offline and uploaded later. Recommended default until Angel answers: settings edits are allowed offline (optimistic, the mutation pauses and resumes when the connection returns), while shift, swap, team, and billing actions stay disabled. Say in your report that you used this default.
+- **Offline settings edits (decision record 0006):** Settings edits are allowed offline (optimistic, the mutation pauses and resumes when the connection returns), while shift, swap, team, and billing actions stay disabled (FR-OFF-01, FR-SET-02, IQ-06).
 - Language shows as a setting that syncs. Only English exists. Do not build a translation system.
 - Theme uses the design system's light and dark themes.
 - The server enforces notification toggles and quiet hours. The phone's own setting alone never counts (FR-SET-05).

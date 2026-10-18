@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.0 (audited against PRD v1.1 and AGENTS.md v1.1) |
+| Version | 1.1 (audited against PRD v1.2 and AGENTS.md v1.4) |
 | Applies when | You write or change any code, and every time you are about to report a result |
 | PRD requirements | Section 17, FR-BILL-04, FR-FEED-01, FR-SEC-01 to 03, FR-SYS-02, FR-SYS-05, FR-SYS-09, FR-DEL-05, FR-DEL-06 |
 | AGENTS.md rules | N-17, and sections 12, 14.3, 17 |
@@ -14,7 +14,7 @@ Tests are how this project **proves** it works. A test that cannot fail proves n
 ## 1. Tools and setup
 
 - Server: **Vitest** and **Supertest**, against a **real PostgreSQL and a real Redis**. Do not mock Prisma or ioredis for behavior that depends on them.
-- Local setup: `docker-compose` with Postgres and Redis if Docker Desktop is available on Angel's machine. If not, ask Angel about a separate Neon test branch. Never point tests at a database that holds real data.
+- Local setup: native PostgreSQL and Redis in WSL2, no Docker required. Never point tests at a database that holds real data.
 - Test database set: a global DB and two shard DBs, all migrated by `db:migrate:all`.
 - App: unit tests for pure logic, plus a written manual device checklist.
 - Load: **k6** in `/load-tests`.

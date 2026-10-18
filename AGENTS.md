@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.3 (audited against PRD v1.1) |
+| Version | 1.4 (audited against PRD v1.2) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 | Owner | Angel |
 | Read time | About 10 minutes. Read all of it at the start of every session |
@@ -86,7 +86,7 @@ The full list is PRD section 3. These are the ones agents most often get wrong.
 
 | Temptation | Rule |
 |---|---|
-| "SQLite is simpler" | PostgreSQL on Neon. D-05. |
+| "SQLite is simpler" | PostgreSQL. D-05. |
 | "Resend or SendGrid for email" | Nodemailer over SMTP. D-06. |
 | "Stripe or Paystack for payments" | Flutterwave, test mode, USD cents. D-07. |
 | "Add Google sign-in" | Email and password plus magic link only. D-08. |
@@ -111,7 +111,7 @@ PRD section 3 has the reasons. Do not reopen any of these without a decision rec
 | D-02 | Only the Owner invites and changes roles |
 | D-03 | Managers can delete shifts. Staff cannot |
 | D-04 | Monorepo `rota-mobile-app` with `/app`, `/server`, `/docs`, `/load-tests` |
-| D-05 | Node, TypeScript, Express, Prisma, PostgreSQL on Neon. Not SQLite |
+| D-05 | Node, TypeScript, Express, Prisma, PostgreSQL. Not SQLite |
 | D-06 | Nodemailer over SMTP. Not Resend |
 | D-07 | Flutterwave test mode, USD cents (SPIKE S1) |
 | D-08 | Email and password plus magic link. No Google sign-in |
@@ -136,9 +136,9 @@ PRD section 3 has the reasons. Do not reopen any of these without a decision rec
 
 **Mobile (`/app`)**: React Native, Expo, Expo Router, TypeScript, TanStack Query (with async persister), Zustand, FlashList, `expo-secure-store`, `expo-notifications`, `expo-web-browser`, `expo-linking`, Sentry for React Native, EAS Build (Android development build).
 
-**Backend (`/server`)**: Node.js, TypeScript, Express, Prisma (two generated clients: global and shard), PostgreSQL on Neon, Redis via `ioredis`, BullMQ, Zod, Pino, Sentry for Node, Nodemailer, Vitest, Supertest, k6.
+**Backend (`/server`)**: Node.js, TypeScript, Express, Prisma (two generated clients: global and shard), PostgreSQL, Redis via `ioredis`, BullMQ, Zod, Pino, Sentry for Node, Nodemailer, Vitest, Supertest, k6.
 
-**Hosting**: backend on Render (root directory `/server`), Redis on Railway or Render Key Value, databases on Neon.
+**Hosting**: backend on Render (root directory `/server`), Redis on Railway or Render Key Value, databases: native PostgreSQL locally, hosted provider chosen at deploy.
 
 ### 5.2 Not allowed
 
@@ -443,7 +443,7 @@ Detail lives in `.agents/rules/testing.md`.
   - Feed: pagination with new events between pages and identical timestamps.
 - Tests use the **fake `PaymentProvider`** and an injected clock. No real network, no real time.
 - Test data stays isolated. Each test file creates its own teams and users. Tests do not depend on order.
-- Run tests against a real PostgreSQL and Redis, not mocks of Prisma or ioredis. Use `docker-compose` if Docker Desktop is available, otherwise ask Angel about a Neon test branch.
+- Run tests against a real PostgreSQL and Redis, not mocks of Prisma or ioredis. Tests run against the native local PostgreSQL and Redis in WSL2, no Docker required.
 - Run a suite with `CACHE_ENABLED=false` and again with it on for the cache-sensitive tests.
 - Do not delete, skip, or weaken a failing test to make it pass. Fix the code, or explain to Angel why the test is wrong.
 - `test-results.md` is generated from real runs (N-17). Never write numbers into it by hand.
@@ -680,7 +680,7 @@ Two questions are with Angel's facilitator. Until answered, use the locked defau
 | Q-01 | Does "up to N seats" in the brief mean the included seats? | Yes, included seats (D-09). |
 | Q-09 | Does the Owner count as a seat? | Yes (D-20). |
 
-**New question for Angel (a conflict inside the PRD, not yet numbered):** FR-OFF-01 says offline mode is read only, but FR-SET-02 and IQ-06 describe a settings edit made offline. Until Angel answers, allow settings edits offline (optimistic, paused and resumed on reconnect) and keep every other write disabled. Say so in your report.
+**Offline settings edits resolved (decision record 0006):** FR-OFF-01 says offline mode is read only except settings edits, which are optimistic, paused while offline and resumed on reconnect. All other writes stay disabled while offline (FR-SET-02, IQ-06).
 
 Other defaults you will meet (PRD section 7): Q-02 platform cap of 200 seats; Q-03 and Q-04 depend on SPIKE S1; Q-05 grace is 3 days; Q-06 "urgent" means a shift starting within 12 hours; Q-07 a user can belong to several teams (the data model allows it, the UI shows one active team with a switcher in Settings); Q-08 minimum charge 100 cents. Follow the default and mention it in your report.
 
@@ -692,6 +692,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 1.4 | 2026-10-18 | Provider-neutral PostgreSQL adopted (native local PostgreSQL for dev/test, hosted provider chosen at deploy, decision record 0001). Updated testing wording for native local PostgreSQL and WSL2 Redis. Resolved PRD gap decisions (0002-0008). Filename references stay "PRD.md". |
 | 1.3 | 2026-10-17 | Added the ninth rules file, design-system.md, to the index and the repo layout. Pre-approved expo-font. Added the design system porting note to section 11.3, the design system rules file to the reading order, and the Monday and 24-hour UI defaults. |
 | 1.2 | 2026-10-13 | Added the BullMQ custom job id note. |
 | 1.1 | 2026-10-13 | Aligned with the rules files: corrected the reconciler description, team-scoped quote route, revocation set (session ids), `503` for fail-closed limits, job retry defaults, app test scope. Pre-approved `expo-crypto`, `@react-native-community/netinfo`, `luxon`. |

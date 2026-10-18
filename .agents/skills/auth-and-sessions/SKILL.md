@@ -27,8 +27,8 @@ Auth data is read and written on the **primary** global database. Never a replic
 
 ## Before you start
 
-1. **PRD gap, ask Angel first.** The PRD says new accounts get an emailed verification link (FR-AUTH-07) and defines the token type `VERIFY_EMAIL`, but section 11 has no route that consumes it. The only token-consuming auth routes are `POST /auth/magic-link/verify` (which "also verifies the email") and `POST /auth/password-reset/confirm`. **Recommended:** the verification link uses the same landing route as the magic link (`/l/magic`) and `POST /auth/magic-link/verify` accepts both `MAGIC` and `VERIFY_EMAIL` tokens. Do not invent a new route (N-16). Ask, then record Angel's answer in a decision record.
-2. **PRD gap, refresh token lifetime.** Not set. Propose 30 days in a decision record and wait.
+1. **Email verification route resolved (decision record 0002):** The email verification link (FR-AUTH-07) uses the same landing route as the magic link (`/l/magic`), and `POST /auth/magic-link/verify` accepts both `MAGIC` and `VERIFY_EMAIL` tokens; the server checks the token type and sets `emailVerifiedAt`.
+2. **Refresh token lifetime resolved (decision record 0005):** Set to 30 days, rotating on every use.
 3. **Default for expired or unknown one-time tokens.** The PRD defines only the used-token case (`410 TOKEN_USED`). Default: expired and unknown tokens return the same `410 TOKEN_USED` with the message "This link is no longer valid", so the response does not tell an attacker which case it was. Mention this default in your report.
 4. Pin library versions (bcrypt, jsonwebtoken) at M0 per AGENTS.md 5.4.
 
@@ -204,7 +204,7 @@ The app makes refresh **single-flight** (see `mobile-app.md`), otherwise two par
 
 ## Evidence to put in your report
 
-Real test output for the list above, a short description of the two PRD gaps and the defaults you used, and the Redis key name you chose.
+Real test output for the list above, reference to the two resolved PRD gap decisions (0002 and 0005), and the Redis key name you chose.
 
 ## Done when
 

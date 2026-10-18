@@ -169,7 +169,7 @@ Input: an event id. The job is **idempotent** and safe to retry. Steps:
 
 **Stale attempts (the PRD rule):** if success arrives after the attempt expired (30 minutes), the money is recorded, the change is applied from that moment, a `warn` is logged, and the Owner is notified. Nothing is dropped. If the target plan no longer fits (for example seats in use now exceed it), do not apply it silently. Record the money and stop for Angel's decision.
 
-Attempt status names (`INITIATED`, `SUCCEEDED`, `FAILED`, `EXPIRED`) are a proposal beyond the PRD, which only names `INITIATED`. Record them in a decision record.
+Attempt status names are `INITIATED`, `SUCCEEDED`, `FAILED`, `EXPIRED` (decision record 0007).
 
 ## Step 5: The reconciler
 
@@ -193,7 +193,7 @@ Flow:
 5. Run the handler. Store the final status and body in `response` for any result below 500. For a 5xx result, delete the row so the client can retry.
 6. Keys expire after 24 hours (maintenance job).
 
-PRD gap: the PRD does not say what happens to a row stuck with `response = null` after a crash. Proposal for a decision record: treat an in-progress row older than 2 minutes as abandoned (delete it and run again). Ask Angel to confirm.
+A row with `response = null` older than 2 minutes counts as abandoned (e.g. following a server crash); the next request with the same key may retry it (decision record 0004).
 
 Every payment-initiating request also needs the **one active attempt per team** rule: a unique partial index on `payment_attempts(teamId) WHERE status = 'INITIATED'`. A second change request while one is live returns `409 PAYMENT_IN_PROGRESS`. Idempotency and this index solve different problems. Keep both.
 

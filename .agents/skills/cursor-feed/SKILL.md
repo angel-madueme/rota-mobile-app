@@ -74,7 +74,7 @@ ORDER BY created_at DESC, id DESC
 LIMIT $4                                          -- limit + 1
 ```
 
-This was run on PGlite (PostgreSQL compiled to WebAssembly) with 12,000 events, many sharing a timestamp: walking every page of 20 returned 12,000 rows and 12,000 unique ids. Without the feed index the plan was a sequential scan plus a sort (about 15 ms on that sample). With the index it was an index scan (about 0.2 ms). Your numbers on Neon will differ. Record your own.
+This was run on PGlite (PostgreSQL compiled to WebAssembly) with 12,000 events, many sharing a timestamp: walking every page of 20 returned 12,000 rows and 12,000 unique ids. Without the feed index the plan was a sequential scan plus a sort (about 15 ms on that sample). With the index it was an index scan (about 0.2 ms). Your numbers on PostgreSQL will differ. Record your own.
 
 Implementation rules:
 

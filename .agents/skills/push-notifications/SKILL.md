@@ -114,7 +114,7 @@ Notes: an equal start and end is treated as "no quiet hours". Times are `HH:mm` 
 
 - If a ticket says the device is not registered (`DeviceNotRegistered`), delete that token from `devices` right away.
 - A follow-up `maintenance` job fetches **receipts** for earlier tickets (Expo makes them available after a short delay, check the current docs for the recommended wait) and deletes tokens with `DeviceNotRegistered`.
-- **PRD gap, ask Angel:** the `notification_deliveries` table has no place for ticket ids. Recommended: add one JSON column for ticket ids through a decision record. Alternative: keep tickets in Redis with a one-hour TTL (simple, but receipts are lost on a restart). Do not add a column without approval (N-16).
+- The `notification_deliveries` table has a JSON column `tickets` to store Expo ticket ids for the receipt job (decision record 0003).
 
 ## Step 7: The app
 

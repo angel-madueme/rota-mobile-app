@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.0 (audited against PRD v1.1 and AGENTS.md v1.1) |
+| Version | 1.1 (audited against PRD v1.2 and AGENTS.md v1.4) |
 | Applies when | You touch Prisma schemas, migrations, repositories, indexes, seed data, shard routing, read/write clients, pooling, transactions, or locks |
 | PRD requirements | Section 10 (data model), FR-SYS-01, FR-SYS-02, FR-SYS-03, FR-FEED-01 to 03, FR-PERM-02, FR-BILL-07 (trigger), D-05, D-10 |
 | AGENTS.md rules | N-02, N-05, N-09, N-14 |
@@ -17,11 +17,15 @@
 | Global (`rota_global`) | `users`, `user_settings`, `auth_sessions`, `refresh_tokens`, `one_time_tokens`, `devices`, `teams`, `memberships`, `invites`, `subscriptions`, `payment_attempts`, `ledger_entries`, `webhook_events`, `idempotency_keys`, `notification_deliveries` |
 | Shard 0 and shard 1 (`rota_shard_0`, `rota_shard_1`) | `shifts`, `swap_requests`, `activity_events` |
 
-- All databases are PostgreSQL on Neon (D-05). Never SQLite.
+- All databases are PostgreSQL (D-05). Never SQLite.
 - Two Prisma schemas: `server/prisma/global/schema.prisma` and `server/prisma/shard/schema.prisma`. Two generated clients. The shard client is instantiated once per shard database.
 - Billing and seat limits stay in the global DB so they stay atomic (D-10).
 - **No foreign keys across databases.** Cross-database references are plain id columns that the application checks. Shard tables store `teamId` with no FK to `teams`.
 - **No cross-database transactions.**
+
+### 1.1 Local first, hosted at deploy (decision record 0001)
+
+All databases are PostgreSQL. Development and tests run on PostgreSQL installed natively on Angel's Windows PC (no Docker), with three databases on one server: `rota_global`, `rota_shard_0`, `rota_shard_1`. The hosted database for the deployed demo is chosen at deploy time (candidate: Render PostgreSQL free tier). Whether one hosted instance can hold three databases is verified at deploy time.
 
 Table details (columns, indexes, constraints) are in PRD section 10. Follow them exactly. A new table or column needs approval (N-16).
 
@@ -84,11 +88,11 @@ Pick the order so a failure in the middle leaves a state that is safe and recove
 
 ## 5. Pooling (FR-SYS-01)
 
-- The app connects with the Neon **pooled** connection string. Migrations use the **direct** string.
+- The app connects with the **pooled** connection string. Migrations use the **direct** string (locally, both may be the same string; if the hosted provider has no managed pooler, the direct string serves both).
 - Each Prisma client (global, shard 0, shard 1) has an explicit `connection_limit`. Starting value: 10 per client, then adjust from measurements.
 - Clients are **singletons**. No request ever creates a client. Hot reload in dev must not create new ones.
 - The limit is justified with a calculation, not a guess: concurrent queries is roughly requests per second times average query time (Little's law). Put the calculation, the measured numbers from the load test, and the chosen limit in `ARCHITECTURE.md`.
-- Show the arithmetic that total possible connections (clients times limit times instances) stays under the database's connection cap. Check the Neon plan's actual cap at deployment.
+- Show the arithmetic that total possible connections (clients times limit times instances) stays under the database's connection cap. Check the hosted plan's actual cap at deployment.
 
 ---
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.0 (audited against PRD v1.1 and AGENTS.md v1.1) |
+| Version | 1.1 (audited against PRD v1.2 and AGENTS.md v1.4) |
 | Applies when | You touch auth, tokens, sessions, invites, links, permissions, team scope, rate limits, validation, secrets, logging, or webhooks |
 | PRD requirements | FR-AUTH-01 to 07, FR-LINK-01, FR-PERM-01, FR-PERM-02, FR-SEC-01 to 06, FR-SYS-05, FR-SYS-08 (redaction), FR-ENG-02, FR-ENG-07 |
 | AGENTS.md rules | N-01, N-03, N-04, N-05, N-06, N-10, N-12 |
@@ -23,7 +23,7 @@ The phone is hostile. Anyone can call the API with Postman. So the server decide
 | Token | Form | Lifetime | Stored where | Single use |
 |---|---|---|---|---|
 | Access token | JWT signed with `JWT_ACCESS_SECRET` | 15 minutes | App: memory, and `expo-secure-store` | No |
-| Refresh token | Random opaque string (at least 32 random bytes, base64url) | **Not set by the PRD.** Propose a value (suggest 30 days) in a decision record and wait for Angel. Record it in `expiresAt` | App: `expo-secure-store`. Server: **SHA-256 hash only** | Yes, rotated on every use |
+| Refresh token | Random opaque string (at least 32 random bytes, base64url) | 30 days, rotating on every use (decision record 0005). Recorded in `expiresAt` | App: `expo-secure-store`. Server: **SHA-256 hash only** | Yes, rotated on every use |
 | Magic link token | Random opaque string | 15 minutes | Server: hash in `one_time_tokens` | Yes |
 | Password reset token | Random opaque string | 30 minutes | Server: hash in `one_time_tokens` | Yes |
 | Email verification token | Random opaque string | 24 hours | Server: hash in `one_time_tokens` | Yes |

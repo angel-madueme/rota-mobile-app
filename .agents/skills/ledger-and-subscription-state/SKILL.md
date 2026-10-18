@@ -195,7 +195,7 @@ Schedule, from the PRD (9.8):
 
 - At the failure: set `PAST_DUE`, notify the Owner.
 - A daily job retries the charge once per day during grace.
-- Owner notifications: at the failure, one day later, and on the last day of grace (push and email, through jobs). The helper above uses 0, 1, and 2 days after the failure. That is an interpretation of "last day". Say so in your report.
+- Owner notifications: at the failure, one day later, and on the last day of grace (push and email, through jobs). The helper above uses 0, 1, and 2 days after the failure; day 2 is the start of the third and last day of grace (decision record 0008).
 - Grace ends unpaid: `RESTRICTED`.
 - A successful payment at any time returns the team to `ACTIVE`.
 
@@ -235,7 +235,7 @@ The status gate is enforced by middleware on the server (see `backend-architectu
 
 ## Evidence to put in your report
 
-Real test output, the rebuild script's real output (no differences), and the decision records for the `components` shapes, the status job, and the notification interpretation.
+Real test output, the rebuild script's real output (no differences), and the decision records for the `components` shapes, the status job, and the notification schedule (decision record 0008).
 
 ## Done when
 

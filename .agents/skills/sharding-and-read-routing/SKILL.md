@@ -29,7 +29,7 @@ Prove, with real output, in a decision record:
 1. Two Prisma schemas (`prisma/global/schema.prisma`, `prisma/shard/schema.prisma`) each generate their own client into separate output folders. Follow the pinned Prisma version's docs for the `output` setting. Do not guess.
 2. Both clients import and run side by side in one process.
 3. One script migrates the global database and both shards (`npm run db:migrate:all`), using the **direct** connection strings (`DIRECT_URL`, `SHARD_n_DIRECT_URL`), from an empty state.
-4. A query works through each client against the pooled strings. Confirm the pooled Neon string needs extra Prisma settings (check the Neon and Prisma docs).
+4. A query works through each client against the pooled strings. Confirm whether the pooled connection string needs extra Prisma settings (check the database provider and Prisma docs for connection limit and pooling parameters).
 
 If S4 fails, stop and report.
 
@@ -145,7 +145,7 @@ Other places that cross the line and need a stated order: validating a shift ass
 
 ## Step 6: Pooling, with arithmetic (FR-SYS-01)
 
-Do not guess pool sizes. Little's law gives the number of queries running at once: **requests per second times queries per request times average query time in seconds**. The helper above is for the doc. Example with illustrative numbers only: 200 requests per second, 3 queries each, 20 ms average gives 12 concurrent queries. Then show the ceiling: clients (global write, global read, each shard's write and read, minus any reused) times the limit times the number of server instances must stay under the database's connection cap (check the Neon plan's actual cap at deployment).
+Do not guess pool sizes. Little's law gives the number of queries running at once: **requests per second times queries per request times average query time in seconds**. The helper above is for the doc. Example with illustrative numbers only: 200 requests per second, 3 queries each, 20 ms average gives 12 concurrent queries. Then show the ceiling: clients (global write, global read, each shard's write and read, minus any reused) times the limit times the number of server instances must stay under the database's connection cap (check the hosted database plan's actual cap at deployment).
 
 Put in `ARCHITECTURE.md`: the formula, your **measured** numbers from the k6 run, the chosen `connection_limit`, and the arithmetic. Say which numbers are measured and which are assumed.
 

@@ -48,7 +48,7 @@ Save findings in a decision record. If it fails, stop and report (N-18).
 
 Deep link routes in the app: `invite`, `magic`, `reset`, `pay-return` (and, for notification taps, `shift/:id`, `swap/:id`, `billing`).
 
-**PRD gap, ask Angel (do not invent a route, N-16):** the email **verification** link (FR-AUTH-07) has no landing route listed. Recommended: reuse `/l/magic` and have `POST /auth/magic-link/verify` accept both `MAGIC` and `VERIFY_EMAIL` tokens (the endpoint already "also verifies the email"). Record Angel's decision.
+**Email verification landing route (decision record 0002):** The email verification link (FR-AUTH-07) reuses `/l/magic`, and `POST /auth/magic-link/verify` accepts both `MAGIC` and `VERIFY_EMAIL` tokens; the server checks the token type and sets `emailVerifiedAt`.
 
 ## Step 2: The landing page (verified)
 
