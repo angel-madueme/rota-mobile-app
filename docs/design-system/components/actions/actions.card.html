@@ -1,0 +1,55 @@
+<!-- @dsCard group="Components" viewport="700x780" name="Actions" subtitle="Buttons, icon buttons, FABs, segmented buttons — all states" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../_preview.js"></script>
+</head>
+<body style="padding:20px;background:var(--md-sys-color-surface)">
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+loadRota('../../').then(({ Button, IconButton, FAB, SegmentedButton }) => {
+  const L = ({ children }) => <div style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', letterSpacing: '.5px', color: 'var(--md-sys-color-on-surface-variant)', textTransform: 'uppercase', margin: '0 0 6px' }}>{children}</div>;
+  const Row = ({ children }) => <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>{children}</div>;
+  function Demo() {
+    const [seg, setSeg] = React.useState('week');
+    const [multi, setMulti] = React.useState(['am']);
+    const [fav, setFav] = React.useState(true);
+    const [loading, setLoading] = React.useState(false);
+    return (<div>
+      <L>Common buttons · enabled</L>
+      <Row><Button>Add shift</Button><Button variant="tonal">Send invites</Button><Button variant="elevated">Copy last week</Button><Button variant="outlined">Preview</Button><Button variant="text">Cancel</Button></Row>
+      <L>Icons · loading · destructive · disabled</L>
+      <Row>
+        <Button leadingIcon="add">Add shift</Button>
+        <Button variant="outlined" trailingIcon="arrow_forward">Next week</Button>
+        <Button loading={loading} leadingIcon="save" onClick={() => { setLoading(true); setTimeout(() => setLoading(false), 1800); }}>{loading ? 'Saving…' : 'Tap to load'}</Button>
+        <Button destructive leadingIcon="delete">Delete shift</Button>
+        <Button variant="outlined" destructive>Remove</Button>
+        <Button disabled>Add shift</Button><Button variant="outlined" disabled>Preview</Button>
+      </Row>
+      <L>Accessible alternative (not default — pending approval)</L>
+      <Row><Button style={{ background: 'var(--rota-button-filled-bg-accessible)' }}>Add shift</Button><span style={{ font: '400 12px/16px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}>#00677C · 6.5:1 vs default #0EACCC · 2.7:1</span></Row>
+      <L>Full-width CTA (48dp)</L>
+      <div style={{ maxWidth: 360, marginBottom: 14 }}><Button size="large" fullWidth>Approve swap</Button></div>
+      <L>Icon buttons · standard / filled / tonal / outlined · toggle</L>
+      <Row>
+        <IconButton icon="more_vert" label="More options" /><IconButton icon="add" variant="filled" label="Add" /><IconButton icon="filter_list" variant="tonal" label="Filter" /><IconButton icon="share" variant="outlined" label="Share" />
+        <IconButton icon="star" selected={fav} onClick={() => setFav(!fav)} label="Favourite" /><IconButton icon="notifications" variant="filled" selected={fav} onClick={() => setFav(!fav)} label="Alerts" />
+        <IconButton icon="edit" variant="tonal" disabled label="Edit" />
+      </Row>
+      <L>FAB · small / regular / large / extended</L>
+      <Row><FAB size="small" icon="edit" ariaLabel="Edit" /><FAB icon="add" ariaLabel="Create shift" /><FAB size="large" icon="add" ariaLabel="Create shift" /><FAB icon="add" label="New shift" /><FAB icon="swap_horiz" label="Request swap" color="secondary" /></Row>
+      <L>Segmented · single / multi</L>
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+        <div style={{ width: 280 }}><SegmentedButton value={seg} onChange={setSeg} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]} /></div>
+        <div style={{ width: 300 }}><SegmentedButton multi value={multi} onChange={setMulti} options={[{ value: 'am', label: 'Morning' }, { value: 'pm', label: 'Afternoon' }, { value: 'eve', label: 'Evening' }]} /></div>
+      </div>
+    </div>);
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+});
+</script>
+</body></html>

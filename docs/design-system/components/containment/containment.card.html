@@ -1,0 +1,44 @@
+<!-- @dsCard group="Components" viewport="700x560" name="Cards & lists" subtitle="Card variants, list items 1/2/3-line, avatars, dividers" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../components/_preview.js"></script>
+</head>
+<body style="padding:20px;background:var(--md-sys-color-surface)">
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+loadRota('../../').then((NS) => {
+  const { Card, ListItem, Divider, Avatar, Icon, Switch, Checkbox } = NS;
+  const L = ({ children }) => <div style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', letterSpacing: '.5px', color: 'var(--md-sys-color-on-surface-variant)', textTransform: 'uppercase', margin: '0 0 8px' }}>{children}</div>;
+  const Row = ({ children, gap = 12, style }) => <div style={{ display: 'flex', gap, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 16, ...style }}>{children}</div>;
+  const Col = ({ children, w = 300 }) => <div style={{ width: w, display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>;
+  const D = (d, h, m) => { const x = new Date(2026, 9, d, h, m || 0); return x; };
+
+  function Demo() {
+    const [sel, setSel] = React.useState('b');
+    const [n, setN] = React.useState(true);
+    return (<div>
+      <L>Card · elevated / filled / outlined / selectable</L>
+      <Row>
+        {['elevated', 'filled', 'outlined'].map(v => <div key={v} style={{ width: 200 }}><Card variant={v} onClick={() => {}}><div style={{ font: '600 16px/24px var(--md-ref-typeface-brand)' }}>{v[0].toUpperCase() + v.slice(1)}</div><div style={{ font: '400 14px/20px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}>Harbour Street · 6 shifts today</div></Card></div>)}
+      </Row>
+      <Row>
+        {[['a', 'Café', 'storefront'], ['b', 'Clinic', 'local_hospital'], ['c', 'Retail', 'shopping_bag']].map(([k, t, i]) => <div key={k} style={{ width: 200 }}><Card selected={sel === k} onClick={() => setSel(k)} direction="row" gap={12}><Icon name={i} color="var(--md-sys-color-text-primary-accessible)" /><div style={{ font: '600 16px/24px var(--md-ref-typeface-brand)' }}>{t}</div></Card></div>)}
+      </Row>
+      <L>List items</L>
+      <div style={{ maxWidth: 420, border: '1px solid var(--md-sys-color-outline-variant)', borderRadius: 16, overflow: 'hidden' }}>
+        <ListItem headline="Shift reminders" leadingIcon="notifications" trailing={<Switch checked={n} onChange={setN} />} />
+        <Divider />
+        <ListItem headline="Amara Okafor" supporting="Shift supervisor · Harbour Street" leading={<Avatar name="Amara Okafor" />} trailingIcon="chevron_right" onClick={() => {}} />
+        <Divider inset="start" />
+        <ListItem overline="Fri 16 Oct" headline="Morning open · 06:30–14:30" supporting="Liam has asked to swap with you. Reply by 18:00 today so your manager can approve it." leadingIcon="swap_horiz" trailingIcon="chevron_right" onClick={() => {}} />
+      </div>
+    </div>);
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+});
+</script>
+</body></html>

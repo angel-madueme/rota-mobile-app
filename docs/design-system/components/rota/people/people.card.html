@@ -1,0 +1,49 @@
+<!-- @dsCard group="Rota components" viewport="700x700" name="Team & swaps" subtitle="Swap requests (all statuses), employee rows, invitations" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../../components/_preview.js"></script>
+</head>
+<body style="padding:20px;background:var(--md-sys-color-surface)">
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+loadRota('../../../').then((NS) => {
+  const { SwapRequestCard, EmployeeRow, TeamInviteCard } = NS;
+  const L = ({ children }) => <div style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', letterSpacing: '.5px', color: 'var(--md-sys-color-on-surface-variant)', textTransform: 'uppercase', margin: '0 0 8px' }}>{children}</div>;
+  const Row = ({ children, gap = 12, style }) => <div style={{ display: 'flex', gap, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 16, ...style }}>{children}</div>;
+  const Col = ({ children, w = 300 }) => <div style={{ width: w, display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>;
+  const D = (d, h, m) => { const x = new Date(2026, 9, d, h, m || 0); return x; };
+
+  function Demo() {
+    const fs = { start: D(16, 6, 30), end: D(16, 14, 30), role: 'Barista' }, ts = { start: D(18, 12), end: D(18, 20), role: 'Barista' };
+    return (<div>
+      <Row gap={16}>
+        <Col w={380}><L>Swap request · incoming (manager)</L>
+          <SwapRequestCard from="Liam Chen" to="Sofia Martins" fromShift={fs} toShift={ts} reason="Hospital appointment Thursday morning" onApprove={() => {}} onDecline={() => {}} />
+          <L>Outgoing · status</L>
+          <SwapRequestCard direction="outgoing" from="Amara Okafor" to="Grace Kim" fromShift={fs} status="swap-pending" onCancel={() => {}} />
+        </Col>
+        <Col w={260}><L>History items</L>
+          <SwapRequestCard history from="Tom Byrne" to="Liam Chen" fromShift={fs} status="swap-approved" />
+          <SwapRequestCard history from="Grace Kim" to="Dev Patel" fromShift={ts} status="swap-rejected" />
+          <SwapRequestCard history from="Sofia Martins" to="Amara Okafor" fromShift={ts} status="swap-cancelled" />
+        </Col>
+      </Row>
+      <Row gap={16}>
+        <div style={{ width: 380, border: '1px solid var(--md-sys-color-outline-variant)', borderRadius: 16, overflow: 'hidden' }}>
+          <EmployeeRow name="Amara Okafor" jobTitle="Owner" role="owner" location="Harbour Street" onClick={() => {}} />
+          <EmployeeRow name="Liam Chen" jobTitle="Shift supervisor" role="manager" location="Harbour Street" onClick={() => {}} />
+          <EmployeeRow name="Dev Patel" jobTitle="Kitchen porter" location="Quay Road" onClick={() => {}} />
+          <EmployeeRow name="Grace Kim" invite="2 days ago" onResend={() => {}} divider={false} />
+        </div>
+        <Col w={260}><TeamInviteCard onInvite={() => {}} /></Col>
+      </Row>
+    </div>);
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+});
+</script>
+</body></html>

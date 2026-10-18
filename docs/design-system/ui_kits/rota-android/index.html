@@ -1,0 +1,56 @@
+<!-- @dsCard group="Rota Android app" viewport="1000x940" name="Rota Android — interactive kit" subtitle="Owner, manager & staff click-through: schedule, activity, team, settings, create shift, swaps, billing, sign-in, offline" -->
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><title>Rota — Android UI kit</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../components/_preview.js"></script>
+<script src="data.js"></script>
+<script type="text/babel" data-presets="react" src="android-frame.jsx"></script>
+<script type="text/babel" data-presets="react" src="ManagerScreens.jsx"></script>
+<script type="text/babel" data-presets="react" src="ShiftDetails.jsx"></script>
+<script type="text/babel" data-presets="react" src="AuthScreens.jsx"></script>
+<script type="text/babel" data-presets="react" src="MoreScreens.jsx"></script>
+<script type="text/babel" data-presets="react" src="App.jsx"></script>
+</head>
+<body style="margin:0;background:var(--md-sys-color-surface-container);min-height:100vh">
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+loadRota('../../').then((NS) => {
+  window.R = NS;
+  function Shell() {
+    const saved = JSON.parse(localStorage.getItem('rota-kit') || '{}');
+    const [role, setRole] = React.useState(['owner', 'manager', 'staff'].includes(saved.role) ? saved.role : 'owner');
+    const [theme, setTheme] = React.useState(saved.theme || 'light');
+    const [net, setNet] = React.useState(saved.net || 'online');
+    const [signedIn, setSignedIn] = React.useState(true);
+    const [jump, setJump] = React.useState({ s: 'welcome', n: 0 });
+    const [demo, setDemo] = React.useState('default');
+    const DEMO = [['default', 'Default'], ['loading', 'Activity: loading'], ['empty', 'Activity: empty'], ['error', 'Activity: error'], ['restricted', 'Restricted team'], ['checkout-failed', 'Checkout: failed'], ['checkout-pending', 'Checkout: still confirming']];
+    const AUTH = [['welcome', 'Welcome'], ['signup', 'Sign up'], ['login', 'Log in'], ['linkSent', 'Magic link sent'], ['landing', 'Magic link landing'], ['expired', 'Link expired or used'], ['forgot', 'Forgot password'], ['reset', 'Reset password'], ['createTeam', 'Create team'], ['invite', 'Accept invite']];
+    React.useEffect(() => { document.documentElement.setAttribute('data-theme', theme); localStorage.setItem('rota-kit', JSON.stringify({ role, theme, net })); }, [role, theme, net]);
+    const Ctl = ({ label, children }) => <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><div style={{ font: '600 12px/16px var(--md-ref-typeface-brand)', letterSpacing: '.5px', color: 'var(--md-sys-color-on-surface-variant)' }}>{label}</div>{children}</div>;
+    return (
+      <div style={{ display: 'flex', gap: 40, padding: 24, alignItems: 'flex-start', justifyContent: 'center', flexWrap: 'wrap' }}>
+        <div style={{ width: 340, display: 'flex', flexDirection: 'column', gap: 20, paddingTop: 8 }}>
+          <div>
+            <div style={{ font: '700 28px/36px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface)', letterSpacing: '-0.5px' }}>Rota</div>
+            <div style={{ font: '400 14px/20px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}>Android UI kit · Material 3 · compact window</div>
+          </div>
+          <Ctl label="Role"><R.SegmentedButton value={role} onChange={setRole} options={[{ value: 'owner', label: 'Owner' }, { value: 'manager', label: 'Manager' }, { value: 'staff', label: 'Staff' }]} /></Ctl>
+          <Ctl label="Theme"><R.SegmentedButton value={theme} onChange={setTheme} options={[{ value: 'light', label: 'Light', icon: 'light_mode' }, { value: 'dark', label: 'Dark', icon: 'dark_mode' }]} /></Ctl>
+          <Ctl label="Connection"><R.SegmentedButton value={net} onChange={setNet} options={[{ value: 'online', label: 'Online' }, { value: 'offline', label: 'Offline' }]} /></Ctl>
+          <Ctl label="Demo state"><R.SelectField label="State" leadingIcon="tune" value={demo} onChange={setDemo} options={DEMO.map(([value, label]) => ({ value, label }))} containerColor="var(--md-sys-color-surface-container)" /></Ctl>
+          <Ctl label="Signed-out screens"><R.SelectField label="Jump to screen" leadingIcon="logout" value={signedIn ? '' : jump.s} onChange={(v) => { setSignedIn(false); setJump({ s: v, n: jump.n + 1 }); }} options={AUTH.map(([value, label]) => ({ value, label }))} containerColor="var(--md-sys-color-surface-container)" /></Ctl>
+          <div style={{ font: '400 12px/16px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}>Bottom bar: Schedule, Activity, Team, Settings. Staff get a My shifts filter on Schedule. Owner: Team → Billing → Change plan or seats; receipt icon for billing history. In Activity, tap a deleted shift or cancelled swap for the no-longer-available screen. Accept invite shows the Manager or Staff invite, following the Role switch. As Owner: Team → tap a member to change their role or remove them. Try: add a shift (FAB), assign Liam to see the overlap error, open Liam’s swap from Activity to approve it. As staff: open a shift → Request swap; go offline.</div>
+        </div>
+        <App role={role} dark={theme === 'dark'} offline={net === 'offline'} signedIn={signedIn} onSignIn={() => setSignedIn(true)} onSignOut={() => { setSignedIn(false); setJump({ s: 'welcome', n: jump.n + 1 }); }} onTheme={setTheme} demo={demo} authStart={jump.s} authNonce={jump.n} />
+      </div>
+    );
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Shell />);
+});
+</script>
+</body></html>

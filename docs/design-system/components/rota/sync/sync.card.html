@@ -1,0 +1,30 @@
+<!-- @dsCard group="Rota components" viewport="700x460" name="Offline & sync" subtitle="Offline banner, reconnecting, syncing, synced, failed + retry, cached indicator" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../../components/_preview.js"></script>
+</head>
+<body style="padding:20px;background:var(--md-sys-color-surface)">
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+loadRota('../../../').then((NS) => {
+  const { SyncStatus, LastUpdated } = NS;
+  const L = ({ children }) => <div style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', letterSpacing: '.5px', color: 'var(--md-sys-color-on-surface-variant)', textTransform: 'uppercase', margin: '0 0 8px' }}>{children}</div>;
+  const Row = ({ children, gap = 12, style }) => <div style={{ display: 'flex', gap, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 16, ...style }}>{children}</div>;
+  const Col = ({ children, w = 300 }) => <div style={{ width: w, display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>;
+  const D = (d, h, m) => { const x = new Date(2026, 9, d, h, m || 0); return x; };
+
+  function Demo() {
+    const box = { border: '1px solid var(--md-sys-color-outline-variant)', borderRadius: 16, overflow: 'hidden', marginBottom: 8, width: 420 };
+    return (<div>
+      {[['offline', {}], ['reconnecting', {}], ['syncing', { progress: 0.6 }], ['synced', { lastUpdated: '10:14' }], ['failed', {}]].map(([s, p]) => <div key={s} style={box}><SyncStatus state={s} onRetry={() => {}} {...p} /></div>)}
+      <Row gap={16} style={{ marginTop: 12 }}><LastUpdated time="10:14" /><LastUpdated cached time="Tue 14 Oct, 08:42" /></Row>
+    </div>);
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+});
+</script>
+</body></html>

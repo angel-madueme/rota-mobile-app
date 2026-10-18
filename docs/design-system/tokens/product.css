@@ -1,0 +1,40 @@
+/* ROTA — PRODUCT TOKENS. One status = one colour family + one icon + one label, everywhere. */
+/* Shifts have no status. A shift is assigned (default), unassigned, mine, or has a pending swap. */
+:root, [data-theme="light"], [data-theme="dark"] {
+  --rota-shift-assigned-bg: var(--md-sys-color-secondary-container);
+  --rota-shift-assigned-fg: var(--md-sys-color-on-secondary-container);
+  --rota-shift-assigned-accent: var(--md-sys-color-secondary);
+  --rota-shift-unassigned-bg: var(--md-sys-color-surface-container-high);
+  --rota-shift-unassigned-fg: var(--md-sys-color-on-surface-variant);
+  --rota-shift-unassigned-accent: var(--md-sys-color-outline);
+  --rota-shift-mine-bg: var(--md-sys-color-primary-container);
+  --rota-shift-mine-fg: var(--md-sys-color-on-primary-container);
+  --rota-shift-mine-accent: var(--md-sys-color-primary);
+  --rota-swap-pending-bg: var(--md-sys-color-warning-container);
+  --rota-swap-pending-fg: var(--md-sys-color-on-warning-container);
+  --rota-swap-pending-accent: var(--md-sys-color-warning);
+  --rota-swap-approved-bg: var(--md-sys-color-success-container);
+  --rota-swap-approved-fg: var(--md-sys-color-on-success-container);
+  --rota-swap-rejected-bg: var(--md-sys-color-error-container);
+  --rota-swap-rejected-fg: var(--md-sys-color-on-error-container);
+  --rota-swap-cancelled-bg: var(--md-sys-color-surface-container-highest);
+  --rota-swap-cancelled-fg: var(--md-sys-color-on-surface-variant);
+  --rota-offline-bg: var(--md-sys-color-inverse-surface);
+  --rota-offline-fg: var(--md-sys-color-inverse-on-surface);
+  --rota-syncing-bg: var(--md-sys-color-info-container);
+  --rota-syncing-fg: var(--md-sys-color-on-info-container);
+  --rota-subscription-pending-payment-bg: var(--md-sys-color-info-container);
+  --rota-subscription-pending-payment-fg: var(--md-sys-color-on-info-container);
+  --rota-subscription-active-bg: var(--md-sys-color-success-container);
+  --rota-subscription-active-fg: var(--md-sys-color-on-success-container);
+  --rota-subscription-past-due-bg: var(--md-sys-color-warning-container);
+  --rota-subscription-past-due-fg: var(--md-sys-color-on-warning-container);
+  --rota-subscription-restricted-bg: var(--md-sys-color-error-container);
+  --rota-subscription-restricted-fg: var(--md-sys-color-on-error-container);
+  --rota-role-owner-bg: var(--md-sys-color-tertiary-container);
+  --rota-role-owner-fg: var(--md-sys-color-on-tertiary-container);
+  --rota-role-manager-bg: var(--md-sys-color-secondary-container);
+  --rota-role-manager-fg: var(--md-sys-color-on-secondary-container);
+  --rota-role-staff-bg: var(--md-sys-color-surface-container-highest);
+  --rota-role-staff-fg: var(--md-sys-color-on-surface-variant);
+}

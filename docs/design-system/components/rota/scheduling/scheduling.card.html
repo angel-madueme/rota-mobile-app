@@ -1,0 +1,54 @@
+<!-- @dsCard group="Rota components" viewport="700x720" name="Scheduling" subtitle="Week selector, shift cards, calendar blocks, status badges" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../../components/_preview.js"></script>
+</head>
+<body style="padding:20px;background:var(--md-sys-color-surface)">
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+loadRota('../../../').then((NS) => {
+  const { WeekSelector, ShiftCard, ShiftBlock, StatusBadge, TimeRange } = NS;
+  const L = ({ children }) => <div style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', letterSpacing: '.5px', color: 'var(--md-sys-color-on-surface-variant)', textTransform: 'uppercase', margin: '0 0 8px' }}>{children}</div>;
+  const Row = ({ children, gap = 12, style }) => <div style={{ display: 'flex', gap, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 16, ...style }}>{children}</div>;
+  const Col = ({ children, w = 300 }) => <div style={{ width: w, display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>;
+  const D = (d, h, m) => { const x = new Date(2026, 9, d, h, m || 0); return x; };
+
+  function Demo() {
+    const [sel, setSel] = React.useState(new Date(2026, 9, 16));
+    const hours = [6, 8, 10, 12, 14, 16, 18, 20];
+    return (<div>
+      <Row gap={16}>
+        <div style={{ width: 380, border: '1px solid var(--md-sys-color-outline-variant)', borderRadius: 16, overflow: 'hidden' }}>
+          <WeekSelector weekStart={new Date(2026, 9, 12)} selected={sel} onSelect={setSel} today={new Date(2026, 9, 15)} counts={{ '2026-10-12': 3, '2026-10-13': 4, '2026-10-14': 2, '2026-10-15': 5, '2026-10-16': 4, '2026-10-17': 6, '2026-10-18': 2 }} />
+        </div>
+      </Row>
+      <Row gap={16}>
+        <Col w={380}><L>Shift cards · assigned, unassigned, swap pending, mine</L>
+          <ShiftCard start={D(16, 6, 30)} end={D(16, 14, 30)} role="Barista" location="Harbour Street" assignee="Amara Okafor" onClick={() => {}} />
+          <ShiftCard start={D(16, 11)} end={D(16, 19)} role="Kitchen" location="Harbour Street" assignee="Dev Patel" note="Delivery arrives at 12:00" onClick={() => {}} />
+          <ShiftCard start={D(16, 16)} end={D(16, 22)} role="Supervisor" location="Quay Road" status="unassigned" onClick={() => {}} />
+          <ShiftCard compact start={D(17, 9)} end={D(17, 17)} role="Barista" location="Harbour Street" status="swap-pending" onClick={() => {}} />
+          <ShiftCard compact start={D(18, 8)} end={D(18, 13)} role="Barista" location="Harbour Street" status="mine" onClick={() => {}} />
+        </Col>
+        <div style={{ width: 260 }}><L>Shift blocks · day timeline</L>
+          <div style={{ display: 'flex', border: '1px solid var(--md-sys-color-outline-variant)', borderRadius: 16, overflow: 'hidden', background: 'var(--md-sys-color-surface)' }}>
+            <div style={{ width: 40, flex: 'none' }}>{hours.map(h => <div key={h} style={{ height: 48, font: '400 11px/16px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)', textAlign: 'right', paddingRight: 6, fontVariantNumeric: 'tabular-nums', boxSizing: 'border-box', paddingTop: 2 }}>{String(h).padStart(2, '0')}</div>)}</div>
+            {[[['Amara', 6.5, 14.5], ['Open', 16, 22, 'unassigned']], [['Dev', 11, 19]], [['Liam', 7, 12, 'swap-pending'], ['Sofia', 13, 20, 'mine']]].map((col, ci) => (
+              <div key={ci} style={{ position: 'relative', flex: 1, height: 48 * 8, borderLeft: '1px solid var(--md-sys-color-outline-variant)', background: 'repeating-linear-gradient(to bottom, transparent 0 47px, var(--md-sys-color-outline-variant) 47px 48px)' }}>
+                {col.map(([n, s, e, st]) => <ShiftBlock key={n} label={n} start={new Date(2026, 9, 16, Math.floor(s), (s % 1) * 60)} end={new Date(2026, 9, 16, Math.floor(e), (e % 1) * 60)} status={st} hourHeight={24} dayStartHour={6} dragged={n === 'Sofia'} />)}
+              </div>))}
+          </div>
+        </div>
+      </Row>
+      <L>Status badges</L>
+      <Row gap={6}>{['unassigned', 'mine', 'swap-pending', 'swap-approved', 'swap-rejected', 'swap-cancelled', 'offline', 'syncing', 'pending-payment', 'active', 'past-due', 'restricted', 'owner', 'manager', 'staff', 'invited'].map(s => <StatusBadge key={s} status={s} />)}</Row>
+    </div>);
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+});
+</script>
+</body></html>

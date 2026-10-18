@@ -1,0 +1,68 @@
+<!-- @dsCard group="Components" viewport="700x600" name="Selection controls" subtitle="Checkbox, radio, switch, slider, chips — interactive" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../components/_preview.js"></script>
+</head>
+<body style="padding:20px;background:var(--md-sys-color-surface)">
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+loadRota('../../').then((NS) => {
+  const { Checkbox, RadioGroup, Switch, Slider, Chip, Avatar } = NS;
+  const L = ({ children }) => <div style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', letterSpacing: '.5px', color: 'var(--md-sys-color-on-surface-variant)', textTransform: 'uppercase', margin: '0 0 8px' }}>{children}</div>;
+  const Row = ({ children, gap = 12, style }) => <div style={{ display: 'flex', gap, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 16, ...style }}>{children}</div>;
+  const Col = ({ children, w = 300 }) => <div style={{ width: w, display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>;
+  const D = (d, h, m) => { const x = new Date(2026, 9, d, h, m || 0); return x; };
+
+  function Demo() {
+    const [a, setA] = React.useState(true); const [b, setB] = React.useState(false);
+    const [r, setR] = React.useState('staff');
+    const [s1, setS1] = React.useState(true); const [s2, setS2] = React.useState(false);
+    const [hrs, setHrs] = React.useState(40); const [win, setWin] = React.useState([20, 80]);
+    const [f, setF] = React.useState(['barista']);
+    const tog = (v) => setF(f.includes(v) ? f.filter(x => x !== v) : [...f, v]);
+    const all = a && b ? true : a || b ? 'indeterminate' : false;
+    return (<div>
+      <Row gap={24}>
+        <Col w={300}><L>Checkboxes · group with indeterminate parent</L>
+          <Checkbox checked={all} onChange={(v) => { setA(v); setB(v); }} label="Notify everyone" />
+          <div style={{ paddingLeft: 32, display: 'flex', flexDirection: 'column' }}>
+            <Checkbox checked={a} onChange={setA} label="Staff on this shift" />
+            <Checkbox checked={b} onChange={setB} label="Managers" />
+          </div>
+          <Checkbox checked={false} error label="Accept terms (required)" />
+          <Checkbox checked disabled label="Disabled · checked" />
+        </Col>
+        <Col w={300}><L>Radio group</L>
+          <RadioGroup label="Role" value={r} onChange={setR} name="role" options={[{ value: 'manager', label: 'Manager', supporting: 'Creates shifts, assigns staff and approves swaps' }, { value: 'staff', label: 'Staff', supporting: 'Sees their own shifts and requests swaps' }, { value: 'owner', label: 'Owner', supporting: 'Only one per team', disabled: true }]} />
+        </Col>
+      </Row>
+      <Row gap={24}>
+        <Col w={300}><L>Switches</L>
+          <Switch checked={s1} onChange={setS1} label="Shift reminders" supporting="1 hour before each shift" />
+          <Switch checked={s2} onChange={setS2} label="Open shift alerts" />
+          <Switch checked disabled label="Disabled" />
+        </Col>
+        <Col w={300}><L>Sliders · discrete / range</L>
+          <Slider value={hrs} onChange={setHrs} min={0} max={100} step={10} ticks label="Discrete" format={(v) => v + '%'} />
+          <Slider value={win} onChange={setWin} min={0} max={100} step={1} label="Range" format={(v) => v + '%'} />
+        </Col>
+      </Row>
+      <L>Chips · filter / assist / input / suggestion</L>
+      <Row gap={8}>
+        <Chip type="filter" label="Baristas" selected={f.includes('barista')} onClick={() => tog('barista')} />
+        <Chip type="filter" label="Kitchen" selected={f.includes('kitchen')} onClick={() => tog('kitchen')} />
+        <Chip type="assist" label="Copy last week" leadingIcon="content_copy" />
+        <Chip type="input" label="Liam Chen" avatar={<Avatar name="Liam Chen" size={24} />} onRemove={() => {}} />
+        <Chip type="suggestion" label="09:00–17:00" />
+        <Chip type="filter" label="Disabled" disabled />
+      </Row>
+    </div>);
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+});
+</script>
+</body></html>

@@ -1,0 +1,58 @@
+<!-- @dsCard group="Components" viewport="700x700" name="Dialogs, sheets & pickers" subtitle="Dialogs, bottom sheet, menus, tooltips, date & time pickers" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../components/_preview.js"></script>
+</head>
+<body style="padding:20px;background:var(--md-sys-color-surface)">
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+loadRota('../../').then((NS) => {
+  const { Dialog, BottomSheet, Menu, Tooltip, DatePicker, TimePicker, IconButton, ListItem, Button } = NS;
+  const L = ({ children }) => <div style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', letterSpacing: '.5px', color: 'var(--md-sys-color-on-surface-variant)', textTransform: 'uppercase', margin: '0 0 8px' }}>{children}</div>;
+  const Row = ({ children, gap = 12, style }) => <div style={{ display: 'flex', gap, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 16, ...style }}>{children}</div>;
+  const Col = ({ children, w = 300 }) => <div style={{ width: w, display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>;
+  const D = (d, h, m) => { const x = new Date(2026, 9, d, h, m || 0); return x; };
+
+  function Demo() {
+    const [d, setD] = React.useState(new Date(2026, 9, 16));
+    const [rg, setRg] = React.useState([new Date(2026, 9, 20), new Date(2026, 9, 24)]);
+    const [h, setH] = React.useState(9); const [m, setM] = React.useState(30);
+    const [ms, setMs] = React.useState(['Mon', 'Wed']);
+    return (<div>
+      <Row gap={16}>
+        <Dialog inline icon="swap_horiz" title="Approve this swap?" confirmLabel="Approve swap" onConfirm={() =>Sofia Martins will work Liam’s shift on Friday 16 Oct. The rota updates straight away.</Dialog>
+        <Dialog inline destructive title="Delete this shift?" confirmLabel="Delete shift" onClose={() => {}}>Fri 16 Oct, 06:30–14:30 will be removed and Amara Okafor will be notified.</Dialog>
+      </Row>
+      <Row gap={16}>
+        <DatePicker value={d} onChange={setD} today={new Date(2026, 9, 15)} marked={[new Date(2026, 9, 16), new Date(2026, 9, 17), new Date(2026, 9, 20)]} onCancel={() => {}} onConfirm={() => {}} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <TimePicker hours={h} minutes={m} onChange={(a, b) => { setH(a); setM(b); }} headline="Shift starts" />
+          <TimePicker hours={h + 8} minutes={m} use24h={false} headline="Shift ends (12-hour locale)" />
+        </div>
+      </Row>
+      <Row gap={16}>
+        <Menu items={[{ label: 'Edit shift', icon: 'edit' }, { label: 'Duplicate', icon: 'content_copy' }, { label: 'Offer as open shift', icon: 'campaign' }, { divider: true }, { label: 'Delete shift', icon: 'delete', destructive: true }]} />
+        <Menu multi onSelect={(v) => setMs(ms.includes(v) ? ms.filter(x => x !== v) : [...ms, v])} items={['Mon', 'Tue', 'Wed', 'Thu'].map(x => ({ label: x, value: x, selected: ms.includes(x) }))} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 40, paddingTop: 40 }}>
+          <Tooltip text="Copy last week" open><IconButton icon="content_copy" label="Copy last week" /></Tooltip>
+          <div style={{ paddingTop: 110 }}><Tooltip rich open title="Unassigned shifts" text="Shifts nobody is booked on yet. Staff can claim them straight away." action="Learn more"><IconButton icon="help" label="Help" /></Tooltip></div>
+        </div>
+      </Row>
+      <L>Bottom sheet (modal, inline preview)</L>
+      <div style={{ maxWidth: 400, background: 'var(--md-sys-color-surface-container-highest)', borderRadius: 12, paddingTop: 24, overflow: 'hidden' }}>
+        <BottomSheet inline title="Shift actions">
+          <ListItem leadingIcon="swap_horiz" headline="Request swap" onClick={() => {}} />
+          <ListItem leadingIcon="event_busy" headline="Mark unavailable" onClick={() => {}} />
+          <ListItem leadingIcon="calendar_add_on" headline="Add to calendar" onClick={() => {}} />
+        </BottomSheet>
+      </div>
+    </div>);
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+});
+</script>
+</body></html>

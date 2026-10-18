@@ -1,0 +1,56 @@
+<!-- @dsCard group="Components" viewport="700x700" name="Text inputs" subtitle="Outlined & filled fields — default, focused, filled, error, disabled, read-only, special types" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../components/_preview.js"></script>
+</head>
+<body style="padding:20px;background:var(--md-sys-color-surface)">
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+loadRota('../../').then((NS) => {
+  const { TextField, SelectField, OtpInput, SearchBar } = NS;
+  const L = ({ children }) => <div style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', letterSpacing: '.5px', color: 'var(--md-sys-color-on-surface-variant)', textTransform: 'uppercase', margin: '0 0 8px' }}>{children}</div>;
+  const Row = ({ children, gap = 12, style }) => <div style={{ display: 'flex', gap, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 16, ...style }}>{children}</div>;
+  const Col = ({ children, w = 300 }) => <div style={{ width: w, display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>;
+  const D = (d, h, m) => { const x = new Date(2026, 9, d, h, m || 0); return x; };
+
+  function Demo() {
+    const [pw, setPw] = React.useState('harbour2026');
+    const [role, setRole] = React.useState('barista');
+    const [otp, setOtp] = React.useState('4821');
+    return (<div>
+      <Row>
+        <Col><L>Outlined · default / filled / error</L>
+          <TextField label="Full name" />
+          <TextField label="Email" type="email" leadingIcon="mail" defaultValue="amara@harbourcafe.co.uk" supportingText="We’ll send the invite here" required />
+          <TextField label="Phone number" type="tel" leadingIcon="call" defaultValue="07700 90012" error="Enter an 11-digit UK mobile number" />
+          <TextField label="Employee ID" defaultValue="HC-0142" readOnly trailingIcon="lock" supportingText="Read-only · set by your manager" />
+          <TextField label="Location" disabled defaultValue="Harbour Street" />
+        </Col>
+        <Col><L>Filled · password / currency / counter / multiline</L>
+          <TextField variant="filled" label="Password" type="password" value={pw} onChange={setPw} leadingIcon="lock" />
+          <TextField variant="filled" label="Hourly rate" prefix="$" suffix="/ hr" inputMode="decimal" defaultValue="11.44" />
+          <TextField variant="filled" label="Shift title" defaultValue="Morning open" maxLength={30} showCounter optional />
+          <TextField variant="filled" label="Note for staff" multiline rows={2} defaultValue="Delivery arrives at 07:30 — please check the dairy order." />
+        </Col>
+      </Row>
+      <Row>
+        <Col><L>Exposed dropdown · autocomplete</L>
+          <SelectField label="Role" leadingIcon="badge" value={role} onChange={setRole} options={[{ value: 'barista', label: 'Barista' }, { value: 'supervisor', label: 'Shift supervisor' }, { value: 'kitchen', label: 'Kitchen porter' }]} />
+          <SelectField label="Assign to" searchable leadingIcon="person_search" options={['Amara Okafor', 'Liam Chen', 'Sofia Martins', 'Dev Patel']} />
+        </Col>
+        <Col><L>Search · OTP (Rota extension)</L>
+          <SearchBar placeholder="Search team or shifts" />
+          <OtpInput value={otp} onChange={setOtp} />
+          <OtpInput value="1234" error />
+        </Col>
+      </Row>
+    </div>);
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+});
+</script>
+</body></html>

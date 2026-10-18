@@ -1,0 +1,49 @@
+<!-- @dsCard group="Rota components" viewport="700x600" name="Billing" subtitle="Plan card, seat usage, plan + seat stepper, change quote (now or end of period)" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../../components/_preview.js"></script>
+</head>
+<body style="padding:20px;background:var(--md-sys-color-surface)">
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+loadRota('../../../').then((NS) => {
+  const { PlanCard, SeatStepper, ProrationSummary, SeatUsage, StatusBadge, planTotal } = NS;
+  const L = ({ children }) => <div style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', letterSpacing: '.5px', color: 'var(--md-sys-color-on-surface-variant)', textTransform: 'uppercase', margin: '0 0 8px' }}>{children}</div>;
+  const Row = ({ children, gap = 12, style }) => <div style={{ display: 'flex', gap, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 16, ...style }}>{children}</div>;
+  const Col = ({ children, w = 300 }) => <div style={{ width: w, display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>;
+  const D = (d, h, m) => { const x = new Date(2026, 9, d, h, m || 0); return x; };
+
+  const PLANS = { starter: ['Starter', 20, 5, null], team: ['Team', 50, 15, 3], business: ['Business', 120, 40, 2] };
+  function Demo() {
+    const cur = { plan: 'team', seats: 17 };
+    const [plan, setPlan] = React.useState('team');
+    const [seats, setSeats] = React.useState(19);
+    const [name, price, inc, extra] = PLANS[plan];
+    const s = extra ? seats : inc;
+    const now = planTotal(price, inc, extra, s), was = planTotal(50, 15, 3, cur.seats);
+    const usd = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
+    return (<div>
+      <Row gap={16}>
+        <Col w={330}>
+          <PlanCard plan="Team" price={50} includedSeats={15} extraSeatPrice={3} seats={17} seatsUsed={7} renews="1 Nov 2026" onManage={() => {}} />
+          <PlanCard plan="Starter" status="past-due" price={20} includedSeats={5} seats={5} seatsUsed={5} renews="—" />
+          <PlanCard plan="Business" status="restricted" price={120} includedSeats={40} extraSeatPrice={2} seats={40} seatsUsed={31} renews="—" />
+        </Col>
+        <Col w={330}>
+          <div style={{ display: 'flex', gap: 8 }}>{Object.keys(PLANS).map((k) => <button key={k} onClick={() => setPlan(k)} style={{ flex: 1, height: 40, borderRadius: 20, border: '1px solid var(--md-sys-color-outline)', background: plan === k ? 'var(--md-sys-color-secondary-container)' : 'transparent', color: 'var(--md-sys-color-on-surface)', font: '600 14px/20px var(--md-ref-typeface-brand)', cursor: 'pointer' }}>{PLANS[k][0]}</button>)}</div>
+          <SeatStepper value={s} min={7} max={200} onChange={setSeats} total={now} disabled={!extra} message={!extra ? 'Starter is limited to 5 seats.' : null} />
+          <ProrationSummary totalLabel="New monthly total"
+            lines={[{ label: name + ' plan', detail: inc + ' seats included', amount: price }].concat(extra && s > inc ? [{ label: (s - inc) + ' extra seat' + (s - inc === 1 ? '' : 's'), detail: usd(extra) + ' × ' + (s - inc), amount: (s - inc) * extra }] : [])}
+            note={now > was ? 'Applies now. You’ll pay for the rest of this period on a secure checkout page.' : 'Applies at the end of this period, on 1 Nov 2026. Your current plan stays until then.'} />
+        </Col>
+      </Row>
+    </div>);
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+});
+</script>
+</body></html>

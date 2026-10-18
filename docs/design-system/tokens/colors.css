@@ -1,0 +1,420 @@
+/* =========================================================================
+   ROTA — COLOUR TOKENS
+   Locked brand references (exact, never modified). Resulting HCT values:
+   primary    #0EACCC  HCT 219.4 / 48.1 / T64.9
+   secondary  #6256B8  HCT 291.4 / 53.3 / T42.3
+   success    #16A36D  HCT 162.6 / 53.1 / T59.4
+   warning    #E89B20  HCT 72.1 / 53.3 / T70.0
+   error      #DC4C55  HCT 18.2 / 69.8 / T53.0
+   info       #376BE6  HCT 271.8 / 65.2 / T48.3
+   Tonal palettes generated with Material Color Utilities (HCT). Brand hexes do
+   NOT sit on a round tone; roles that need a different shade use ref tones and
+   are listed separately from the brand reference.
+   ========================================================================= */
+:root {
+  /* ---- Brand reference (locked) ---- */
+  --rota-brand-primary: #0EACCC;
+  --rota-brand-secondary: #6256B8;
+  --rota-brand-success: #16A36D;
+  --rota-brand-warning: #E89B20;
+  --rota-brand-error: #DC4C55;
+  --rota-brand-info: #376BE6;
+  --rota-brand-text-primary: #0F172A;
+  --rota-brand-text-secondary: #64748B;
+  --rota-brand-border: #E2E8F0;
+  --rota-brand-background: #F7FBFC;
+  --rota-brand-surface: #FFFFFF;
+
+  /* ---- Tonal palettes (primitive) ---- */
+  /* primary */
+  --rota-ref-primary-0: #000000;
+  --rota-ref-primary-4: #001116;
+  --rota-ref-primary-6: #00161C;
+  --rota-ref-primary-10: #001F27;
+  --rota-ref-primary-12: #00232C;
+  --rota-ref-primary-17: #002F39;
+  --rota-ref-primary-20: #003641;
+  --rota-ref-primary-22: #003A47;
+  --rota-ref-primary-24: #003F4D;
+  --rota-ref-primary-30: #004E5E;
+  --rota-ref-primary-35: #005B6D;
+  --rota-ref-primary-40: #00677C;
+  --rota-ref-primary-50: #00829B;
+  --rota-ref-primary-55: #0090AC;
+  --rota-ref-primary-60: #009EBC;
+  --rota-ref-primary-70: #30BADA;
+  --rota-ref-primary-80: #57D6F7;
+  --rota-ref-primary-87: #94E6FF;
+  --rota-ref-primary-90: #B0ECFF;
+  --rota-ref-primary-92: #C2F0FF;
+  --rota-ref-primary-94: #D2F3FF;
+  --rota-ref-primary-95: #DAF5FF;
+  --rota-ref-primary-96: #E2F7FF;
+  --rota-ref-primary-98: #F1FBFF;
+  --rota-ref-primary-99: #F9FDFF;
+  --rota-ref-primary-100: #FFFFFF;
+  /* secondary */
+  --rota-ref-secondary-0: #000000;
+  --rota-ref-secondary-4: #0C0040;
+  --rota-ref-secondary-6: #10004E;
+  --rota-ref-secondary-10: #180065;
+  --rota-ref-secondary-12: #1B0070;
+  --rota-ref-secondary-17: #26137B;
+  --rota-ref-secondary-20: #2D1C81;
+  --rota-ref-secondary-22: #322285;
+  --rota-ref-secondary-24: #36278A;
+  --rota-ref-secondary-30: #443798;
+  --rota-ref-secondary-35: #5044A5;
+  --rota-ref-secondary-40: #5C50B2;
+  --rota-ref-secondary-50: #756ACD;
+  --rota-ref-secondary-55: #8276DB;
+  --rota-ref-secondary-60: #8F84E9;
+  --rota-ref-secondary-70: #AA9FFF;
+  --rota-ref-secondary-80: #C7BFFF;
+  --rota-ref-secondary-87: #DCD5FF;
+  --rota-ref-secondary-90: #E5DEFF;
+  --rota-ref-secondary-92: #EAE5FF;
+  --rota-ref-secondary-94: #F0EBFF;
+  --rota-ref-secondary-95: #F3EEFF;
+  --rota-ref-secondary-96: #F6F1FF;
+  --rota-ref-secondary-98: #FCF8FF;
+  --rota-ref-secondary-99: #FFFBFF;
+  --rota-ref-secondary-100: #FFFFFF;
+  /* tertiary */
+  --rota-ref-tertiary-0: #000000;
+  --rota-ref-tertiary-4: #070B29;
+  --rota-ref-tertiary-6: #0C112E;
+  --rota-ref-tertiary-10: #141937;
+  --rota-ref-tertiary-12: #191D3B;
+  --rota-ref-tertiary-17: #232846;
+  --rota-ref-tertiary-20: #2A2E4D;
+  --rota-ref-tertiary-22: #2E3352;
+  --rota-ref-tertiary-24: #323756;
+  --rota-ref-tertiary-30: #404565;
+  --rota-ref-tertiary-35: #4C5071;
+  --rota-ref-tertiary-40: #585C7E;
+  --rota-ref-tertiary-50: #717598;
+  --rota-ref-tertiary-55: #7D81A5;
+  --rota-ref-tertiary-60: #8A8EB3;
+  --rota-ref-tertiary-70: #A5A9CE;
+  --rota-ref-tertiary-80: #C0C4EB;
+  --rota-ref-tertiary-87: #D4D7FF;
+  --rota-ref-tertiary-90: #DEE0FF;
+  --rota-ref-tertiary-92: #E6E6FF;
+  --rota-ref-tertiary-94: #EDECFF;
+  --rota-ref-tertiary-95: #F0EFFF;
+  --rota-ref-tertiary-96: #F4F2FF;
+  --rota-ref-tertiary-98: #FBF8FF;
+  --rota-ref-tertiary-99: #FFFBFF;
+  --rota-ref-tertiary-100: #FFFFFF;
+  /* neutral */
+  --rota-ref-neutral-0: #000000;
+  --rota-ref-neutral-4: #0B0E13;
+  --rota-ref-neutral-6: #111418;
+  --rota-ref-neutral-10: #191C20;
+  --rota-ref-neutral-12: #1D2024;
+  --rota-ref-neutral-17: #272A2F;
+  --rota-ref-neutral-20: #2E3035;
+  --rota-ref-neutral-22: #32353A;
+  --rota-ref-neutral-24: #37393E;
+  --rota-ref-neutral-30: #44474C;
+  --rota-ref-neutral-35: #505258;
+  --rota-ref-neutral-40: #5C5E64;
+  --rota-ref-neutral-50: #75777D;
+  --rota-ref-neutral-55: #828489;
+  --rota-ref-neutral-60: #8F9196;
+  --rota-ref-neutral-70: #A9ABB1;
+  --rota-ref-neutral-80: #C5C6CC;
+  --rota-ref-neutral-87: #D8DAE0;
+  --rota-ref-neutral-90: #E1E2E8;
+  --rota-ref-neutral-92: #E7E8EE;
+  --rota-ref-neutral-94: #ECEDF4;
+  --rota-ref-neutral-95: #EFF0F7;
+  --rota-ref-neutral-96: #F2F3FA;
+  --rota-ref-neutral-98: #F8F9FF;
+  --rota-ref-neutral-99: #FDFCFF;
+  --rota-ref-neutral-100: #FFFFFF;
+  /* neutral-variant */
+  --rota-ref-neutral-variant-0: #000000;
+  --rota-ref-neutral-variant-4: #070F18;
+  --rota-ref-neutral-variant-6: #0C141E;
+  --rota-ref-neutral-variant-10: #141C26;
+  --rota-ref-neutral-variant-12: #18202B;
+  --rota-ref-neutral-variant-17: #232A35;
+  --rota-ref-neutral-variant-20: #29313C;
+  --rota-ref-neutral-variant-22: #2E3540;
+  --rota-ref-neutral-variant-24: #323A45;
+  --rota-ref-neutral-variant-30: #404753;
+  --rota-ref-neutral-variant-35: #4B535F;
+  --rota-ref-neutral-variant-40: #575F6B;
+  --rota-ref-neutral-variant-50: #707884;
+  --rota-ref-neutral-variant-55: #7D8491;
+  --rota-ref-neutral-variant-60: #89919E;
+  --rota-ref-neutral-variant-70: #A4ACB9;
+  --rota-ref-neutral-variant-80: #BFC7D5;
+  --rota-ref-neutral-variant-87: #D3DAE9;
+  --rota-ref-neutral-variant-90: #DBE3F1;
+  --rota-ref-neutral-variant-92: #E1E8F7;
+  --rota-ref-neutral-variant-94: #E7EEFD;
+  --rota-ref-neutral-variant-95: #EAF1FF;
+  --rota-ref-neutral-variant-96: #EFF4FF;
+  --rota-ref-neutral-variant-98: #F8F9FF;
+  --rota-ref-neutral-variant-99: #FDFCFF;
+  --rota-ref-neutral-variant-100: #FFFFFF;
+  /* error */
+  --rota-ref-error-0: #000000;
+  --rota-ref-error-4: #270003;
+  --rota-ref-error-6: #310005;
+  --rota-ref-error-10: #410009;
+  --rota-ref-error-12: #48000B;
+  --rota-ref-error-17: #5C0010;
+  --rota-ref-error-20: #680014;
+  --rota-ref-error-22: #700016;
+  --rota-ref-error-24: #790019;
+  --rota-ref-error-30: #8E0F23;
+  --rota-ref-error-35: #9F1E2D;
+  --rota-ref-error-40: #B02B38;
+  --rota-ref-error-50: #D2454E;
+  --rota-ref-error-55: #E3515A;
+  --rota-ref-error-60: #F45E65;
+  --rota-ref-error-70: #FF888A;
+  --rota-ref-error-80: #FFB3B2;
+  --rota-ref-error-87: #FFCECD;
+  --rota-ref-error-90: #FFDAD9;
+  --rota-ref-error-92: #FFE1E0;
+  --rota-ref-error-94: #FFE9E8;
+  --rota-ref-error-95: #FFEDEC;
+  --rota-ref-error-96: #FFF0EF;
+  --rota-ref-error-98: #FFF8F7;
+  --rota-ref-error-99: #FFFBFF;
+  --rota-ref-error-100: #FFFFFF;
+  /* success */
+  --rota-ref-success-0: #000000;
+  --rota-ref-success-4: #001208;
+  --rota-ref-success-6: #00180C;
+  --rota-ref-success-10: #002112;
+  --rota-ref-success-12: #002515;
+  --rota-ref-success-17: #00311D;
+  --rota-ref-success-20: #003822;
+  --rota-ref-success-22: #003D26;
+  --rota-ref-success-24: #004229;
+  --rota-ref-success-30: #005234;
+  --rota-ref-success-35: #005F3D;
+  --rota-ref-success-40: #006C46;
+  --rota-ref-success-50: #008859;
+  --rota-ref-success-55: #009763;
+  --rota-ref-success-60: #1AA56E;
+  --rota-ref-success-70: #43C087;
+  --rota-ref-success-80: #62DDA1;
+  --rota-ref-success-87: #77F1B4;
+  --rota-ref-success-90: #80FABC;
+  --rota-ref-success-92: #89FFC2;
+  --rota-ref-success-94: #AFFFD1;
+  --rota-ref-success-95: #BFFFD9;
+  --rota-ref-success-96: #CEFFE0;
+  --rota-ref-success-98: #E8FFEE;
+  --rota-ref-success-99: #F4FFF5;
+  --rota-ref-success-100: #FFFFFF;
+  /* warning */
+  --rota-ref-warning-0: #000000;
+  --rota-ref-warning-4: #180B00;
+  --rota-ref-warning-6: #1F1000;
+  --rota-ref-warning-10: #2A1800;
+  --rota-ref-warning-12: #2F1B00;
+  --rota-ref-warning-17: #3D2500;
+  --rota-ref-warning-20: #462A00;
+  --rota-ref-warning-22: #4C2E00;
+  --rota-ref-warning-24: #523200;
+  --rota-ref-warning-30: #643F00;
+  --rota-ref-warning-35: #744900;
+  --rota-ref-warning-40: #845400;
+  --rota-ref-warning-50: #A56A00;
+  --rota-ref-warning-55: #B67600;
+  --rota-ref-warning-60: #C88200;
+  --rota-ref-warning-70: #E89B20;
+  --rota-ref-warning-80: #FFB959;
+  --rota-ref-warning-87: #FFD29D;
+  --rota-ref-warning-90: #FFDDB6;
+  --rota-ref-warning-92: #FFE4C6;
+  --rota-ref-warning-94: #FFEBD6;
+  --rota-ref-warning-95: #FFEEDD;
+  --rota-ref-warning-96: #FFF1E5;
+  --rota-ref-warning-98: #FFF8F4;
+  --rota-ref-warning-99: #FFFBFF;
+  --rota-ref-warning-100: #FFFFFF;
+  /* info */
+  --rota-ref-info-0: #000000;
+  --rota-ref-info-4: #000B2E;
+  --rota-ref-info-6: #001039;
+  --rota-ref-info-10: #00174A;
+  --rota-ref-info-12: #001B53;
+  --rota-ref-info-17: #002469;
+  --rota-ref-info-20: #002A76;
+  --rota-ref-info-22: #002E80;
+  --rota-ref-info-24: #003289;
+  --rota-ref-info-30: #003EA6;
+  --rota-ref-info-35: #0049BF;
+  --rota-ref-info-40: #1655D0;
+  --rota-ref-info-50: #3C6FEB;
+  --rota-ref-info-55: #4C7DF8;
+  --rota-ref-info-60: #608BFF;
+  --rota-ref-info-70: #8BA8FF;
+  --rota-ref-info-80: #B3C5FF;
+  --rota-ref-info-87: #CFD9FF;
+  --rota-ref-info-90: #DBE1FF;
+  --rota-ref-info-92: #E3E7FF;
+  --rota-ref-info-94: #EAEDFF;
+  --rota-ref-info-95: #EEF0FF;
+  --rota-ref-info-96: #F2F3FF;
+  --rota-ref-info-98: #FAF8FF;
+  --rota-ref-info-99: #FEFBFF;
+  --rota-ref-info-100: #FFFFFF;
+
+  /* ---- State layer opacities (M3) ---- */
+  --md-sys-state-hover-opacity: 0.08;
+  --md-sys-state-focus-opacity: 0.10;
+  --md-sys-state-pressed-opacity: 0.10;
+  --md-sys-state-dragged-opacity: 0.16;
+  --md-sys-state-disabled-content-opacity: 0.38;
+  --md-sys-state-disabled-container-opacity: 0.12;
+}
+
+/* ---- Light scheme (default) ---- */
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --md-sys-color-primary: var(--rota-brand-primary);
+  --md-sys-color-on-primary: #FFFFFF;
+  --md-sys-color-primary-container: #B0ECFF;
+  --md-sys-color-on-primary-container: #004E5E;
+  --md-sys-color-primary-fixed: #B0ECFF;
+  --md-sys-color-primary-fixed-dim: #57D6F7;
+  --md-sys-color-on-primary-fixed: #001F27;
+  --md-sys-color-on-primary-fixed-variant: #004E5E;
+  --md-sys-color-secondary: var(--rota-brand-secondary);
+  --md-sys-color-on-secondary: #FFFFFF;
+  --md-sys-color-secondary-container: #E5DEFF;
+  --md-sys-color-on-secondary-container: #443798;
+  --md-sys-color-tertiary: #585C7E;
+  --md-sys-color-on-tertiary: #FFFFFF;
+  --md-sys-color-tertiary-container: #DEE0FF;
+  --md-sys-color-on-tertiary-container: #404565;
+  --md-sys-color-error: var(--rota-brand-error);
+  --md-sys-color-on-error: #FFFFFF;
+  --md-sys-color-error-container: #FFDAD9;
+  --md-sys-color-on-error-container: #8E0F23;
+  --md-sys-color-success: var(--rota-brand-success);
+  --md-sys-color-on-success: #FFFFFF;
+  --md-sys-color-success-container: #C7FADA; /* T94 at reduced chroma 28 (softer container) */
+  --md-sys-color-on-success-container: #005234;
+  --md-sys-color-warning: var(--rota-brand-warning);
+  --md-sys-color-on-warning: #2A1800;
+  --md-sys-color-warning-container: #FFE4C6;
+  --md-sys-color-on-warning-container: #643F00;
+  --md-sys-color-info: var(--rota-brand-info);
+  --md-sys-color-on-info: #FFFFFF;
+  --md-sys-color-info-container: #E3E7FF;
+  --md-sys-color-on-info-container: #003EA6;
+  --md-sys-color-background: var(--rota-brand-background);
+  --md-sys-color-on-background: var(--rota-brand-text-primary);
+  --md-sys-color-surface: var(--rota-brand-surface);
+  --md-sys-color-on-surface: var(--rota-brand-text-primary);
+  --md-sys-color-surface-variant: #E1E8F7;
+  --md-sys-color-on-surface-variant: var(--rota-brand-text-secondary);
+  --md-sys-color-surface-dim: #D8DAE0;
+  --md-sys-color-surface-bright: #F8F9FF;
+  --md-sys-color-surface-container-lowest: #FFFFFF;
+  --md-sys-color-surface-container-low: #F8F9FF;
+  --md-sys-color-surface-container: #F2F3FA;
+  --md-sys-color-surface-container-high: #ECEDF4;
+  --md-sys-color-surface-container-highest: #E7E8EE;
+  --md-sys-color-surface-tint: var(--rota-brand-primary);
+  --md-sys-color-outline: #7D8491;
+  --md-sys-color-outline-variant: var(--rota-brand-border);
+  --md-sys-color-inverse-surface: #2E3035;
+  --md-sys-color-inverse-on-surface: #EFF0F7;
+  --md-sys-color-inverse-primary: #57D6F7;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-shadow: #0F172A;
+  --md-sys-color-text-error: #B02B38;
+  --md-sys-color-text-success: #006C46;
+  --md-sys-color-text-warning: #845400;
+  --md-sys-color-text-info: #1655D0;
+  --md-sys-color-text-primary-accessible: #00677C;
+  /* Rota filled-button roles — locked brand decision (see Accessibility: AX-01) */
+  --rota-button-filled-bg: var(--rota-brand-primary);
+  --rota-button-filled-label: #FFFFFF;
+  --rota-button-filled-bg-hover: #009EBC;
+  --rota-button-filled-bg-pressed: #0090AC;
+  --rota-button-filled-bg-accessible: #00677C;   /* alt: white label = 6.5:1 (AA) — not default, pending approval */
+  --rota-card-surface: var(--md-sys-color-surface);   /* outlined cards */
+  --rota-button-destructive-bg: #B02B38;   /* error T40 — white label 6.46:1 */
+  --rota-button-destructive-label: #FFFFFF;
+}
+
+/* ---- Dark scheme — tonal, not inverted ---- */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --md-sys-color-primary: #57D6F7;
+  --md-sys-color-on-primary: #003641;
+  --md-sys-color-primary-container: #004E5E;
+  --md-sys-color-on-primary-container: #B0ECFF;
+  --md-sys-color-secondary: #C7BFFF;
+  --md-sys-color-on-secondary: #2D1C81;
+  --md-sys-color-secondary-container: #443798;
+  --md-sys-color-on-secondary-container: #E5DEFF;
+  --md-sys-color-tertiary: #C0C4EB;
+  --md-sys-color-on-tertiary: #2A2E4D;
+  --md-sys-color-tertiary-container: #404565;
+  --md-sys-color-on-tertiary-container: #DEE0FF;
+  --md-sys-color-error: #FFB3B2;
+  --md-sys-color-on-error: #680014;
+  --md-sys-color-error-container: #8E0F23;
+  --md-sys-color-on-error-container: #FFDAD9;
+  --md-sys-color-success: #62DDA1;
+  --md-sys-color-on-success: #003822;
+  --md-sys-color-success-container: #004229;
+  --md-sys-color-on-success-container: #80FABC;
+  --md-sys-color-warning: #FFB959;
+  --md-sys-color-on-warning: #462A00;
+  --md-sys-color-warning-container: #523200;
+  --md-sys-color-on-warning-container: #FFDDB6;
+  --md-sys-color-info: #B3C5FF;
+  --md-sys-color-on-info: #002A76;
+  --md-sys-color-info-container: #003289;
+  --md-sys-color-on-info-container: #DBE1FF;
+  --md-sys-color-background: #111418;
+  --md-sys-color-on-background: #E1E2E8;
+  --md-sys-color-surface: #111418;
+  --md-sys-color-on-surface: #E1E2E8;
+  --md-sys-color-surface-variant: #404753;
+  --md-sys-color-on-surface-variant: #BFC7D5;
+  --md-sys-color-surface-dim: #111418;
+  --md-sys-color-surface-bright: #37393E;
+  --md-sys-color-surface-container-lowest: #0B0E13;
+  --md-sys-color-surface-container-low: #191C20;
+  --md-sys-color-surface-container: #1D2024;
+  --md-sys-color-surface-container-high: #272A2F;
+  --md-sys-color-surface-container-highest: #32353A;
+  --md-sys-color-surface-tint: #57D6F7;
+  --md-sys-color-outline: #89919E;
+  --md-sys-color-outline-variant: #404753;
+  --md-sys-color-inverse-surface: #E1E2E8;
+  --md-sys-color-inverse-on-surface: #2E3035;
+  --md-sys-color-inverse-primary: #00677C;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-shadow: #000000;
+  --md-sys-color-text-error: #FFB3B2;
+  --md-sys-color-text-success: #62DDA1;
+  --md-sys-color-text-warning: #FFB959;
+  --md-sys-color-text-info: #B3C5FF;
+  --md-sys-color-text-primary-accessible: #57D6F7;
+  /* Dark filled button: primary T80 + on-primary T20 (M3 dark pattern) — 9.7:1 */
+  --rota-button-filled-bg: #57D6F7;
+  --rota-button-filled-label: #003641;
+  --rota-button-filled-bg-hover: color-mix(in srgb, #57D6F7 92%, #003641);
+  --rota-button-filled-bg-pressed: color-mix(in srgb, #57D6F7 90%, #003641);
+  --rota-button-filled-bg-accessible: #57D6F7;
+  --rota-card-surface: #191C20;   /* outlined cards lift off the T6 background */
+  --rota-button-destructive-bg: #FFB3B2;
+  --rota-button-destructive-label: #680014;
+}

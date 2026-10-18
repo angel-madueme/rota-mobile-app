@@ -1,0 +1,60 @@
+<!-- @dsCard group="Components" viewport="700x680" name="Feedback" subtitle="Alerts, banners, snackbars, badges, progress, skeletons, empty states" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../components/_preview.js"></script>
+</head>
+<body style="padding:20px;background:var(--md-sys-color-surface)">
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+loadRota('../../').then((NS) => {
+  const { Alert, Banner, Snackbar, Badge, LinearProgress, CircularProgress, Skeleton, EmptyState, Icon, Button } = NS;
+  const L = ({ children }) => <div style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', letterSpacing: '.5px', color: 'var(--md-sys-color-on-surface-variant)', textTransform: 'uppercase', margin: '0 0 8px' }}>{children}</div>;
+  const Row = ({ children, gap = 12, style }) => <div style={{ display: 'flex', gap, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 16, ...style }}>{children}</div>;
+  const Col = ({ children, w = 300 }) => <div style={{ width: w, display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>;
+  const D = (d, h, m) => { const x = new Date(2026, 9, d, h, m || 0); return x; };
+
+  function Demo() {
+    return (<div>
+      <Row gap={12}>
+        <Col w={320}><L>Inline alerts</L>
+          <Alert tone="success" title="Shift added">New shift: Fri 16 Oct, 06:30–14:30. Amara Okafor has been notified.</Alert>
+          <Alert tone="warning" title="All seats in use" action="Add a seat">Add a seat before you invite more staff.</Alert>
+          <Alert tone="error" title="Payment failed">Your last payment didn’t go through. Pay by 22 Oct to keep your team’s access.</Alert>
+          <Alert tone="info" onClose={() => {}}>Week starts on Monday. Change it in Settings → Region.</Alert>
+        </Col>
+        <Col w={320}><L>Banner</L>
+          <div style={{ border: '1px solid var(--md-sys-color-outline-variant)', borderRadius: 16, overflow: 'hidden' }}><Banner icon="notifications_off" actions={[{ label: 'Not now' }, { label: 'Turn on' }]}>Turn on notifications so you hear about swap requests and schedule changes.</Banner></div>
+          <L>Snackbar</L>
+          <Snackbar message="Shift deleted" action="Undo" />
+          <Snackbar message="Couldn’t send invite to liam@harbourcafe.co.uk" action="Retry" onClose={() => {}} twoLine />
+        </Col>
+      </Row>
+      <Row gap={32}>
+        <Col w={200}><L>Badges</L>
+          <div style={{ display: 'flex', gap: 24, alignItems: 'center', color: 'var(--md-sys-color-on-surface-variant)' }}>
+            <Badge><Icon name="notifications" /></Badge><Badge count={3}><Icon name="swap_horiz" /></Badge><Badge count={1200}><Icon name="mail" /></Badge>
+          </div>
+        </Col>
+        <Col w={380}><L>Progress · determinate / indeterminate</L>
+          <LinearProgress value={0.62} /><LinearProgress />
+          <div style={{ display: 'flex', gap: 16 }}><CircularProgress value={0.7} /><CircularProgress /><CircularProgress size={24} stroke={3} /></div>
+        </Col>
+      </Row>
+      <Row gap={16}>
+        <Col w={300}><L>Skeleton (Rota extension)</L>
+          {[0, 1].map(i => <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 12, border: '1px solid var(--md-sys-color-outline-variant)', borderRadius: 16 }}><Skeleton circle height={40} /><div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}><Skeleton width="60%" height={14} /><Skeleton width="85%" height={12} /></div></div>)}
+        </Col>
+        <Col w={340}><L>Empty state</L>
+          <div style={{ border: '1px solid var(--md-sys-color-outline-variant)', borderRadius: 16 }}><EmptyState compact icon="event_available" title="No shifts this week" actions={<Button leadingIcon="add">Add shift</Button>}>Add a shift or copy last week’s rota to get started.</EmptyState></div>
+        </Col>
+      </Row>
+    </div>);
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+});
+</script>
+</body></html>

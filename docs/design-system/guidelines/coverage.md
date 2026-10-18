@@ -1,0 +1,106 @@
+# Component coverage matrix
+
+Legend: **M3** = official Material 3 component · **Ext** = Rota extension · **Pattern** = Android/app pattern. ✅ complete (built, states shown in a card) · 🟡 partial · ⬜ not built yet · ⛔ out of scope (not in Rota's product requirements).
+
+## Actions
+| Component | Type | Variants | States | Visual | Status |
+|---|---|---|---|---|---|
+| Button | M3 | filled, tonal, elevated, outlined, text; small/medium/large; leading/trailing icon; destructive; full-width | enabled, hover, focus, pressed, disabled, loading | actions card | ✅ |
+| Icon button | M3 | standard, filled, tonal, outlined; toggle | enabled, selected, unselected, disabled, hover/focus/pressed | actions card | ✅ |
+| FAB | M3 | small, regular, large, extended; primary/secondary/tertiary/surface | enabled, hover, focus, pressed | actions card | ✅ |
+| Segmented button | M3 | single, multi, with icons | selected, unselected, disabled, focus | actions card | ✅ |
+| Button group (connected / expressive) | M3 Expressive | — | — | — | ⬜ M3 Expressive; Compose `ButtonGroup` is experimental — flagged, not built |
+| Split button | M3 Expressive | — | — | — | ⬜ experimental |
+
+## Inputs & selection
+| Component | Type | Variants | States | Visual | Status |
+|---|---|---|---|---|---|
+| Text field | M3 | outlined, filled; email, password+toggle, phone, numeric, currency (prefix/suffix), multiline, counter, required/optional | default, focused, filled, error, disabled, read-only | inputs card | ✅ |
+| Date / time inputs | Pattern | read-only field opening pickers | as text field | kit: Create shift | ✅ |
+| Exposed dropdown / autocomplete | M3 | select, searchable | open, closed, selected, no-results | inputs card | ✅ |
+| Search bar | M3 | with back, clear | empty, typing | inputs card, Team screen | ✅ |
+| Search view (full-screen results) | M3 | — | — | — | 🟡 Team screen filters inline; full-screen search view not built |
+| OTP input | Ext | 4–8 digits | default, focused, error, disabled | inputs card | ⛔ out of scope: sign-in uses email links, not codes |
+| Checkbox | M3 | single, group, indeterminate parent | checked, unchecked, indeterminate, error, disabled | selection card | ✅ |
+| Radio / radio group | M3 | with supporting text | selected, unselected, disabled | selection card | ✅ |
+| Switch | M3 | with/without icons, with label | on, off, disabled, pressed | selection card | ✅ |
+| Slider | M3 | continuous, discrete (ticks), range | dragging w/ value label, disabled | selection card | ✅ |
+| Chips | M3 | assist, filter, input (avatar, remove), suggestion, elevated | selected, disabled | selection card | ✅ |
+
+## Containment & data
+| Component | Type | Variants | States | Visual | Status |
+|---|---|---|---|---|---|
+| Card | M3 | elevated, filled, outlined, interactive, selectable, horizontal/vertical | hover, pressed, selected, dragged, disabled | containment card | ✅ |
+| List item | M3 | 1/2/3-line, leading icon/avatar/custom, trailing meta/icon/control, overline | selected, disabled, interactive | containment card | ✅ |
+| Divider | M3 | full, inset, middle, vertical | — | containment card | ✅ |
+| Avatar | Ext | initials, photo; 24–56dp (no availability dot) | — | selection/people cards | ✅ |
+| Stat card | Ext | with delta & trend | — | scheduling card | ⛔ out of scope: no dashboards with stat cards or trends |
+| Expandable card / list | Ext | — | — | — | ⬜ |
+| Carousel | M3 | — | — | — | ⬜ low Rota need |
+| Swipe-to-action list | Pattern | — | — | — | ⬜ |
+| Mobile data table, charts, legend | Pattern | — | — | — | ⬜ guidelines pending |
+| Pagination / load more, filter & sort sheet | Pattern | filter chips implemented | — | Rota screen | 🟡 |
+
+## Navigation
+| Component | Type | Variants | States | Visual | Status |
+|---|---|---|---|---|---|
+| Top app bar | M3 | small, center-aligned, medium, large, contextual selection | default, scrolled | navigation card | ✅ |
+| Navigation bar | M3 | 4 tabs: Schedule, Activity, Team, Settings; badges | active, inactive, focus | navigation card, kit | ✅ |
+| Navigation rail | M3 | with FAB header | active, inactive | navigation card | ⛔ out of scope: phone only |
+| Navigation drawer | M3 | modal, standard | active, inactive | navigation card | ⛔ out of scope: phone only |
+| Tabs | M3 | primary, secondary, with count/icon, scrollable | selected, unselected, keyboard | navigation card | ✅ |
+| Overflow menu / context menu | M3 | — | — | overlays card, Rota screen | ✅ |
+
+## Overlays
+| Component | Type | Variants | States | Visual | Status |
+|---|---|---|---|---|---|
+| Dialog | M3 | basic, with icon, confirmation, destructive, full-screen | open, dismiss | overlays card, kit | ✅ |
+| Bottom sheet | M3 | modal (handle, scrim), standard, action sheet, selection sheet | open, dismiss | overlays card, Shift details | ✅ |
+| Menu | M3 | single, multi-select, with icons/dividers/destructive | selected, disabled | overlays card | ✅ |
+| Tooltip | M3 | plain, rich with action | shown on hover/focus/long-press | overlays card | ✅ |
+| Date picker | M3 | single, range, Monday week start (fixed), shift dots | today, selected, in-range | overlays card | ✅ |
+| Time picker | M3 | input mode, 24-hour only | focused | overlays card | 🟡 dial mode not built |
+| Side sheet | M3 | — | — | — | ⬜ expanded-window only |
+
+## Feedback
+| Component | Type | Variants | States | Visual | Status |
+|---|---|---|---|---|---|
+| Snackbar | M3 | single-line, two-line, action, close | — | feedback card, kit | ✅ |
+| Badge | M3 | dot, count, max+ | — | feedback card, nav | ✅ |
+| Banner | M3 pattern | icon, tone, 1–2 actions | — | feedback card | ✅ |
+| Inline alert | Ext | success, warning, error, info, dismissible, action | — | feedback card | ✅ |
+| Linear / circular progress | M3 | determinate, indeterminate | — | feedback card | ✅ |
+| Skeleton | Ext | text, avatar, card | static under reduced motion | feedback card, My shifts | ✅ |
+| Empty / no results / error / offline state | Ext | neutral, primary, error tones | — | feedback card, kit | ✅ |
+| Loading overlay | Pattern | — | — | — | ⬜ |
+
+## Rota product components
+| Component | Variants / states | Visual | Status |
+|---|---|---|---|
+| StatusBadge | 16 statuses (shift, swap, sync, subscription, role incl. Owner), icon-only | scheduling card | ✅ |
+| WeekSelector (week header, day selector, today, selected, shift dots) | — | scheduling card, Rota | ✅ |
+| TimeRange | sizes, 24-hour | scheduling card | ✅ |
+| ShiftCard | assigned (no badge), unassigned (dashed), mine, swap pending, note, compact | scheduling card | ✅ |
+| ShiftBlock (calendar event) | assigned, unassigned, mine, swap pending, dragged | scheduling card, Rota timeline | ✅ |
+| Shift creation / editing controls | full-screen form, overlap inline error | kit: Create/Edit shift | ✅ |
+| Schedule legend | — | — | ⬜ |
+| Recurrence editor | — | — | ⛔ out of scope: no recurring shifts |
+| SwapRequestCard | incoming, outgoing, pending/approved/declined/cancelled, history | people card, Swaps | ✅ |
+| Swap confirmation dialog | — | kit | ✅ |
+| EmployeeRow | role badge (Owner, Manager), pending invite | people card, Team | ✅ |
+| TeamInviteCard | — | people card | ✅ |
+| Member detail (Owner only) | change role (Manager/Staff), remove with destructive confirmation | kit: Team → member | ✅ |
+| PlanCard, SeatUsage | pending payment, active, past-due, restricted, full; plan price + included seats + extra seat price (Owner only) | billing card | ✅ |
+| SeatStepper, change quote (ProrationSummary) | add, remove, max 200, disabled on Starter (“Starter is limited to 5 seats.”); quote applies now or at the end of this period; no refunds | billing card, Choose plan | ✅ |
+| Billing confirmation dialog (hands off to hosted checkout), payment alert | — | kit, feedback card | ✅ |
+| SyncStatus | offline, reconnecting, syncing, synced, failed + retry | sync card | ✅ |
+| LastUpdated / cached indicator | — | sync card, My shifts | ✅ |
+
+## Page templates (UI kit `ui_kits/rota-android`)
+Navigation: Schedule · Activity · Team · Settings for every role. Billing is reached from Team (Owner only).
+
+Built: Welcome · Sign up (email + password) · Log in (password, email-me-a-link, forgot password) · Magic link sent (resend) · Magic link landing (signing in, expired or used link) · Forgot password · Reset password · Create team (name, searchable world time zone defaulting to the phone’s) · Accept invite (Manager or Staff, email locked) · Member detail (Owner only: change role, remove with confirmation; pending swaps are cancelled) · Activity feed (shift, swap and member events, same for every role; loading skeleton, empty, error + retry, offline, end of list “You are all caught up”) · Settings (quiet hours, searchable world time zone, notification types, language, theme, my devices, active team, log out, log out of all devices) · Choose plan and seats (Owner only; Starter $20.00 · 5 seats, Team $50.00 · 15 seats + $3.00/extra, Business $120.00 · 40 seats + $2.00/extra; quote applies now or at period end) · Checkout result (success, failed, still confirming) · Billing history (Owner only) · Restricted team banner (Owner pay action) · No longer available (shift or swap) · Schedule tab (weekly schedule, list + timeline, role filters, My shifts filter for Staff, empty, offline) · Create shift · Edit shift · Shift details · Shift swap approvals (pending, history, empty) · Staff management (search, no-results, invite) · Billing (Owner only, from Team) · Request swap (sheet) · Swap request status · Offline schedule · Light/dark.
+
+**Remaining (not yet built):** Splash, Onboarding, Search results (full-screen), Filter & sort sheet, Multi-step form, Settings, Profile, Error screen, Confirmation screen, Permission request, Pull-to-refresh, system notification patterns, onboarding indicators.
+
+**Out of scope:** OTP input (sign-in uses email links) · Navigation rail · Navigation drawer · Medium and expanded adaptive layouts (Rota is Android phone only) · Staff availability (My availability screen, availability dots) · Recurring shifts · Home dashboards with stat cards and trends · Hours worked.

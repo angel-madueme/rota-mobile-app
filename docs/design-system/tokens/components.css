@@ -1,0 +1,48 @@
+/* ROTA — COMPONENT TOKENS. Reference semantic tokens only. (* = Rota customisation) */
+:root {
+  --rota-button-height: 40px;
+  --rota-button-height-cta: 48px;          /* * full-width mobile CTA */
+  --rota-button-padding-x: 24px;
+  --rota-button-padding-x-icon: 16px;
+  --rota-button-icon-size: 18px;
+  --rota-button-icon-gap: 8px;
+  --rota-button-radius: var(--md-sys-shape-corner-full);
+  --rota-icon-button-size: 40px;
+  --rota-fab-size-small: 40px;
+  --rota-fab-size: 56px;
+  --rota-fab-size-large: 96px;
+  --rota-segmented-height: 40px;
+  --rota-textfield-height: 56px;
+  --rota-textfield-padding-x: 16px;
+  --rota-textfield-icon-gap: 8px;          /* * */
+  --rota-textfield-radius: var(--md-sys-shape-corner-medium);   /* * Rota: 12dp (M3: 4dp) */
+  --rota-card-radius: var(--md-sys-shape-corner-large);         /* * Rota: 16dp (M3: 12dp) */
+  --rota-chip-height: 32px;
+  --rota-chip-padding-x: 16px;
+  --rota-chip-gap: 8px;
+  --rota-chip-radius: var(--md-sys-shape-corner-small);
+  --rota-list-item-height-1: 56px;
+  --rota-list-item-height-2: 72px;
+  --rota-list-item-height-3: 88px;
+  --rota-top-app-bar-height: 64px;
+  --rota-top-app-bar-height-medium: 112px;
+  --rota-top-app-bar-height-large: 152px;
+  --rota-nav-bar-height: 80px;
+  --rota-nav-indicator-width: 64px;
+  --rota-nav-indicator-height: 32px;
+  --rota-nav-rail-width: 80px;
+  --rota-nav-drawer-width: 360px;
+  --rota-tab-height: 48px;
+  --rota-dialog-radius: var(--md-sys-shape-corner-extra-large);
+  --rota-dialog-padding: 24px;
+  --rota-sheet-radius: var(--md-sys-shape-corner-extra-large);
+  --rota-menu-radius: var(--md-sys-shape-corner-extra-small);
+  --rota-menu-item-height: 48px;
+  --rota-snackbar-radius: var(--md-sys-shape-corner-extra-small);
+  --rota-badge-size-small: 6px;
+  --rota-badge-size-large: 16px;
+  --rota-progress-track: 4px;
+  --rota-switch-track-width: 52px;
+  --rota-switch-track-height: 32px;
+  --rota-avatar-size: 40px;
+}

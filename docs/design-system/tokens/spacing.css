@@ -1,0 +1,43 @@
+/* ROTA — SPACING & LAYOUT. 4dp base grid. 1dp = 1px at 1x. (* = Rota customisation) */
+:root {
+  --rota-space-0: 0px;
+  --rota-space-2: 2px;
+  --rota-space-4: 4px;
+  --rota-space-8: 8px;
+  --rota-space-12: 12px;
+  --rota-space-16: 16px;
+  --rota-space-20: 20px;
+  --rota-space-24: 24px;
+  --rota-space-28: 28px;
+  --rota-space-32: 32px;
+  --rota-space-40: 40px;
+  --rota-space-48: 48px;
+  --rota-space-56: 56px;
+  --rota-space-64: 64px;
+  --rota-space-72: 72px;
+  --rota-space-80: 80px;
+  --rota-space-96: 96px;
+  --rota-screen-padding: 16px;
+  --rota-card-padding: 16px;            /* * M3 cards have no fixed padding */
+  --rota-icon-gap: 8px;                 /* * */
+  --rota-stack-tight: 4px;
+  --rota-stack-sm: 8px;
+  --rota-stack-md: 12px;
+  --rota-stack-lg: 16px;
+  --rota-stack-xl: 24px;
+  --rota-section-gap: 24px;
+  --rota-form-field-gap: 16px;
+  --rota-touch-target: 48px;
+  --rota-icon-size-sm: 18px;
+  --rota-icon-size: 24px;
+  --rota-icon-size-lg: 32px;
+  --rota-icon-size-xl: 40px;
+  --rota-window-medium-min: 600px;
+  --rota-window-expanded-min: 840px;
+  --rota-window-large-min: 1200px;
+  --rota-margin-compact: 16px;
+  --rota-margin-medium: 24px;
+  --rota-pane-gap: 24px;
+  --rota-status-bar-height: 24px;
+  --rota-gesture-bar-height: 24px;
+}

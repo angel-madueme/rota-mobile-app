@@ -1,0 +1,46 @@
+<!-- @dsCard group="Components" viewport="700x640" name="Navigation" subtitle="Top app bars, navigation bar, rail, tabs, drawer" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../components/_preview.js"></script>
+</head>
+<body style="padding:20px;background:var(--md-sys-color-surface)">
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+loadRota('../../').then((NS) => {
+  const { TopAppBar, NavigationBar, NavigationRail, Tabs, NavigationDrawer, FAB, Avatar } = NS;
+  const L = ({ children }) => <div style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', letterSpacing: '.5px', color: 'var(--md-sys-color-on-surface-variant)', textTransform: 'uppercase', margin: '0 0 8px' }}>{children}</div>;
+  const Row = ({ children, gap = 12, style }) => <div style={{ display: 'flex', gap, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 16, ...style }}>{children}</div>;
+  const Col = ({ children, w = 300 }) => <div style={{ width: w, display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>;
+  const D = (d, h, m) => { const x = new Date(2026, 9, d, h, m || 0); return x; };
+
+  const items = [{ value: 'home', label: 'Home', icon: 'home' }, { value: 'rota', label: 'Rota', icon: 'calendar_month' }, { value: 'team', label: 'Team', icon: 'group' }, { value: 'swaps', label: 'Swaps', icon: 'swap_horiz', badge: 3 }, { value: 'more', label: 'More', icon: 'menu' }];
+  function Demo() {
+    const [v, setV] = React.useState('rota'); const [t, setT] = React.useState('pending'); const [t2, setT2] = React.useState('week');
+    const box = { border: '1px solid var(--md-sys-color-outline-variant)', borderRadius: 16, overflow: 'hidden', marginBottom: 12 };
+    return (<div style={{ display: 'flex', gap: 16 }}>
+      <div style={{ width: 380 }}>
+        <L>Top app bars · small / center / medium / contextual</L>
+        <div style={box}><TopAppBar title="Weekly rota" actions={[{ icon: 'filter_list', label: 'Filter' }, { icon: 'more_vert', label: 'More' }]} /></div>
+        <div style={box}><TopAppBar variant="center" title="Shift details" navIcon="close" actions={[{ icon: 'edit', label: 'Edit' }]} scrolled /></div>
+        <div style={box}><TopAppBar variant="medium" title="Harbour Street Café" navIcon="menu" navLabel="Open menu" actions={[{ icon: 'notifications', label: 'Notifications' }]} /></div>
+        <div style={box}><TopAppBar selectionCount={3} actions={[{ icon: 'person_add', label: 'Assign' }, { icon: 'delete', label: 'Delete' }]} /></div>
+        <L>Tabs · primary / secondary</L>
+        <div style={box}><Tabs value={t} onChange={setT} tabs={[{ value: 'pending', label: 'Pending', count: 3 }, { value: 'approved', label: 'Approved' }, { value: 'history', label: 'History' }]} />
+        <Tabs variant="secondary" value={t2} onChange={setT2} tabs={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]} /></div>
+        <L>Navigation bar</L>
+        <div style={box}><NavigationBar items={items} value={v} onChange={setV} /></div>
+      </div>
+      <div style={{ display: 'flex', gap: 16 }}>
+        <div><L>Rail</L><div style={{ ...box, height: 440, display: 'flex' }}><NavigationRail items={items.slice(0, 4)} value={v} onChange={setV} header={<FAB size="small" icon="add" ariaLabel="New shift" />} /></div></div>
+        <div style={{ width: 200 }}><L>Drawer (standard)</L><div style={{ ...box, height: 440, display: 'flex' }}><NavigationDrawer modal={false} value={v} onChange={setV} sections={[{ items: items.slice(0, 4).map(i => ({ ...i, badge: i.badge })) }, { title: 'Business', items: [{ value: 'billing', label: 'Billing', icon: 'credit_card' }, { value: 'settings', label: 'Settings', icon: 'settings' }] }]} /></div></div>
+      </div>
+    </div>);
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+});
+</script>
+</body></html>
