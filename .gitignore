@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Build outputs
+dist/
+android/
+ios/
+
+# Expo
+.expo/
+
+# Coverage
+coverage/
+
+# Logs
+*.log
+
+# Design reference (never commit reference images)
+docs/design-reference/
