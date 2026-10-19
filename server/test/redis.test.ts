@@ -1,7 +1,18 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { nanoid } from 'nanoid';
-import { getRedis, connectAndPing, disconnectRedis } from './redis.js';
-import { envSchema } from '../config/env.js';
+import { getRedis, connectAndPing, disconnectRedis } from '../src/lib/redis.js';
+import { envSchema, config } from '../src/config/env.js';
+
+function getRedisHostPort(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname || 'localhost';
+    const port = parsed.port || '6379';
+    return `${host}:${port}`;
+  } catch {
+    return 'localhost:6379';
+  }
+}
 
 describe('Redis Client Integration Tests (Real Redis in WSL2)', () => {
   const redis = getRedis();
@@ -17,9 +28,10 @@ describe('Redis Client Integration Tests (Real Redis in WSL2)', () => {
     try {
       await connectAndPing(redis);
     } catch (err: unknown) {
+      const target = getRedisHostPort(config.REDIS_URL);
       const msg = err instanceof Error ? err.message : String(err);
       throw new Error(
-        `Redis is not reachable at localhost:6379. In Ubuntu run: sudo service redis-server start. Original error: ${msg}`
+        `Redis is not reachable at ${target}. In Ubuntu run: sudo service redis-server start. Original error: ${msg}`
       );
     }
   });

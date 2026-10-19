@@ -1,5 +1,17 @@
 import { nanoid } from 'nanoid';
 import { getRedis, connectAndPing, disconnectRedis } from '../lib/redis.js';
+import { config } from '../config/env.js';
+
+function getRedisHostPort(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname || 'localhost';
+    const port = parsed.port || '6379';
+    return `${host}:${port}`;
+  } catch {
+    return 'localhost:6379';
+  }
+}
 
 async function runRedisCheck(): Promise<void> {
   console.log('====================================================');
@@ -22,8 +34,9 @@ async function runRedisCheck(): Promise<void> {
         allPassed = false;
       }
     } catch (err) {
+      const target = getRedisHostPort(config.REDIS_URL);
       console.error('[FAIL] Step 1: PING failed to connect.');
-      console.error('Redis is not reachable at localhost:6379. In Ubuntu run: sudo service redis-server start');
+      console.error(`Redis is not reachable at ${target}. In Ubuntu run: sudo service redis-server start`);
       throw err;
     }
 
