@@ -10,6 +10,7 @@ node_modules/
 dist/
 android/
 ios/
+server/src/generated/
 
 # Expo
 .expo/

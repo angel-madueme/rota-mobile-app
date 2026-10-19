@@ -1,0 +1,30 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../src/generated/global"
+}
+
+enum TeamStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  PAST_DUE
+  RESTRICTED
+}
+
+model Team {
+  id         String     @id
+  name       String
+  timeZone   String     @map("time_zone")
+  ownerId    String     @map("owner_id")
+  status     TeamStatus @default(PENDING_PAYMENT)
+  shardIndex Int        @map("shard_index")
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamp(3)
+
+  @@index([ownerId])
+  @@map("teams")
+}
