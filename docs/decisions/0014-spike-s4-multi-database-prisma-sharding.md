@@ -46,3 +46,6 @@ PRD requirement FR-SYS-03 (D-10) specifies a multi-database architecture: a glob
 ## Recommendation
 - Adopt the dual-schema structure and generated client registry in `server/src/lib/db.ts`.
 - Retain `npm run db:migrate:all` and `npm run db:generate:all` as standard workflow scripts.
+- Note: `server/src/generated/` is gitignored. Every fresh clone and every deploy build must run `db:generate:all` before building.
+- Note: The spike script (`src/scripts/spike-s4-proof.ts`) automatically cleans up its own test data upon completion (deleting all `spike_team_*` teams and shifts across `rota_global`, `rota_shard_0`, and `rota_shard_1`), leaving zero test rows in the databases.
+
