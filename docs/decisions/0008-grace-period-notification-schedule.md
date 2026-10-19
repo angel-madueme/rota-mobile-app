@@ -10,7 +10,7 @@ PRD section 9.8 specified Owner notifications "at the failure, 1 day later, and 
 2. Schedule notifications at 0, 24, and 48 hours (day 0, day 1, day 2).
 
 ## Choice
-Notifications are dispatched at 0, 1, and 2 days after first renewal failure; day 2 (48 hours) represents the start of the third and final day of the 3-day grace window.
+Notifications are dispatched at offsets of 0, 1 and 2 days after the first failure; day 2 (48 hours) represents the start of the third and final day of the 3-day grace window.
 
 ## Why
 Notifying at day 2 gives the Owner a full 24 hours of advance warning before grace expires and restricted mode takes effect.

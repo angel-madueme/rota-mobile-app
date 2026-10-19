@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.4 (audited against PRD v1.2) |
+| Version | 1.5 (audited against PRD v1.2) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 | Owner | Angel |
 | Read time | About 10 minutes. Read all of it at the start of every session |
@@ -157,9 +157,9 @@ Do not guess versions. Check current docs, install, then record exact versions h
 
 | Item | Pinned version | Date checked |
 |---|---|---|
-| Node.js | | |
-| Expo SDK | | |
-| React Native | | |
+| Node.js | v24.16.0 | 2026-10-19 |
+| Expo SDK | 58.0.14 | 2026-10-19 |
+| React Native | 0.88.0 | 2026-10-19 |
 | Prisma | | |
 | BullMQ | | |
 | TanStack Query | | |
@@ -196,6 +196,7 @@ rota-mobile-app/
 | `LEARNING-LOG.md`, LinkedIn posts, demo script | Angel |
 | `docs/PRD.md`, `AGENTS.md`, rules, skills | Angel approves every change |
 | `docs/design-system/` | Angel |
+| `docs/design-reference/` | Angel, for the agent's own reference. Never stage, commit or push it. It is gitignored. |
 
 ---
 
@@ -692,6 +693,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 1.5 | 2026-10-19 | Pinned Node.js (v24.16.0), Expo SDK (58.0.14), and React Native (0.88.0). Added docs/design-reference/ protection note to Section 6. Clarified grace period notification offsets in decision record 0008. |
 | 1.4 | 2026-10-18 | Provider-neutral PostgreSQL adopted (native local PostgreSQL for dev/test, hosted provider chosen at deploy, decision record 0001). Updated testing wording for native local PostgreSQL and WSL2 Redis. Resolved PRD gap decisions (0002-0008). Filename references stay "PRD.md". |
 | 1.3 | 2026-10-17 | Added the ninth rules file, design-system.md, to the index and the repo layout. Pre-approved expo-font. Added the design system porting note to section 11.3, the design system rules file to the reading order, and the Monday and 24-hour UI defaults. |
 | 1.2 | 2026-10-13 | Added the BullMQ custom job id note. |
