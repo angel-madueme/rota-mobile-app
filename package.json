@@ -6,6 +6,8 @@
     "lint": "npm --prefix app run lint && npm --prefix server run lint",
     "test": "npm --prefix app run test && npm --prefix server run test",
     "format": "npm --prefix app run format && npm --prefix server run format",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "db:generate:all": "npm --prefix server run db:generate:all",
+    "db:migrate:all": "npm --prefix server run db:migrate:all"
   }
 }

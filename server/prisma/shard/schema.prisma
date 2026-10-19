@@ -1,0 +1,27 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("SHARD_0_URL")
+  directUrl = env("SHARD_0_DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../src/generated/shard"
+}
+
+model Shift {
+  id             String   @id
+  teamId         String   @map("team_id")
+  title          String
+  startsAt       DateTime @map("starts_at") @db.Timestamp(3)
+  endsAt         DateTime @map("ends_at") @db.Timestamp(3)
+  assigneeUserId String?  @map("assignee_user_id")
+  note           String?
+  createdBy      String   @map("created_by")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamp(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamp(3)
+
+  @@index([teamId, startsAt])
+  @@index([teamId, assigneeUserId, startsAt])
+  @@map("shifts")
+}
