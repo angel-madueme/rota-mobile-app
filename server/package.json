@@ -14,13 +14,15 @@
     "test": "vitest run",
     "db:generate:all": "prisma generate --schema=prisma/global/schema.prisma && prisma generate --schema=prisma/shard/schema.prisma",
     "db:migrate:all": "tsx src/scripts/migrate-all.ts",
-    "db:spike:s4": "tsx src/scripts/spike-s4-proof.ts"
+    "db:spike:s4": "tsx src/scripts/spike-s4-proof.ts",
+    "redis:check": "tsx src/scripts/redis-check.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "helmet": "^8.0.0",
+    "ioredis": "^6.0.0",
     "nanoid": "^5.0.9",
     "pino": "^9.6.0",
     "pino-http": "^10.4.0",

@@ -1,6 +1,38 @@
 import { z } from 'zod';
+import fs from 'node:fs';
+import path from 'node:path';
 
-const envSchema = z.object({
+function loadDotEnvIfNeeded() {
+  if (process.env.REDIS_URL && process.env.NODE_ENV) return;
+  const candidates = [
+    path.resolve(process.cwd(), '.env'),
+    path.resolve(process.cwd(), 'server', '.env'),
+    path.resolve(process.cwd(), '..', '.env'),
+  ];
+  for (const file of candidates) {
+    if (fs.existsSync(file)) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const line of content.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const idx = trimmed.indexOf('=');
+        if (idx !== -1) {
+          const key = trimmed.slice(0, idx).trim();
+          let val = trimmed.slice(idx + 1).trim();
+          if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+            val = val.slice(1, -1);
+          }
+          if (process.env[key] === undefined) {
+            process.env[key] = val;
+          }
+        }
+      }
+      break;
+    }
+  }
+}
+
+export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().default(3000),
   PUBLIC_BASE_URL: z.string().url().default('http://localhost:3000'),
@@ -15,7 +47,13 @@ const envSchema = z.object({
   SHARD_1_DIRECT_URL: z.string().optional(),
   SHARD_1_READ_URL: z.string().optional(),
   SHARD_COUNT: z.coerce.number().default(2),
-  REDIS_URL: z.string().optional(),
+  REDIS_URL: z
+    .string({ required_error: 'REDIS_URL is required' })
+    .min(1, 'REDIS_URL is required')
+    .refine(
+      (val) => val.startsWith('redis://') || val.startsWith('rediss://'),
+      { message: 'REDIS_URL must start with redis:// or rediss://' },
+    ),
   JWT_ACCESS_SECRET: z.string().default('dev-jwt-access-secret-minimum-32-characters-placeholder'),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().optional(),
@@ -33,13 +71,17 @@ const envSchema = z.object({
 
 export type Config = z.infer<typeof envSchema>;
 
-function loadConfig(): Config {
-  const result = envSchema.safeParse(process.env);
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  loadDotEnvIfNeeded();
+  const result = envSchema.safeParse(env);
   if (!result.success) {
-    const missingKeys = result.error.errors.map((err) => err.path.join('.')).join(', ');
-    throw new Error(`Invalid environment configuration: ${missingKeys}`);
+    const errorMessages = result.error.errors
+      .map((err) => `${err.path.join('.')}: ${err.message}`)
+      .join(', ');
+    throw new Error(`Invalid environment configuration: ${errorMessages}`);
   }
   return result.data;
 }
 
 export const config = loadConfig();
+
