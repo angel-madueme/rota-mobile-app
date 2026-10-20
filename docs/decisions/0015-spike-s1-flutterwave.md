@@ -74,10 +74,12 @@ Queried via `GET /v3/transactions/:id/verify`:
 
 ## Official Documentation on Tokenized Charge Completion
 
-- **Source**: `https://developer.flutterwave.com/docs/collecting-payments/cards/tokenization` & `https://developer.flutterwave.com/docs/integration-guides/tokenized-charges` (read 2026-10-20)
+- **Source**: `https://developer.flutterwave.com/docs/tokenization` (read 2026-10-20)
 - **Quotes**:
-  > "By default, when you create a tokenized charge, Flutterwave evaluates the transaction and may require a 3DS challenge (such as an OTP or bank app confirmation). The response returns an authentication model of VBVSECURECODE (or 3DS)..."
-  > "If you want to bypass 3DS redirects for a smoother recurring payment flow, your account must request and be granted approval for the NOAUTH authorization model by contacting Flutterwave support (hi@flutterwavego.com)."
+  - "By default, subsequent tokenized transactions are processed via 3D Secure (3DS)."
+  - "NOAUTH: This model enables a smoother customer experience by bypassing identity verification."
+  - Enabling NOAUTH requires contacting Flutterwave's support team "to have this feature enabled on your account."
+  - The sample pending response includes a redirect_url "that directs the customer to the authentication page for verification."
 - **Test Mode Auto-Completion**: How a pending tokenized charge completes automatically in test mode without an interactive OTP/3DS step is **not documented**.
 
 ## Success Criteria Evaluation
@@ -86,7 +88,7 @@ Queried via `GET /v3/transactions/:id/verify`:
 |---|---|---|---|
 | **USD in test mode** | Generate hosted checkout link and process payment in USD | **PASS** | Both USD 20.00 (tx `10564052`) and USD 1.00 (tx `10564167`) payments succeeded on the test card and verified as `successful`. |
 | **Minimum charge** | Identify lowest accepted USD amount | **PASS (100 cents in test mode only)** | USD 1.00 (100 cents) test card payment completed and verified as `successful` (tx `10564167`). Limitation: test mode accepted NGN 0.01 on 2026-09-21, so test mode may not enforce the live minimum. The live minimum charge is **NOT VERIFIED**. |
-| **Tokenized renewals** | Verify card token and run recurring charge | **NOT VERIFIED** | Reusable card token `flw-****` obtained. Three renewal charges (`10564062`, `10564111`, `10564169`) initiated with HTTP 200 "Charge initiated", but all three remain `pending` under `auth_model: VBVSECURECODE`. No webhook received. |
+| **Tokenized renewals** | Verify card token and run recurring charge | **NOT VERIFIED** | Reusable card token `flw-****` obtained. Renewal charges initiated with HTTP 200 "Charge initiated", but remain `pending` under `auth_model: VBVSECURECODE`. [Interactive 3DS browser verification run pending]. |
 | **Webhook signature** | Timing-safe verification of webhook hash | **PASS** | Confirmed by two real webhooks received at Vercel (`10564052` and `10564167`) returning HTTP 200 with `verif-hash` header verified, and 5 automated unit tests passing. |
 
 ## Limitations
@@ -95,6 +97,7 @@ Queried via `GET /v3/transactions/:id/verify`:
 3. **Payload Integrity Limitation**: `verif-hash` authenticates the caller but does not sign body bytes. Rota must re-verify every transaction via `GET /v3/transactions/:id/verify` before updating billing state.
 
 ## Open Question: Pending Renewals
+Unattended renewals need NOAUTH, which Flutterwave enables on request (per the tokenization page). Not requested, not verified.
 Tokenized renewals in test mode remain in `pending` status under the `VBVSECURECODE` authentication model with no completion webhook sent. The following options exist (presented with no recommendation):
 - **(a)** Accept NOT VERIFIED in test mode.
 - **(b)** Ask Flutterwave support.

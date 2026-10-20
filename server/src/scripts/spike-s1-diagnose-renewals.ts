@@ -3,6 +3,7 @@ import { assertTestSecretKey } from '../lib/flutterwave/test-key-guard.js';
 
 interface VerifyData {
   id: number;
+  tx_ref?: string;
   status: string;
   processor_response?: string;
   charge_response_code?: string;
@@ -35,8 +36,8 @@ async function run() {
   const secretKey = config.FLUTTERWAVE_SECRET_KEY;
   assertTestSecretKey(secretKey);
 
-  const ids = [10564062, 10564111, 10564169];
-  console.log('--- Diagnosing Pending Renewals ---');
+  const ids = [10564062, 10564111, 10564169, 10564167];
+  console.log('--- Diagnosing Transactions ---');
 
   for (const id of ids) {
     const data = await fetchTx(secretKey, id);
@@ -46,6 +47,7 @@ async function run() {
     }
 
     console.log(`\nTransaction ${id}:`);
+    console.log(`  tx_ref:                  ${data.tx_ref ?? 'undefined'}`);
     console.log(`  status:                  ${data.status}`);
     console.log(`  processor_response:      ${data.processor_response ?? 'undefined'}`);
     console.log(`  charge_response_code:    ${data.charge_response_code ?? 'undefined'}`);

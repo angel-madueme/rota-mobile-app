@@ -14,6 +14,11 @@ interface VerifyResponse {
     amount: number;
     currency: string;
     status: string;
+    processor_response?: string;
+    charge_response_code?: string;
+    charge_response_message?: string;
+    auth_model?: string;
+    created_at?: string;
     customer?: {
       email: string;
       name?: string;
@@ -40,8 +45,22 @@ interface TokenChargeResponse {
     amount: number;
     currency: string;
     status: string;
+    auth_model?: string;
+    auth_url?: string;
     charge_response_code?: string;
     charge_response_message?: string;
+    meta?: {
+      authorization?: {
+        mode?: string;
+        redirect?: string;
+      };
+    };
+  };
+  meta?: {
+    authorization?: {
+      mode?: string;
+      redirect?: string;
+    };
   };
 }
 
@@ -267,34 +286,61 @@ async function runCheckoutAndRenewalSpike() {
     renewalTransactionId = renewalData.data.id;
     console.log(`Renewal TX ID:    ${renewalData.data.id}`);
     console.log(`Renewal Status:   ${renewalData.data.status}`);
-    console.log(`Response Code:    ${renewalData.data.charge_response_code}`);
-    console.log(`Response Text:    ${renewalData.data.charge_response_message}`);
   }
 
-  // 5. Verify the renewal transaction via GET /v3/transactions/:id/verify
-  console.log('\n--- Step 5: Verify Renewal Transaction Directly via API ---');
+  // Exact JSON key paths: meta.authorization.mode and meta.authorization.redirect
+  const authMode =
+    renewalData.meta?.authorization?.mode ??
+    renewalData.data?.meta?.authorization?.mode ??
+    renewalData.data?.auth_model ??
+    'unknown';
+
+  const authLink =
+    renewalData.meta?.authorization?.redirect ??
+    renewalData.data?.meta?.authorization?.redirect ??
+    renewalData.data?.auth_url;
+
+  console.log(`\nAuthorization Mode: ${authMode}`);
+  if (authLink) {
+    console.log(`\n👉 Customer Authentication Link:`);
+    console.log(`   ${authLink}\n`);
+  } else {
+    console.log('\n(No redirect link returned in meta.authorization.redirect)');
+  }
+
+  await ask('Press Enter after completing 3DS verification in your browser to poll transaction verification: ');
+
+  // 5. Verify the renewal transaction via GET /v3/transactions/:id/verify (poll up to 60s)
+  console.log('\n--- Step 5: Verify Renewal Transaction (Polling up to 60s) ---');
   const verifyTarget = renewalTransactionId || renewalTxRef;
   console.log(`Querying verification for renewal: ${verifyTarget}...`);
 
   let renewalVerify: VerifyResponse | undefined;
-  for (let attempt = 1; attempt <= 5; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, attempt === 1 ? 1500 : 3000));
+  const maxAttempts = 12; // 12 * 5s = 60s
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 5000));
     renewalVerify = await verifyTransaction(secretKey, verifyTarget);
     if (renewalVerify.status === 'success' && renewalVerify.data) {
-      if (renewalVerify.data.status !== 'pending' || attempt === 5) {
+      console.log(`  [Poll ${attempt}/${maxAttempts} (${attempt * 5}s)] Status: "${renewalVerify.data.status}"`);
+      if (renewalVerify.data.status !== 'pending') {
         break;
       }
-      console.log(`  [Poll ${attempt}/5] Status is still "pending", waiting 3s...`);
+    } else {
+      console.log(`  [Poll ${attempt}/${maxAttempts} (${attempt * 5}s)] Lookup message: ${renewalVerify?.message}`);
     }
   }
 
   if (renewalVerify?.status === 'success' && renewalVerify.data) {
     const rtx = renewalVerify.data;
-    console.log('Renewal Verification API Result:');
-    console.log(`  Transaction ID:  ${rtx.id}`);
-    console.log(`  Reference:       ${rtx.tx_ref}`);
-    console.log(`  Amount:          $${rtx.amount} ${rtx.currency}`);
-    console.log(`  Verified Status: ${rtx.status}`);
+    console.log('\nFinal Renewal Verification Diagnostic Fields:');
+    console.log(`  status:                  ${rtx.status}`);
+    console.log(`  processor_response:      ${rtx.processor_response ?? 'undefined'}`);
+    console.log(`  charge_response_code:    ${rtx.charge_response_code ?? 'undefined'}`);
+    console.log(`  charge_response_message: ${rtx.charge_response_message ?? 'undefined'}`);
+    console.log(`  auth_model:              ${rtx.auth_model ?? 'undefined'}`);
+    console.log(`  created_at:              ${rtx.created_at ?? 'undefined'}`);
+    console.log(`  amount:                  ${rtx.amount}`);
+    console.log(`  currency:                ${rtx.currency}`);
 
     if (rtx.status === 'successful') {
       console.log('\n✔ TOKENIZED RENEWAL VERIFIED SUCCESSFUL');
