@@ -12,17 +12,19 @@ PRD section 13 (SPIKE S1) and AGENTS.md section 19 define SPIKE S1 to de-risk Fl
 
 ## What was tried
 1. **API Version Decision (v3 vs v4):**
-   - Official Flutterwave documentation was reviewed (`https://developer.flutterwave.com/`, read on 2026-10-20).
-   - Official status of API v3: **Active and Fully Supported**. Flutterwave explicitly states there are no immediate plans to deprecate v3 and commits to ongoing maintenance and backward compatibility. It is NOT marked legacy and NOT marked deprecated.
-   - Flutterwave v4 is in public beta / targeted releases (using OAuth 2.0 with dynamic IDP bearer tokens issued via `idp.flutterwave.com`).
-   - The merchant keys provided (`FLWPUBK_TEST-...`, `FLWSECK_TEST-...`, and dashboard secret hash sent via the `verif-hash` header) strictly belong to **Flutterwave API v3**.
-   - Standard merchant integrations (including test mode accounts) operate on v3. We locked on **v3**.
+   - Official Flutterwave documentation was reviewed (`developer.flutterwave.com`, read on 2026-10-20).
+   - Official status of API v3: "No, we have no immediate plans to deprecate v3." and "It will continue to be supported, and we'll provide ample notice before any deprecation happens."
+   - The merchant keys provided (`FLWPUBK_TEST-...`, `FLWSECK_TEST-...`, and dashboard secret hash sent via the `verif-hash` header) belong to **Flutterwave API v3**. We locked on **v3**.
+   - Quotes checked against the fetched pages on 2026-10-20.
 
 2. **Webhook Signature Verification (`server/src/lib/flutterwave/verify-signature.ts`):**
-   - Official documentation reviewed: Flutterwave v3 Webhook Guide (`https://developer.flutterwave.com/docs/integration-guides/webhooks`, read on 2026-10-20).
+   - Official documentation reviewed: Webhooks page (`developer.flutterwave.com/docs/integration-guides/webhooks`, read on 2026-10-20).
    - Documentation states:
-     > *"When an event occurs... Flutterwave sends an HTTP POST request to your webhook endpoint. Attached to the headers of this request is a header named `verif-hash`, which contains the secret hash you defined on your dashboard... Compare its value directly against your stored secret hash."*
-   - Headers sent: Flutterwave v3 webhooks send **only** the `verif-hash` header. There is no HMAC body signature header or payload hash provided.
+     > "If you specify a secret hash, we'll include it in our request to your webhook URL, in a header called verif-hash"
+     > "In the webhook endpoint, check if the verif-hash header is present and that it matches the secret hash you set."
+   - Quotes checked against the fetched pages on 2026-10-20.
+   - The documentation page does not name an API version, so "v3 sends only verif-hash" is our inference.
+   - The page's Django and Rails samples spell the header "verifi-hash", whereas text and Node/PHP samples specify "verif-hash". The live test will confirm the real name.
    - **Body Integrity Limitation**: The `verif-hash` header verifies that the sender knows the shared secret, but it **does not prove body integrity** (no cryptographic hash of the raw payload is signed).
    - **Operational Requirement**: Because `verif-hash` does not prove body integrity, Rota's webhook handler and background queue workers must never alter subscription, ledger, or billing state based solely on webhook body fields. Every incoming webhook event must trigger an independent server-to-server transaction verification call against `GET /v3/transactions/:id/verify` to fetch trusted transaction data directly from Flutterwave before applying any state change.
    - Implemented `verifyWebhookSignature(receivedHeader, expectedSecretHash)` using SHA-256 pre-hashing and `crypto.timingSafeEqual` for constant-time comparison. HMAC verification was removed as out-of-scope because v3 does not send HMAC headers.

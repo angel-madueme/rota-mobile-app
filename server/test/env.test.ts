@@ -17,7 +17,6 @@ describe('Server Environment Schema (envSchema)', () => {
     delete (envWithoutFlutterwave as Record<string, unknown>).FLUTTERWAVE_PUBLIC_KEY;
     delete (envWithoutFlutterwave as Record<string, unknown>).FLUTTERWAVE_SECRET_KEY;
     delete (envWithoutFlutterwave as Record<string, unknown>).FLUTTERWAVE_WEBHOOK_SECRET_HASH;
-    delete (envWithoutFlutterwave as Record<string, unknown>).FLUTTERWAVE_WEBHOOK_SECRET;
 
     const parsed = envSchema.safeParse(envWithoutFlutterwave);
     expect(parsed.success).toBe(true);

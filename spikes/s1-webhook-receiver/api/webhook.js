@@ -42,13 +42,16 @@ export default async function handler(req, res) {
 
   try {
     const rawBuffer = await getRawBody(req);
-    const signatureHeader = req.headers['verif-hash'];
+    const signatureHeader = req.headers['verif-hash'] || req.headers['verifi-hash'];
     const expectedSecretHash = process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH;
 
     const isValid = verifySecretHash(signatureHeader, expectedSecretHash);
 
     if (!isValid) {
-      console.warn('[SPIKE WEBHOOK] Signature verification failed or missing verif-hash header.');
+      const headerNames = Object.keys(req.headers || {});
+      console.warn(
+        `[SPIKE WEBHOOK] Signature verification failed. Received header names: [${headerNames.join(', ')}]`
+      );
       return res.status(401).json({ error: 'Invalid webhook signature' });
     }
 
