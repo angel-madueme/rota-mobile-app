@@ -1,5 +1,6 @@
 import { nanoid } from 'nanoid';
 import { config } from '../config/env.js';
+import { assertTestSecretKey } from '../lib/flutterwave/test-key-guard.js';
 
 interface FlutterwavePaymentResponse {
   status: string;
@@ -62,11 +63,7 @@ async function runMinChargeSpike() {
   console.log('====================================================');
 
   const secretKey = config.FLUTTERWAVE_SECRET_KEY;
-  if (!secretKey || !secretKey.startsWith('FLWSECK_TEST-')) {
-    throw new Error(
-      'Refusing to run: FLUTTERWAVE_SECRET_KEY is missing or not a test mode key (must start with FLWSECK_TEST-)'
-    );
-  }
+  assertTestSecretKey(secretKey);
 
   // Test candidate amounts: 1c, 10c, 50c, 99c, 100c ($1.00), 200c ($2.00)
   const candidateAmountsInCents = [1, 10, 50, 99, 100, 200];

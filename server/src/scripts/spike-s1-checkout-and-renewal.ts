@@ -1,6 +1,7 @@
 import readline from 'node:readline';
 import { nanoid } from 'nanoid';
 import { config } from '../config/env.js';
+import { assertTestSecretKey } from '../lib/flutterwave/test-key-guard.js';
 
 interface VerifyResponse {
   status: string;
@@ -68,11 +69,7 @@ async function runCheckoutAndRenewalSpike() {
   console.log('====================================================\n');
 
   const secretKey = config.FLUTTERWAVE_SECRET_KEY;
-  if (!secretKey || !secretKey.startsWith('FLWSECK_TEST-')) {
-    throw new Error(
-      'Refusing to run: FLUTTERWAVE_SECRET_KEY is missing or not a test mode key (must start with FLWSECK_TEST-)'
-    );
-  }
+  assertTestSecretKey(secretKey);
 
   // 1. Create USD Payment (Starter plan: 2000 cents -> $20.00 USD)
   const amountCents = 2000;
