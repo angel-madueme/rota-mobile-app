@@ -1,0 +1,7 @@
+{
+  "name": "s1-webhook-receiver",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway Vercel webhook receiver for Flutterwave SPIKE S1"
+}

@@ -15,7 +15,9 @@
     "db:generate:all": "prisma generate --schema=prisma/global/schema.prisma && prisma generate --schema=prisma/shard/schema.prisma",
     "db:migrate:all": "tsx src/scripts/migrate-all.ts",
     "db:spike:s4": "tsx src/scripts/spike-s4-proof.ts",
-    "redis:check": "tsx src/scripts/redis-check.ts"
+    "redis:check": "tsx src/scripts/redis-check.ts",
+    "spike:s1:min-charge": "tsx src/scripts/spike-s1-min-charge.ts",
+    "spike:s1:checkout": "tsx src/scripts/spike-s1-checkout-and-renewal.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
