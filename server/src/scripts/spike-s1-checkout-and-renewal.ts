@@ -63,6 +63,60 @@ function ask(question: string): Promise<string> {
   });
 }
 
+function parseArgs() {
+  const args = process.argv.slice(2);
+  let reference: string | undefined;
+  let amountCents = 2000;
+  let country: string | undefined;
+
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--reference' && args[i + 1]) {
+      reference = args[i + 1];
+      i++;
+    } else if (args[i] === '--amount' && args[i + 1]) {
+      const parsed = parseInt(args[i + 1], 10);
+      if (!isNaN(parsed) && parsed > 0) {
+        amountCents = parsed;
+      }
+      i++;
+    } else if (args[i] === '--country' && args[i + 1]) {
+      country = args[i + 1];
+      i++;
+    }
+  }
+
+  return { reference, amountCents, country };
+}
+
+async function verifyTransaction(secretKey: string, txRefOrId: string | number): Promise<VerifyResponse> {
+  const isId = typeof txRefOrId === 'number' || /^\d+$/.test(String(txRefOrId));
+  const verifyUrl = isId
+    ? `https://api.flutterwave.com/v3/transactions/${txRefOrId}/verify`
+    : `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(String(txRefOrId))}`;
+
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(verifyUrl, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${secretKey}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      return (await res.json()) as VerifyResponse;
+    } catch (err) {
+      lastError = err;
+      if (attempt < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+    }
+  }
+
+  throw lastError;
+}
+
 async function runCheckoutAndRenewalSpike() {
   console.log('====================================================');
   console.log('SPIKE S1: Flutterwave USD Checkout & Tokenized Renewal');
@@ -71,99 +125,114 @@ async function runCheckoutAndRenewalSpike() {
   const secretKey = config.FLUTTERWAVE_SECRET_KEY;
   assertTestSecretKey(secretKey);
 
-  // 1. Create USD Payment (Starter plan: 2000 cents -> $20.00 USD)
-  const amountCents = 2000;
-  const amountDollars = (amountCents / 100).toFixed(2);
-  const txRef = `spike_s1_${amountCents}c_${nanoid(8)}`;
-  const customerEmail = 'angel_spike@example.com';
+  const { reference: existingRef, amountCents, country } = parseArgs();
 
-  console.log('--- Step 1: Initialize USD Hosted Checkout ---');
-  console.log(`Amount: ${amountCents} cents -> $${amountDollars} USD`);
-  console.log(`Merchant Reference: ${txRef}`);
-  console.log(`Customer: ${customerEmail}`);
+  let cardToken: string | undefined;
+  let cardCountry: string | undefined;
+  let customerEmail = 'angel_spike@example.com';
 
-  const initRes = await fetch('https://api.flutterwave.com/v3/payments', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${secretKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      tx_ref: txRef,
-      amount: Number(amountDollars),
-      currency: 'USD',
-      redirect_url: 'https://example.com/checkout-complete',
-      customer: {
-        email: customerEmail,
-        name: 'Angel Test',
-      },
-      customizations: {
-        title: 'Rota Subscription (Test Mode)',
-        description: 'Starter plan initial checkout ($20.00)',
-      },
-    }),
-  });
+  if (existingRef) {
+    console.log(`--- Skipping Checkout: Re-verifying existing reference: ${existingRef} ---`);
+    const verifyData = await verifyTransaction(secretKey, existingRef);
 
-  const initData = (await initRes.json()) as { status: string; message: string; data?: { link: string } };
-  if (!initRes.ok || initData.status !== 'success' || !initData.data?.link) {
-    throw new Error(`Failed to initialize payment (${initRes.status}): ${initData.message}`);
-  }
+    if (verifyData.status !== 'success' || !verifyData.data) {
+      throw new Error(`Failed to verify transaction ${existingRef}: ${verifyData.message}`);
+    }
 
-  const checkoutUrl = initData.data.link;
-  console.log('\n✔ Hosted Checkout Link Created:');
-  console.log(`\n  👉 ${checkoutUrl}\n`);
+    const tx = verifyData.data;
+    console.log('Existing Transaction Verified:');
+    console.log(`  Transaction ID: ${tx.id}`);
+    console.log(`  Reference:      ${tx.tx_ref}`);
+    console.log(`  Amount:         $${tx.amount} ${tx.currency}`);
+    console.log(`  Status:         ${tx.status}`);
 
-  // 2. Wait for user to pay with Flutterwave test card
-  console.log('--- Step 2: Complete Test Card Payment ---');
-  console.log('Open the link above in your browser and complete payment with a Flutterwave TEST card.');
-  console.log('(For test card details, use valid test card numbers from Flutterwave dashboard / test docs).');
+    cardToken = tx.card?.token || tx.card?.life_time_token;
+    cardCountry = tx.card?.country;
+    customerEmail = tx.customer?.email || customerEmail;
+    console.log(`  Card Token:     ${maskToken(cardToken)}`);
+    console.log(`  Card Country:   ${tx.card?.country}`);
+    console.log(`  Card Issuer:    ${tx.card?.issuer}`);
+    console.log(`  Card Type:      ${tx.card?.type}`);
 
-  const answer = await ask('\nPress Enter after you have completed payment (or paste transaction_id if redirected): ');
-
-  // 3. Verify Transaction
-  console.log('\n--- Step 3: Verify Transaction via Flutterwave API ---');
-  let verifyUrl = `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(txRef)}`;
-  if (answer && /^\d+$/.test(answer)) {
-    verifyUrl = `https://api.flutterwave.com/v3/transactions/${answer}/verify`;
-    console.log(`Verifying by transaction ID: ${answer}`);
+    if (!cardToken) {
+      throw new Error('Transaction verified successfully but no reusable card token was found in card details.');
+    }
   } else {
-    console.log(`Verifying by reference: ${txRef}`);
+    // 1. Create USD Payment
+    const amountDollars = (amountCents / 100).toFixed(2);
+    const txRef = `spike_s1_${amountCents}c_${nanoid(8)}`;
+
+    console.log('--- Step 1: Initialize USD Hosted Checkout ---');
+    console.log(`Amount: ${amountCents} cents -> $${amountDollars} USD`);
+    console.log(`Merchant Reference: ${txRef}`);
+    console.log(`Customer: ${customerEmail}`);
+
+    const initRes = await fetch('https://api.flutterwave.com/v3/payments', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        tx_ref: txRef,
+        amount: Number(amountDollars),
+        currency: 'USD',
+        redirect_url: 'https://example.com/checkout-complete',
+        customer: {
+          email: customerEmail,
+          name: 'Angel Test',
+        },
+        customizations: {
+          title: 'Rota Subscription (Test Mode)',
+          description: `Test payment of ${amountCents} cents ($${amountDollars} USD)`,
+        },
+      }),
+    });
+
+    const initData = (await initRes.json()) as { status: string; message: string; data?: { link: string } };
+    if (!initRes.ok || initData.status !== 'success' || !initData.data?.link) {
+      throw new Error(`Failed to initialize payment (${initRes.status}): ${initData.message}`);
+    }
+
+    const checkoutUrl = initData.data.link;
+    console.log('\n✔ Hosted Checkout Link Created:');
+    console.log(`\n  👉 ${checkoutUrl}\n`);
+
+    // 2. Wait for user to pay with Flutterwave test card
+    console.log('--- Step 2: Complete Test Card Payment ---');
+    console.log('Open the link above in your browser and complete payment with a Flutterwave TEST card.');
+
+    const answer = await ask('\nPress Enter after you have completed payment (or paste transaction_id if redirected): ');
+
+    // 3. Verify Transaction
+    console.log('\n--- Step 3: Verify Transaction via Flutterwave API ---');
+    const verifyTarget = answer && /^\d+$/.test(answer) ? answer : txRef;
+    console.log(`Verifying: ${verifyTarget}`);
+
+    const verifyData = await verifyTransaction(secretKey, verifyTarget);
+    if (verifyData.status !== 'success' || !verifyData.data) {
+      console.error(`Verification API response: ${verifyData.message}`);
+      return;
+    }
+
+    const tx = verifyData.data;
+    console.log('Verification Result:');
+    console.log(`  Transaction ID: ${tx.id}`);
+    console.log(`  Reference:      ${tx.tx_ref}`);
+    console.log(`  Amount:         $${tx.amount} ${tx.currency}`);
+    console.log(`  Status:         ${tx.status}`);
+
+    cardToken = tx.card?.token || tx.card?.life_time_token;
+    customerEmail = tx.customer?.email || customerEmail;
+    console.log(`  Card Token:     ${maskToken(cardToken)}`);
+
+    if (!cardToken) {
+      console.warn('\n⚠ No reusable card token was returned in the transaction object.');
+      return;
+    }
   }
 
-  const verifyRes = await fetch(verifyUrl, {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${secretKey}`,
-      'Content-Type': 'application/json',
-    },
-  });
-
-  const verifyData = (await verifyRes.json()) as VerifyResponse;
-  if (!verifyRes.ok || verifyData.status !== 'success' || !verifyData.data) {
-    console.error(`Verification API response (${verifyRes.status}): ${verifyData.message}`);
-    console.log('Note: If payment was not completed yet, transaction verification will return not found/failed.');
-    return;
-  }
-
-  const tx = verifyData.data;
-  console.log('Verification Result:');
-  console.log(`  Transaction ID: ${tx.id}`);
-  console.log(`  Reference:      ${tx.tx_ref}`);
-  console.log(`  Amount:         $${tx.amount} ${tx.currency}`);
-  console.log(`  Status:         ${tx.status}`);
-
-  const cardToken = tx.card?.token || tx.card?.life_time_token;
-  console.log(`  Card Token:     ${maskToken(cardToken)}`);
-
-  if (!cardToken) {
-    console.warn('\n⚠ No reusable card token was returned in the transaction object.');
-    console.log('Recurring tokenized renewals cannot be attempted without a token.');
-    return;
-  }
-
-  console.log('\n✔ Reusable card token obtained successfully.');
-
-  // 4. Attempt Tokenized Renewal Charge
+  // 4. Attempt Tokenized Renewal Charge with required redirect_url
   console.log('\n--- Step 4: Attempt Tokenized Renewal Charge ---');
   const renewalCents = 2000;
   const renewalDollars = (renewalCents / 100).toFixed(2);
@@ -172,20 +241,28 @@ async function runCheckoutAndRenewalSpike() {
   console.log(`Attempting recurring charge of ${renewalCents} cents ($${renewalDollars} USD)...`);
   console.log(`Renewal tx_ref: ${renewalTxRef}`);
 
+  const effectiveCountry = country || (cardCountry?.includes('NG') ? 'NG' : 'US');
+  console.log(`Using merchant country code: ${effectiveCountry}`);
+
+  const renewalPayload: Record<string, unknown> = {
+    token: cardToken,
+    currency: 'USD',
+    amount: Number(renewalDollars),
+    email: customerEmail,
+    tx_ref: renewalTxRef,
+    redirect_url: 'https://example.com/renewal-complete',
+  };
+  if (effectiveCountry) {
+    renewalPayload.country = effectiveCountry;
+  }
+
   const renewalRes = await fetch('https://api.flutterwave.com/v3/tokenized-charges', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${secretKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      token: cardToken,
-      currency: 'USD',
-      country: 'US',
-      amount: Number(renewalDollars),
-      email: tx.customer?.email || customerEmail,
-      tx_ref: renewalTxRef,
-    }),
+    body: JSON.stringify(renewalPayload),
   });
 
   const renewalData = (await renewalRes.json()) as TokenChargeResponse;
@@ -193,11 +270,47 @@ async function runCheckoutAndRenewalSpike() {
   console.log(`Response Status:  ${renewalData.status}`);
   console.log(`Response Message: "${renewalData.message}"`);
 
+  let renewalTransactionId: number | undefined;
   if (renewalData.data) {
+    renewalTransactionId = renewalData.data.id;
     console.log(`Renewal TX ID:    ${renewalData.data.id}`);
     console.log(`Renewal Status:   ${renewalData.data.status}`);
     console.log(`Response Code:    ${renewalData.data.charge_response_code}`);
     console.log(`Response Text:    ${renewalData.data.charge_response_message}`);
+  }
+
+  // 5. Verify the renewal transaction via GET /v3/transactions/:id/verify
+  console.log('\n--- Step 5: Verify Renewal Transaction Directly via API ---');
+  const verifyTarget = renewalTransactionId || renewalTxRef;
+  console.log(`Querying verification for renewal: ${verifyTarget}...`);
+
+  let renewalVerify: VerifyResponse | undefined;
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, attempt === 1 ? 1500 : 3000));
+    renewalVerify = await verifyTransaction(secretKey, verifyTarget);
+    if (renewalVerify.status === 'success' && renewalVerify.data) {
+      if (renewalVerify.data.status !== 'pending' || attempt === 5) {
+        break;
+      }
+      console.log(`  [Poll ${attempt}/5] Status is still "pending", waiting 3s...`);
+    }
+  }
+
+  if (renewalVerify?.status === 'success' && renewalVerify.data) {
+    const rtx = renewalVerify.data;
+    console.log('Renewal Verification API Result:');
+    console.log(`  Transaction ID:  ${rtx.id}`);
+    console.log(`  Reference:       ${rtx.tx_ref}`);
+    console.log(`  Amount:          $${rtx.amount} ${rtx.currency}`);
+    console.log(`  Verified Status: ${rtx.status}`);
+
+    if (rtx.status === 'successful') {
+      console.log('\n✔ TOKENIZED RENEWAL VERIFIED SUCCESSFUL');
+    } else {
+      console.log(`\n⚠ Tokenized renewal status is "${rtx.status}", not "successful".`);
+    }
+  } else {
+    console.log(`\n✖ Renewal verification lookup failed: ${renewalVerify?.message}`);
   }
 
   console.log('\n====================================================');

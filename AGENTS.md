@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.6 (audited against PRD v1.2) |
+| Version | 1.7 (audited against PRD v1.2) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 | Owner | Angel |
 | Read time | About 10 minutes. Read all of it at the start of every session |
@@ -695,6 +695,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 1.7 | 2026-10-20 | Replaced stale FLUTTERWAVE_WEBHOOK_SECRET with FLUTTERWAVE_WEBHOOK_SECRET_HASH and added FLUTTERWAVE_PUBLIC_KEY in Section 16.2. |
 | 1.6 | 2026-10-19 | Pinned Prisma to 6.19.3 in Section 5.4 (decision record 0013). Added grouped .env.example readability and formatting rules to Section 16.2. |
 | 1.5 | 2026-10-19 | Pinned Node.js (v24.16.0), Expo SDK (58.0.14), and React Native (0.88.0). Added docs/design-reference/ protection note to Section 6. Clarified grace period notification offsets in decision record 0008. |
 | 1.4 | 2026-10-18 | Provider-neutral PostgreSQL adopted (native local PostgreSQL for dev/test, hosted provider chosen at deploy, decision record 0001). Updated testing wording for native local PostgreSQL and WSL2 Redis. Resolved PRD gap decisions (0002-0008). Filename references stay "PRD.md". |
