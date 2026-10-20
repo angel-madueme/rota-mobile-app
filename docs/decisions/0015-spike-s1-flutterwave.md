@@ -47,30 +47,38 @@ PRD section 13 (SPIKE S1) and AGENTS.md section 19 define SPIKE S1 to de-risk Fl
    - Verified by 6 unit tests in `server/test/flutterwave-test-key-guard.test.ts`.
 
 5. **Tokenized Renewal Charges (`POST /v3/tokenized-charges`):**
-   - Reusable card token `flw-****` obtained from transaction `10564052`.
+   - Reusable card token `flw-****` obtained from transactions `10564052` and `10564167`.
    - Required fields from official documentation (`developer.flutterwave.com`): `token`, `email`, `currency`, `country` (merchant ISO country code), `amount`, `tx_ref`, and `redirect_url`.
-   - Merchant country configured via `FLUTTERWAVE_MERCHANT_COUNTRY` (default `NG`).
-   - Note on earlier error: An earlier call without `redirect_url` gave HTTP 400 "Please enter a valid redirect url", and a call passing `country: US` gave "DCC Rate not set for currency". Cause not proven.
-   - Three renewal charges were initiated, all returning HTTP 200 `status: "success"`, message `"Charge initiated"`:
-     - Transaction 10564062
-     - Transaction 10564111
-     - Transaction 10564169
-   - All three transactions remain in status `pending`. No webhook arrived for any renewal.
+   - Note on `redirect_url`: An earlier call without `redirect_url` gave HTTP 400 "Please enter a valid redirect url". `redirect_url` is mandatory.
+   - **DCC Error History (HTTP 400 "DCC Rate not set for currency. Contact support.")**:
+     | Card Token Source | Country Param | Renewal Amount | Result / Status |
+     |---|---|---|---|
+     | USD 20 payment (`10564052`) | US | $20 | HTTP 400 "DCC Rate not set for currency. Contact support." |
+     | USD 1 payment (`10564167`) | NG | $20 | HTTP 400 "DCC Rate not set for currency. Contact support." |
+     | USD 20 payment (`10564052`) | NG | $20 | Accepted (HTTP 200, initiated) |
+     | USD 1 payment (`10564167`) | US | $20 | Accepted (HTTP 200, initiated) |
+     | USD 1 payment (`10564167`) | NG | $1 | Accepted (HTTP 200, initiated) |
+     *Cause not proven. No single variable explains the DCC error across runs.*
+   - **Renewal Runs & Authentication**:
+     - Earlier unauthenticated renewals: Transactions `10564062`, `10564111`, and `10564169` initiated with HTTP 200 `status: "success"`, message `"Charge initiated"`. These were never authenticated and remain in status `pending`. No webhook arrived for them.
+     - Authenticated renewal: Renewal `10564388` (USD 1.00, country `NG`, token from payment `10564167`) returned HTTP 200 "Charge initiated", status `pending`, authorization mode `"redirect"`, and a customer authentication redirect link at `meta.authorization.redirect` (a `ravesandboxapi.flutterwave.com` mockvbvpage link).
+     - After opening the link and completing the test 3DS authentication, the verify endpoint returned status `"successful"` on the first poll (`auth_model: VBVSECURECODE`, `processor_response: Approved`).
+     - **Renewal Webhook Evidence**: Vercel execution logs confirmed receipt of a `charge.completed` webhook at 18:27:21 UTC (POST 200) with `transaction_id=10564388` immediately after completing test authentication.
 
-## Diagnostic Fields (Pending Renewals)
+## Diagnostic Fields (Renewals)
 
 Queried via `GET /v3/transactions/:id/verify`:
 
-| Field | Transaction 10564062 | Transaction 10564111 | Transaction 10564169 |
-|---|---|---|---|
-| `status` | `pending` | `pending` | `pending` |
-| `processor_response` | `Approved` | `Approved` | `Approved` |
-| `charge_response_code` | `undefined` | `undefined` | `undefined` |
-| `charge_response_message` | `undefined` | `undefined` | `undefined` |
-| `auth_model` | `VBVSECURECODE` | `VBVSECURECODE` | `VBVSECURECODE` |
-| `created_at` | `2026-10-20T14:22:27.000Z` | `2026-10-20T14:42:47.000Z` | `2026-10-20T15:06:24.000Z` |
-| `amount` | `20` | `20` | `20` |
-| `currency` | `USD` | `USD` | `USD` |
+| Field | Transaction 10564062 | Transaction 10564111 | Transaction 10564169 | Transaction 10564388 (Authenticated) |
+|---|---|---|---|---|
+| `status` | `pending` | `pending` | `pending` | `successful` |
+| `processor_response` | `Approved` | `Approved` | `Approved` | `Approved` |
+| `charge_response_code` | `undefined` | `undefined` | `undefined` | `00` |
+| `charge_response_message` | `undefined` | `undefined` | `undefined` | `Approved` |
+| `auth_model` | `VBVSECURECODE` | `VBVSECURECODE` | `VBVSECURECODE` | `VBVSECURECODE` |
+| `created_at` | `2026-10-20T14:22:27.000Z` | `2026-10-20T14:42:47.000Z` | `2026-10-20T15:06:24.000Z` | `2026-10-20T17:26:45.000Z` |
+| `amount` | `20` | `20` | `20` | `1` |
+| `currency` | `USD` | `USD` | `USD` | `USD` |
 
 ## Official Documentation on Tokenized Charge Completion
 
@@ -88,23 +96,22 @@ Queried via `GET /v3/transactions/:id/verify`:
 |---|---|---|---|
 | **USD in test mode** | Generate hosted checkout link and process payment in USD | **PASS** | Both USD 20.00 (tx `10564052`) and USD 1.00 (tx `10564167`) payments succeeded on the test card and verified as `successful`. |
 | **Minimum charge** | Identify lowest accepted USD amount | **PASS (100 cents in test mode only)** | USD 1.00 (100 cents) test card payment completed and verified as `successful` (tx `10564167`). Limitation: test mode accepted NGN 0.01 on 2026-09-21, so test mode may not enforce the live minimum. The live minimum charge is **NOT VERIFIED**. |
-| **Tokenized renewals** | Verify card token and run recurring charge | **NOT VERIFIED** | Reusable card token `flw-****` obtained. Renewal charges initiated with HTTP 200 "Charge initiated", but remain `pending` under `auth_model: VBVSECURECODE`. [Interactive 3DS browser verification run pending]. |
-| **Webhook signature** | Timing-safe verification of webhook hash | **PASS** | Confirmed by two real webhooks received at Vercel (`10564052` and `10564167`) returning HTTP 200 with `verif-hash` header verified, and 5 automated unit tests passing. |
+| **Tokenized renewals** | Verify card token and run recurring charge | **PASS WITH CONDITION: the renewal completes only after the customer completes 3DS authentication at the link in meta.authorization.redirect (verified in test mode with the sandbox mock page). Unattended renewals need NOAUTH (enabled by Flutterwave support on request, not requested, not verified)** | Reusable card token `flw-****` obtained. Renewal `10564388` (USD 1.00) completed with status `successful` after completing 3DS verification at the link returned in `meta.authorization.redirect` (`processor_response: Approved`), and a `charge.completed` webhook arrived at Vercel. Unauthenticated renewals (`10564062`, `10564111`, `10564169`) remain `pending` under `VBVSECURECODE`. |
+| **Webhook signature** | Timing-safe verification of webhook hash | **PASS** | Confirmed by real webhooks received at Vercel (`10564052`, `10564167`, and renewal `10564388`) returning HTTP 200 with `verif-hash` header verified, and 5 automated unit tests passing. |
 
 ## Limitations
 1. **Account Currency Limitation**: Test mode USD does not prove my live Nigerian merchant account can accept USD.
 2. **Banking Rails Limitation**: Test mode accepted even NGN 0.01, so it may not enforce the live minimum charge on banking rails. The live minimum charge is NOT VERIFIED.
 3. **Payload Integrity Limitation**: `verif-hash` authenticates the caller but does not sign body bytes. Rota must re-verify every transaction via `GET /v3/transactions/:id/verify` before updating billing state.
 
-## Open Question: Pending Renewals
-Unattended renewals need NOAUTH, which Flutterwave enables on request (per the tokenization page). Not requested, not verified.
-Tokenized renewals in test mode remain in `pending` status under the `VBVSECURECODE` authentication model with no completion webhook sent. The following options exist (presented with no recommendation):
-- **(a)** Accept NOT VERIFIED in test mode.
-- **(b)** Ask Flutterwave support.
-- **(c)** Design the renewal flow for asynchronous results and test it against a simulated provider.
+## Consequences for the PRD (proposed, not applied)
 
-## What it means for the PRD
-1. **Webhook Integrity Verification (Suggested PRD Clarification for Section 9.7 & 12.5)**:
-   - *"Because Flutterwave v3 sends only a shared `verif-hash` secret header without an HMAC body digest, webhooks authenticate the caller but do not prove body integrity. The webhook route acknowledges receipt with 200 after timing-safe header validation and enqueues a background job. The background worker MUST re-verify transaction status and details via `GET /v3/transactions/:id/verify` before updating ledger rows or subscription state (N-07)."*
-2. **Platform Minimum Charge (PRD Section 9.1 & Q-08)**:
-   - The platform minimum charge of `MIN_CHARGE_CENTS = 100` ($1.00 USD) is Rota's own business rule to prevent micro-transactions.
+The following architectural consequences are identified from SPIKE S1 evidence for Angel's review (these are proposed recommendations and do not edit the PRD directly):
+
+1. **(a) Asynchronous Renewal & Customer Authentication**: A renewal charge is asynchronous and may need customer authentication (`auth_model: VBVSECURECODE`) unless NOAUTH is provisioned by Flutterwave support.
+2. **(b) Payment Attempt Lifecycle**: A renewal attempt stays `INITIATED` until a webhook or verify confirms it, and unauthenticated attempts must expire (`EXPIRED`).
+3. **(c) Authentication Link Delivery & Grace Period**: The authentication link (`meta.authorization.redirect`) must be delivered to the Owner (push and email), which feeds the existing grace flow (PRD 9.8).
+4. **(d) Webhook Re-verification & Idempotency**: The webhook handler re-verifies through `GET /v3/transactions/:id/verify` before changing billing state, and ignores duplicate or late webhooks (N-07, N-08).
+5. **(e) Environment Variables**: PRD line 914 must replace `FLUTTERWAVE_WEBHOOK_SECRET` with `FLUTTERWAVE_WEBHOOK_SECRET_HASH` and add `FLUTTERWAVE_PUBLIC_KEY`.
+6. **(f) Required Tokenized Charge Parameters**: `redirect_url` is required on tokenized charges (omitting it returns HTTP 400 "Please enter a valid redirect url").
+

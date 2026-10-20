@@ -2,7 +2,7 @@ import readline from 'node:readline';
 import { nanoid } from 'nanoid';
 import { config } from '../config/env.js';
 import { assertTestSecretKey } from '../lib/flutterwave/test-key-guard.js';
-import { parseCheckoutArgs } from '../lib/flutterwave/checkout-args.js';
+import { parseCheckoutArgs, resolveEffectiveAmounts } from '../lib/flutterwave/checkout-args.js';
 
 interface VerifyResponse {
   status: string;
@@ -113,13 +113,14 @@ async function verifyTransaction(secretKey: string, txRefOrId: string | number):
 }
 
 async function runCheckoutAndRenewalSpike() {
+  const parsedArgs = parseCheckoutArgs(process.argv.slice(2));
   const {
     reference: existingRef,
-    paymentAmountCents,
-    renewalAmountCents,
     country: cliCountry,
     dryRun,
-  } = parseCheckoutArgs(process.argv.slice(2));
+  } = parsedArgs;
+
+  let { paymentAmountCents, renewalAmountCents } = parsedArgs;
 
   if (dryRun) {
     console.log('--- Dry Run Mode ---');
@@ -134,7 +135,9 @@ async function runCheckoutAndRenewalSpike() {
   console.log('SPIKE S1: Flutterwave USD Checkout & Tokenized Renewal');
   console.log('====================================================\n');
 
-  console.log(`Payment amount: ${paymentAmountCents} cents`);
+  if (!existingRef) {
+    console.log(`Payment amount: ${paymentAmountCents} cents`);
+  }
 
   const secretKey = config.FLUTTERWAVE_SECRET_KEY;
   assertTestSecretKey(secretKey);
@@ -151,6 +154,11 @@ async function runCheckoutAndRenewalSpike() {
     }
 
     const tx = verifyData.data;
+    const resolved = resolveEffectiveAmounts(parsedArgs, tx.amount);
+    paymentAmountCents = resolved.paymentAmountCents;
+    renewalAmountCents = resolved.renewalAmountCents;
+
+    console.log(`Payment amount: ${paymentAmountCents} cents`);
     console.log('Existing Transaction Verified:');
     console.log(`  Transaction ID: ${tx.id}`);
     console.log(`  Reference:      ${tx.tx_ref}`);
