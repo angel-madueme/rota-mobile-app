@@ -63,6 +63,7 @@ export const envSchema = z.object({
   FLUTTERWAVE_PUBLIC_KEY: z.string().optional(),
   FLUTTERWAVE_SECRET_KEY: z.string().optional(),
   FLUTTERWAVE_WEBHOOK_SECRET_HASH: z.string().optional(),
+  FLUTTERWAVE_MERCHANT_COUNTRY: z.string().optional(),
   CARD_TOKEN_ENCRYPTION_KEY: z.string().optional(),
   EXPO_ACCESS_TOKEN: z.string().optional(),
   SENTRY_DSN: z.string().optional(),

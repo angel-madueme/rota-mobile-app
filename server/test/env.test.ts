@@ -17,6 +17,7 @@ describe('Server Environment Schema (envSchema)', () => {
     delete (envWithoutFlutterwave as Record<string, unknown>).FLUTTERWAVE_PUBLIC_KEY;
     delete (envWithoutFlutterwave as Record<string, unknown>).FLUTTERWAVE_SECRET_KEY;
     delete (envWithoutFlutterwave as Record<string, unknown>).FLUTTERWAVE_WEBHOOK_SECRET_HASH;
+    delete (envWithoutFlutterwave as Record<string, unknown>).FLUTTERWAVE_MERCHANT_COUNTRY;
 
     const parsed = envSchema.safeParse(envWithoutFlutterwave);
     expect(parsed.success).toBe(true);
@@ -24,6 +25,7 @@ describe('Server Environment Schema (envSchema)', () => {
       expect(parsed.data.FLUTTERWAVE_PUBLIC_KEY).toBeUndefined();
       expect(parsed.data.FLUTTERWAVE_SECRET_KEY).toBeUndefined();
       expect(parsed.data.FLUTTERWAVE_WEBHOOK_SECRET_HASH).toBeUndefined();
+      expect(parsed.data.FLUTTERWAVE_MERCHANT_COUNTRY).toBeUndefined();
     }
   });
 
@@ -33,6 +35,7 @@ describe('Server Environment Schema (envSchema)', () => {
       FLUTTERWAVE_PUBLIC_KEY: 'FLWPUBK_TEST-fake0123456789-X',
       FLUTTERWAVE_SECRET_KEY: 'FLWSECK_TEST-fake0123456789-X',
       FLUTTERWAVE_WEBHOOK_SECRET_HASH: 'my_secret_hash_value',
+      FLUTTERWAVE_MERCHANT_COUNTRY: 'NG',
     };
 
     const parsed = envSchema.safeParse(envWithFlutterwave);
@@ -41,6 +44,7 @@ describe('Server Environment Schema (envSchema)', () => {
       expect(parsed.data.FLUTTERWAVE_PUBLIC_KEY).toBe('FLWPUBK_TEST-fake0123456789-X');
       expect(parsed.data.FLUTTERWAVE_SECRET_KEY).toBe('FLWSECK_TEST-fake0123456789-X');
       expect(parsed.data.FLUTTERWAVE_WEBHOOK_SECRET_HASH).toBe('my_secret_hash_value');
+      expect(parsed.data.FLUTTERWAVE_MERCHANT_COUNTRY).toBe('NG');
     }
   });
 });

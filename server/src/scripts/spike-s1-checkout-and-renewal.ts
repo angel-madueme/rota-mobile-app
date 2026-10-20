@@ -2,6 +2,7 @@ import readline from 'node:readline';
 import { nanoid } from 'nanoid';
 import { config } from '../config/env.js';
 import { assertTestSecretKey } from '../lib/flutterwave/test-key-guard.js';
+import { parseCheckoutArgs } from '../lib/flutterwave/checkout-args.js';
 
 interface VerifyResponse {
   status: string;
@@ -63,31 +64,6 @@ function ask(question: string): Promise<string> {
   });
 }
 
-function parseArgs() {
-  const args = process.argv.slice(2);
-  let reference: string | undefined;
-  let amountCents = 2000;
-  let country: string | undefined;
-
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--reference' && args[i + 1]) {
-      reference = args[i + 1];
-      i++;
-    } else if (args[i] === '--amount' && args[i + 1]) {
-      const parsed = parseInt(args[i + 1], 10);
-      if (!isNaN(parsed) && parsed > 0) {
-        amountCents = parsed;
-      }
-      i++;
-    } else if (args[i] === '--country' && args[i + 1]) {
-      country = args[i + 1];
-      i++;
-    }
-  }
-
-  return { reference, amountCents, country };
-}
-
 async function verifyTransaction(secretKey: string, txRefOrId: string | number): Promise<VerifyResponse> {
   const isId = typeof txRefOrId === 'number' || /^\d+$/.test(String(txRefOrId));
   const verifyUrl = isId
@@ -118,17 +94,33 @@ async function verifyTransaction(secretKey: string, txRefOrId: string | number):
 }
 
 async function runCheckoutAndRenewalSpike() {
+  const {
+    reference: existingRef,
+    paymentAmountCents,
+    renewalAmountCents,
+    country: cliCountry,
+    dryRun,
+  } = parseCheckoutArgs(process.argv.slice(2));
+
+  if (dryRun) {
+    console.log('--- Dry Run Mode ---');
+    console.log(`Payment amount: ${paymentAmountCents} cents`);
+    console.log(`Renewal amount: ${renewalAmountCents} cents`);
+    console.log(`Reference:      ${existingRef ?? 'none'}`);
+    console.log(`Merchant country: ${cliCountry ?? config.FLUTTERWAVE_MERCHANT_COUNTRY ?? 'NG'}`);
+    return;
+  }
+
   console.log('====================================================');
   console.log('SPIKE S1: Flutterwave USD Checkout & Tokenized Renewal');
   console.log('====================================================\n');
 
+  console.log(`Payment amount: ${paymentAmountCents} cents`);
+
   const secretKey = config.FLUTTERWAVE_SECRET_KEY;
   assertTestSecretKey(secretKey);
 
-  const { reference: existingRef, amountCents, country } = parseArgs();
-
   let cardToken: string | undefined;
-  let cardCountry: string | undefined;
   let customerEmail = 'angel_spike@example.com';
 
   if (existingRef) {
@@ -147,7 +139,6 @@ async function runCheckoutAndRenewalSpike() {
     console.log(`  Status:         ${tx.status}`);
 
     cardToken = tx.card?.token || tx.card?.life_time_token;
-    cardCountry = tx.card?.country;
     customerEmail = tx.customer?.email || customerEmail;
     console.log(`  Card Token:     ${maskToken(cardToken)}`);
     console.log(`  Card Country:   ${tx.card?.country}`);
@@ -159,11 +150,11 @@ async function runCheckoutAndRenewalSpike() {
     }
   } else {
     // 1. Create USD Payment
-    const amountDollars = (amountCents / 100).toFixed(2);
-    const txRef = `spike_s1_${amountCents}c_${nanoid(8)}`;
+    const amountDollars = (paymentAmountCents / 100).toFixed(2);
+    const txRef = `spike_s1_${paymentAmountCents}c_${nanoid(8)}`;
 
-    console.log('--- Step 1: Initialize USD Hosted Checkout ---');
-    console.log(`Amount: ${amountCents} cents -> $${amountDollars} USD`);
+    console.log('\n--- Step 1: Initialize USD Hosted Checkout ---');
+    console.log(`Amount: ${paymentAmountCents} cents -> $${amountDollars} USD`);
     console.log(`Merchant Reference: ${txRef}`);
     console.log(`Customer: ${customerEmail}`);
 
@@ -184,7 +175,7 @@ async function runCheckoutAndRenewalSpike() {
         },
         customizations: {
           title: 'Rota Subscription (Test Mode)',
-          description: `Test payment of ${amountCents} cents ($${amountDollars} USD)`,
+          description: `Test payment of ${paymentAmountCents} cents ($${amountDollars} USD)`,
         },
       }),
     });
@@ -225,6 +216,9 @@ async function runCheckoutAndRenewalSpike() {
     cardToken = tx.card?.token || tx.card?.life_time_token;
     customerEmail = tx.customer?.email || customerEmail;
     console.log(`  Card Token:     ${maskToken(cardToken)}`);
+    console.log(`  Card Country:   ${tx.card?.country}`);
+    console.log(`  Card Issuer:    ${tx.card?.issuer}`);
+    console.log(`  Card Type:      ${tx.card?.type}`);
 
     if (!cardToken) {
       console.warn('\n⚠ No reusable card token was returned in the transaction object.');
@@ -232,29 +226,27 @@ async function runCheckoutAndRenewalSpike() {
     }
   }
 
-  // 4. Attempt Tokenized Renewal Charge with required redirect_url
+  // 4. Attempt Tokenized Renewal Charge with required redirect_url and merchant country
   console.log('\n--- Step 4: Attempt Tokenized Renewal Charge ---');
-  const renewalCents = 2000;
-  const renewalDollars = (renewalCents / 100).toFixed(2);
-  const renewalTxRef = `spike_renewal_${renewalCents}c_${nanoid(8)}`;
+  console.log(`Renewal amount: ${renewalAmountCents} cents`);
+  const renewalDollars = (renewalAmountCents / 100).toFixed(2);
+  const renewalTxRef = `spike_renewal_${renewalAmountCents}c_${nanoid(8)}`;
 
-  console.log(`Attempting recurring charge of ${renewalCents} cents ($${renewalDollars} USD)...`);
+  console.log(`Attempting recurring charge of ${renewalAmountCents} cents ($${renewalDollars} USD)...`);
   console.log(`Renewal tx_ref: ${renewalTxRef}`);
 
-  const effectiveCountry = country || (cardCountry?.includes('NG') ? 'NG' : 'US');
-  console.log(`Using merchant country code: ${effectiveCountry}`);
+  const merchantCountry = cliCountry || config.FLUTTERWAVE_MERCHANT_COUNTRY || 'NG';
+  console.log(`Using merchant country code: ${merchantCountry}`);
 
   const renewalPayload: Record<string, unknown> = {
     token: cardToken,
     currency: 'USD',
+    country: merchantCountry,
     amount: Number(renewalDollars),
     email: customerEmail,
     tx_ref: renewalTxRef,
     redirect_url: 'https://example.com/renewal-complete',
   };
-  if (effectiveCountry) {
-    renewalPayload.country = effectiveCountry;
-  }
 
   const renewalRes = await fetch('https://api.flutterwave.com/v3/tokenized-charges', {
     method: 'POST',
