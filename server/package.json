@@ -18,7 +18,8 @@
     "redis:check": "tsx src/scripts/redis-check.ts",
     "spike:s1:min-charge": "tsx src/scripts/spike-s1-min-charge.ts",
     "spike:s1:checkout": "tsx src/scripts/spike-s1-checkout-and-renewal.ts",
-    "spike:s1:diagnose": "tsx src/scripts/spike-s1-diagnose-renewals.ts"
+    "spike:s1:diagnose": "tsx src/scripts/spike-s1-diagnose-renewals.ts",
+    "spike:s2:send": "tsx src/scripts/spike-s2-send-push.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

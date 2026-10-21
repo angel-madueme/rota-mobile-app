@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "145880466809",
+    "project_id": "rota-app-i0415",
+    "storage_bucket": "rota-app-i0415.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:145880466809:android:a3608aeba8df6e1c959ba8",
+        "android_client_info": {
+          "package_name": "com.angel.rota"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD2gqg5Ih0_XA1Zg8oXZPe3QvZwiVscwDw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
