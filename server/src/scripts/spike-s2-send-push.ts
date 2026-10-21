@@ -12,9 +12,23 @@ async function sendExpoPushNotification() {
   if (!args.token) {
     console.error('Error: Expo push token is required.');
     console.log('\nUsage:');
-    console.log('  npm --prefix server run spike:s2:send -- <ExpoPushToken>');
-    console.log('  npm --prefix server run spike:s2:send -- --token <ExpoPushToken> [--wait 30]');
+    console.log('  npm --prefix server run spike:s2:send -- <ExpoPushToken> [--dry-run]');
+    console.log('  npm --prefix server run spike:s2:send -- --token <ExpoPushToken> [--wait 30] [--dry-run]');
     process.exit(1);
+  }
+
+  if (args.dryRun) {
+    console.log('====================================================');
+    console.log('SPIKE S2: Send Push Notification (DRY RUN)');
+    console.log('====================================================\n');
+    console.log(`Target Token (masked): ${maskPushToken(args.token)}`);
+    console.log(`Wait Seconds:          ${args.waitSeconds}`);
+    console.log(`Notification Title:    "${args.title}"`);
+    console.log(`Notification Body:     "${args.body}"`);
+    console.log(`Channel ID:            SHIFT_CHANGES`);
+    console.log(`Data Payload:          ${JSON.stringify({ route: args.route })}`);
+    console.log('\n[Dry Run] Parsed token and arguments successfully. Exiting before any network call.');
+    return;
   }
 
   console.log('====================================================');

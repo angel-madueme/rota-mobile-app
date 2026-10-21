@@ -14,7 +14,8 @@ export interface PushReceiptResult {
 
 export function maskPushToken(token: string): string {
   if (!token) return '';
-  return token.slice(0, 12) + '...';
+  const prefix = token.slice(0, 8);
+  return `${prefix}...`;
 }
 
 export function parsePushTicketResponse(body: unknown): PushTicketResult {
@@ -117,6 +118,7 @@ export interface PushSendArgs {
   title?: string;
   body?: string;
   route?: string;
+  dryRun: boolean;
 }
 
 export function parsePushSendArgs(argv: string[]): PushSendArgs {
@@ -126,11 +128,14 @@ export function parsePushSendArgs(argv: string[]): PushSendArgs {
   let title = 'Rota Shift Reminder (Spike S2)';
   let body = 'Your shift is scheduled for tomorrow at 08:00 (Channel: SHIFT_CHANGES)';
   let route = 'shift/spike-s2-test-shift';
+  let dryRun = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
 
-    if (arg === '--token' && args[i + 1]) {
+    if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--token' && args[i + 1]) {
       token = args[i + 1];
       i++;
     } else if (arg.startsWith('--token=')) {
@@ -160,5 +165,5 @@ export function parsePushSendArgs(argv: string[]): PushSendArgs {
     }
   }
 
-  return { token, waitSeconds, title, body, route };
+  return { token, waitSeconds, title, body, route, dryRun };
 }

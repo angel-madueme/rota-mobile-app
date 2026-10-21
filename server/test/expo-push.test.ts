@@ -7,11 +7,12 @@ import {
 } from '../src/lib/expo-push/push-parser.js';
 
 describe('maskPushToken', () => {
-  it('masks token showing at most first 12 characters', () => {
+  it('masks token showing never more than 12 characters', () => {
     const fullToken = 'ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]';
     const masked = maskPushToken(fullToken);
-    expect(masked).toBe('ExponentPush...');
-    expect(masked.startsWith('ExponentPush')).toBe(true);
+    expect(masked).toBe('Exponent...');
+    expect(masked.length).toBeLessThanOrEqual(12);
+    expect(masked.startsWith('Exponent')).toBe(true);
     expect(masked.length).toBeLessThan(fullToken.length);
   });
 
@@ -145,5 +146,22 @@ describe('parsePushSendArgs', () => {
     const parsed = parsePushSendArgs(['--', '--token=ExponentPushToken[xyz]', '--wait=10']);
     expect(parsed.token).toBe('ExponentPushToken[xyz]');
     expect(parsed.waitSeconds).toBe(10);
+  });
+
+  it('parses a token with square brackets when passed as one argument', () => {
+    const parsed = parsePushSendArgs(['ExponentPushToken[abc]']);
+    expect(parsed.token).toBe('ExponentPushToken[abc]');
+  });
+
+  it('parses --dry-run option with positional token', () => {
+    const parsed = parsePushSendArgs(['--dry-run', 'ExponentPushToken[abc]']);
+    expect(parsed.dryRun).toBe(true);
+    expect(parsed.token).toBe('ExponentPushToken[abc]');
+  });
+
+  it('parses --dry-run option with --token flag', () => {
+    const parsed = parsePushSendArgs(['--token', 'ExponentPushToken[abc]', '--dry-run']);
+    expect(parsed.dryRun).toBe(true);
+    expect(parsed.token).toBe('ExponentPushToken[abc]');
   });
 });
