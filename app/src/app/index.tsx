@@ -6,9 +6,14 @@ export default function HomeScreen() {
     <View style={styles.container}>
       <Text style={styles.title}>Rota</Text>
       {__DEV__ && (
-        <Link href="/spike-push" style={styles.link}>
-          Push spike
-        </Link>
+        <>
+          <Link href="/spike-push" style={styles.link}>
+            Push spike
+          </Link>
+          <Link href="/spike-s3" style={styles.link}>
+            Deep link spike (S3)
+          </Link>
+        </>
       )}
     </View>
   );
