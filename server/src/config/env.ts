@@ -55,6 +55,7 @@ export const envSchema = z.object({
       { message: 'REDIS_URL must start with redis:// or rediss://' },
     ),
   JWT_ACCESS_SECRET: z.string().default('dev-jwt-access-secret-minimum-32-characters-placeholder'),
+  // 6. Email (SMTP)
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().optional(),
   SMTP_USER: z.string().optional(),
