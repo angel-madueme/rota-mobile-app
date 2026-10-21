@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.7 (audited against PRD v1.2) |
+| Version | 1.8 (audited against PRD v1.2) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 | Owner | Angel |
 | Read time | About 10 minutes. Read all of it at the start of every session |
@@ -524,6 +524,12 @@ Detail lives in `.agents/rules/git-and-workflow.md`.
 - Decision records go in `docs/decisions/NNNN-title.md` (context, options, decision, consequences). Write one for every change to a locked decision, every pinned version, and every non-trivial architecture choice. Angel approves them.
 - Database migrations are committed with the code that needs them. Never edit a migration that has been applied. Add a new one.
 
+### 15.1 Agent environment and safety rules
+
+- **Environment files (`.env`):** Never open, view, cat, or print `server/.env` or any other `.env` file. To check whether a variable is set, use a command that prints only "set" or "not set" (see [.agents/rules/security.md section 9](file:///c:/Users/AngelMadueme/Desktop/Rota-mobile-app/.agents/rules/security.md)).
+- **System and network configuration:** Never edit system config files, WSL settings, or network settings. If a service is down (for example Redis), report it to the owner and stop. Redis tests need an open Ubuntu terminal window with the service started (`sudo service redis-server start`).
+- **Background processes:** Do not leave background tasks or processes running after the work ends. Cancel anything you started (see [.agents/rules/git-and-workflow.md section 10](file:///c:/Users/AngelMadueme/Desktop/Rota-mobile-app/.agents/rules/git-and-workflow.md)).
+
 ---
 
 ## 16. Environment and commands
@@ -695,6 +701,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 1.8 | 2026-10-21 | Added agent safety rules in Section 15.1 (forbidden .env inspection, system/WSL configuration lock, and mandatory background task cleanup) linked with security.md and git-and-workflow.md. |
 | 1.7 | 2026-10-20 | Replaced stale FLUTTERWAVE_WEBHOOK_SECRET with FLUTTERWAVE_WEBHOOK_SECRET_HASH and added FLUTTERWAVE_PUBLIC_KEY in Section 16.2. |
 | 1.6 | 2026-10-19 | Pinned Prisma to 6.19.3 in Section 5.4 (decision record 0013). Added grouped .env.example readability and formatting rules to Section 16.2. |
 | 1.5 | 2026-10-19 | Pinned Node.js (v24.16.0), Expo SDK (58.0.14), and React Native (0.88.0). Added docs/design-reference/ protection note to Section 6. Clarified grace period notification offsets in decision record 0008. |
