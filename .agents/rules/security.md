@@ -166,6 +166,7 @@ Permission matrix (server-enforced; the app hiding a button is cosmetic):
 ## 9. Secrets and logging (FR-ENG-02, FR-SEC-05, FR-SYS-08)
 
 - All config comes from environment variables. `.env` is gitignored. Every area has a `.env.example` with names only.
+- **Never open, view, cat, or print `server/.env` or any other `.env` file.** To check whether a variable is set, use a command that prints only "set" or "not set" (see `AGENTS.md` section 15.1).
 - **If a secret is ever committed, rotate it at the provider.** Deleting the file or the commit is not enough.
 - Before delivery, scan the full git history for secrets. Ask Angel which scanner to use (it is a new tool, so it needs approval).
 - App bundle: the only `EXPO_PUBLIC_` variables are `EXPO_PUBLIC_API_URL` (public URL) and `EXPO_PUBLIC_SENTRY_DSN` (DSNs are built to be public, they only allow sending events). The `audit:public-env` script lists every `EXPO_PUBLIC_` variable in the repo and fails on any other. `SECURITY.md` repeats the list with the reasons.
@@ -221,6 +222,7 @@ Run this list before you report. If any line is true, fix it first.
 - [ ] A rate limit uses memory, or login/reset/payment routes fail open.
 - [ ] `trust proxy` is not set, or no test proves per-client IP limits.
 - [ ] A secret, token, password, or full provider payload appears in a log, a Sentry event, a response, or the repo.
+- [ ] An agent opened, viewed, or printed any `.env` file.
 - [ ] An `EXPO_PUBLIC_` variable exists other than the two allowed ones.
 - [ ] The webhook body is parsed as JSON before the signature is verified.
 - [ ] A security-relevant behavior has no test.

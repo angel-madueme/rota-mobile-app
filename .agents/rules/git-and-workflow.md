@@ -151,11 +151,23 @@ At the end of every task, use AGENTS.md section 14.3: **Done**, **Requirements c
 
 ---
 
-## 10. Reject if
+## 10. Agent safety and environment constraints
+
+Detailed standing rules live in [AGENTS.md section 15.1](file:///c:/Users/AngelMadueme/Desktop/Rota-mobile-app/AGENTS.md) and [.agents/rules/security.md section 9](file:///c:/Users/AngelMadueme/Desktop/Rota-mobile-app/.agents/rules/security.md):
+- **`.env` files:** Never open, view, cat, or print `server/.env` or any other `.env` file. Check whether a variable is set only with a command that outputs "set" or "not set" (`security.md` section 9).
+- **System and network configuration:** Never edit system config files, WSL settings, or network settings. If a service is down (e.g. Redis), report it to the owner and stop (`AGENTS.md` section 15.1).
+- **Background processes:** Do not leave background tasks or processes running after work ends; cancel anything you started (`AGENTS.md` section 15.1).
+
+---
+
+## 11. Reject if
 
 - [ ] You committed or pushed to `main`, or merged anything.
 - [ ] A branch name or commit message breaks the conventions.
 - [ ] A commit mixes unrelated changes, or includes `.env`, a key, a token, or build output.
+- [ ] Any `.env` file was opened, viewed, or printed.
+- [ ] System config files, WSL settings, or network settings were edited.
+- [ ] Background tasks or processes were left running after the work ended.
 - [ ] A PR has no requirement ids, no real verification output, or hides a failure.
 - [ ] A locked decision changed without an accepted decision record.
 - [ ] A spike result, pinned version, or fallback has no decision record.
