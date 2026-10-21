@@ -1,7 +1,7 @@
 # 0016: Spike S2 Android Push Notifications on EAS Development Build
 
 Status: accepted
-Date: 2026-10-20
+Date: 2026-10-20 (updated 2026-10-21)
 
 ## Problem
 PRD section 13 (SPIKE S2) and AGENTS.md section 19 define SPIKE S2 to de-risk push notifications on Android before building application notification features:
@@ -34,18 +34,20 @@ PRD section 13 (SPIKE S2) and AGENTS.md section 19 define SPIKE S2 to de-risk pu
 - Configured `app/app.json`:
   - Added `"expo-notifications"` to `plugins`.
   - Added `"googleServicesFile": "./google-services.json"` under `android`.
+  - Linked EAS project ID (`e5e5d8e1-c8e0-46db-9b12-265ef1f7555d`).
   - Verified package name remains locked at `"com.angel.rota"`.
 - Created `app/eas.json` with a `"development"` profile:
   - `"developmentClient": true`
   - `"distribution": "internal"`
   - `"android": { "buildType": "apk" }`
+- Added `expo-dev-client` (`~58.0.14`): Missed in the initial setup; EAS build prompted for it, and it was added to `app/package.json` and committed.
 - Created dedicated test screen at `app/src/app/spike-push.tsx`:
   - Configured foreground notification behavior via `Notifications.setNotificationHandler`.
   - Configured Android notification channels (`SHIFT_CHANGES`, `SWAPS`, `BILLING`, `default`) via `Notifications.setNotificationChannelAsync`.
   - Requests notification runtime permissions and retrieves `ExpoPushToken` using `Constants?.expoConfig?.extra?.eas?.projectId ?? Constants?.easConfig?.projectId`.
   - Renders the push token inside a selectable input container so it can be copied without logging to console.
   - Listens for incoming foreground notifications (`addNotificationReceivedListener`) and notification tap responses (`addNotificationResponseReceivedListener` and cold-start `getLastNotificationResponseAsync`).
-  - Added route navigation button on `app/src/app/index.tsx`.
+  - Added route navigation button on `app/src/app/index.tsx` visible when `__DEV__` is true.
   - Per N-15, plain React Native defaults are used since design system tokens are not yet ported to React Native in `/app`.
 
 ### 3. Server Script & Pure Parser (`server`)
@@ -59,8 +61,51 @@ PRD section 13 (SPIKE S2) and AGENTS.md section 19 define SPIKE S2 to de-risk pu
   - Sends a push notification to Expo's Push API (`https://exp.host/--/api/v2/push/send`) via native `fetch` (no new dependencies).
   - Passes optional `EXPO_ACCESS_TOKEN` if present in environment variables.
   - Supports `--dry-run` to validate arguments, mask tokens, and exit before network activity.
-  - Prints ticket ID and masked token.
+  - Prints ticket ID and masked token (`Exponent...`).
   - Waits 30 seconds and checks push receipts at `https://exp.host/--/api/v2/push/getReceipts`, proving the ticket-and-receipt inspection flow from decision record 0003.
+
+## Live Test Results (Observed on Physical Android Phone)
+
+Testing was conducted on a physical Android phone running the EAS development build (APK), with target token `Exponent...`.
+
+### Delivery and Interaction Results Table
+
+| Test Scenario | App State | Sends | Ticket Status | Receipt Status (after 30s) | Observed on Device | Result |
+|---|---|---|---|---|---|---|
+| **Server Ticket & Receipt Inspection** | N/A (Server protocol) | 4 | `ok` (HTTP 200) | `ok` (Delivered to FCM) | Four dispatches verified end-to-end | **PASS** |
+| **Foreground Delivery** | App open on screen | 1 | `ok` (HTTP 200) | `ok` (Delivered to FCM) | Notification received immediately, rendered in Received Notifications list (`FOREGROUND`, route `shift/spike-s2-test-shift`) | **PASS** |
+| **Background Delivery & Tap Routing** | App minimized in recent apps | 1 | `ok` (HTTP 200) | `ok` (Delivered to FCM) | Appeared in system notification shade. Tapping opened push spike screen and displayed a "Tapped" entry | **PASS** |
+| **Cold Start Delivery** | App swiped away from recent apps | 2 | `ok` (HTTP 200) | `ok` (Delivered to FCM) | No notification appeared on the phone | **PARTIAL (FAIL on this device in dev build, cause unproven)** |
+
+### Detailed Observations
+
+1. **Server Side Ticket and Receipt (PASS)**:
+   - Four sends through `spike:s2:send` each returned HTTP 200, ticket status `ok`, and after a 30s wait returned receipt status `ok` (confirmed delivered to FCM).
+   - This proves the ticket-and-receipt flow from decision record 0003 end to end.
+   - `EXPO_ACCESS_TOKEN` was unset in `server/.env` and the default unauthenticated Expo Push API worked as documented. An earlier HTTP 401 "bearer token is invalid" error was caused by a bad `EXPO_ACCESS_TOKEN` value in `server/.env`; clearing it fixed the issue. Note: only set it if enhanced push security is turned on.
+
+2. **Foreground Delivery (PASS)**:
+   - Notification was received while the app was open.
+   - Successfully displayed in the Received Notifications list (`FOREGROUND`, payload route `shift/spike-s2-test-shift`).
+
+3. **Background Delivery & Tap Routing (PASS)**:
+   - With the app minimized in the recent apps tray, the notification appeared in the Android notification shade.
+   - Tapping the notification opened the push spike screen, and the list showed a "Tapped" entry.
+
+4. **Cold Start Delivery (PARTIAL - NOT DELIVERED on this phone in dev build)**:
+   - With the app swiped away from recent apps, two separate test dispatches were executed. Both returned ticket status `ok` and receipt status `ok`.
+   - However, no notification appeared on the phone.
+   - Before the retest, Angel checked: notifications on for the app, battery set to no restrictions, autostart on where available, and did not use Force stop.
+   - The root cause is **unproven**. Leading hypotheses (unverified):
+     1. The phone's manufacturer kills swiped-away apps and blocks FCM delivery to them.
+     2. A development-build limitation.
+   - Not yet tested on a production or preview build. Marked **PARTIAL** (FAIL on this phone in a dev build, cause unproven).
+
+### Short Notes
+
+- **`expo-dev-client` setup**: Missed in the original setup. EAS prompted for it, and it was added and committed afterwards.
+- **Push Token Selection**: Long-press copy of the push token did not work on the phone (token was read from a screenshot). Note a small "Share token" button as a possible later improvement.
+- **Device Details**: Phone brand and Android version: not confirmed, leave as "unrecorded".
 
 ## Security Rule Evaluation: `google-services.json`
 - `.agents/rules/security.md` Section 9 ("Secrets and logging") and Rule N-03 mandate:
@@ -75,15 +120,19 @@ PRD section 13 (SPIKE S2) and AGENTS.md section 19 define SPIKE S2 to de-risk pu
 
 | Criterion | Source | Target | Status | Evidence / Notes |
 |---|---|---|---|---|
-| **Expo push with FCM credentials on development build** | AGENTS.md section 19 | Confirm Expo push works with FCM credentials on development build | **NOT VERIFIED** | Code, configuration, and spike test screen complete. Awaiting Angel's physical EAS build and device testing. |
-| **Android push credentials set up for EAS build** | PRD section 13 (line 883) | Set up FCM credentials for EAS build and prove a real push reaches phone | **NOT VERIFIED** | `app/eas.json` and `app/app.json` configured. Awaiting Firebase credentials upload to EAS. |
-| **End-to-end push delivery to physical phone** | PRD section 13 (line 1203) | Android push needs Firebase credentials in the EAS build and works end to end | **NOT VERIFIED** | Server script `spike:s2:send` ready to dispatch to Angel's device token. Physical delivery pending. |
-| **Push ticket and receipt inspection** | Decision record 0003 & Skill Step 0 | Server retrieves ticket ID and polls push receipt from Expo service | **PARTIAL: parsing unit-tested only; no real ticket or receipt exchanged yet** | 17 unit tests in `server/test/expo-push.test.ts` verify ticket ID extraction, receipt error parsing, token parsing with brackets, and dry-run flag. Live ticket and receipt exchange with Expo Push API pending real run. |
+| **Expo push with FCM credentials on development build** | AGENTS.md section 19 | Confirm Expo push works with FCM credentials on development build | **PASS (Foreground & Background) / PARTIAL (Cold Start)** | Push notifications successfully received and tapped in foreground and background on physical Android EAS development build. Cold start delivery failed (cause unproven). |
+| **Android push credentials set up for EAS build** | PRD section 13 (line 883) | Set up FCM credentials for EAS build and prove a real push reaches phone | **PASS** | `app/google-services.json` committed, FCM credentials set up for EAS build, and real push notifications delivered to Angel's phone. |
+| **End-to-end push delivery to physical phone** | PRD section 13 (line 1203) | Android push needs Firebase credentials in the EAS build and works end to end | **PARTIAL** | Foreground and background notifications delivered and tapped successfully. Swiped-away cold start not delivered on this phone in dev build (cause unproven). |
+| **Push ticket and receipt inspection** | Decision record 0003 & Skill Step 0 | Server retrieves ticket ID and polls push receipt from Expo service | **PASS** | Four live dispatches with `spike:s2:send` returned HTTP 200, valid ticket ID, and receipt status `ok` after 30s. Covered by 17 passing unit tests in `server/test/expo-push.test.ts`. |
 
 ## What was NOT Verified
-1. **Physical Device Receipt**: Delivery of push notification to Angel's physical Android phone has not yet run because the EAS development build has not yet been triggered and installed.
-2. **FCM V1 Delivery by Google Rails**: Live handoff from Expo push servers to Google FCM v1 has not yet been executed against real credentials.
+1. **Cold Start Push on Swiped-Away App**: Failed to deliver on this physical device in a dev build (cause unproven).
+2. **Production / Preview Build Behavior**: Delivery to killed apps has not yet been tested on an optimized production APK or preview build.
+3. **Device / OEM Matrix**: Tested on a single device with unrecorded brand/OS version; behavior across OEM skins (MIUI, OneUI, EMUI, etc.) remains unverified.
 
 ## Consequences for the PRD (proposed, not applied)
-1. **Access Token Requirement**: Expo Push API accepts unauthenticated requests by default; `EXPO_ACCESS_TOKEN` is only required if enhanced push security is toggled on in the Expo project settings.
-2. **Receipt Polling Latency**: Official Expo documentation notes that while receipts are often available within seconds, Expo recommends checking up to 15 minutes after dispatch. The background maintenance job for receipt inspection should be scheduled accordingly.
+1. **User Onboarding Guidance**: Onboarding should tell users to allow background activity for Rota on phones that kill swiped-away apps.
+2. **Cold Start Retest Milestone Gate**: Push delivery to a killed app must be retested on a production or preview build on the real phone before the milestone is signed off. Add this to the Milestone 0 follow-up list.
+3. **Access Token Requirement**: Expo Push API accepts unauthenticated requests by default; `EXPO_ACCESS_TOKEN` is only required if enhanced push security is toggled on in the Expo project settings.
+4. **Receipt Polling Latency**: Official Expo documentation notes that while receipts are often available within seconds, Expo recommends checking up to 15 minutes after dispatch. The background maintenance job for receipt inspection should be scheduled accordingly.
+5. **No Direct PRD/AGENTS Edits**: PRD v1.2 and AGENTS.md remain untouched per N-20; a PRD v1.3 pass will cover these later.
