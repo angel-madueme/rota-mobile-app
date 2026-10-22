@@ -1,0 +1,7 @@
+{
+  "name": "s3-link-landing",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Landing page receiver for Rota Spike S3 email deep links"
+}

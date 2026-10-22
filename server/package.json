@@ -19,7 +19,8 @@
     "spike:s1:min-charge": "tsx src/scripts/spike-s1-min-charge.ts",
     "spike:s1:checkout": "tsx src/scripts/spike-s1-checkout-and-renewal.ts",
     "spike:s1:diagnose": "tsx src/scripts/spike-s1-diagnose-renewals.ts",
-    "spike:s2:send": "tsx src/scripts/spike-s2-send-push.ts"
+    "spike:s2:send": "tsx src/scripts/spike-s2-send-push.ts",
+    "spike:s3:send": "tsx src/scripts/spike-s3-send-email.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
@@ -28,6 +29,7 @@
     "helmet": "^8.0.0",
     "ioredis": "^6.0.0",
     "nanoid": "^5.0.9",
+    "nodemailer": "10.1.7",
     "pino": "^9.6.0",
     "pino-http": "^10.4.0",
     "zod": "^3.24.1"
@@ -36,6 +38,7 @@
     "@types/cors": "^2.8.17",
     "@types/express": "^4.17.21",
     "@types/node": "^22.10.7",
+    "@types/nodemailer": "8.0.2",
     "@types/supertest": "^6.0.2",
     "cross-env": "^7.0.3",
     "eslint": "^9.18.0",
