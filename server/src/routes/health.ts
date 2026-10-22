@@ -60,9 +60,9 @@ export async function checkWithTimeout(
 export async function performHealthCheck(checkers: HealthCheckers = {}): Promise<HealthCheckResult> {
   const timeoutMs = checkers.timeoutMs ?? 3000;
 
-  const checkGlobal = checkers.checkGlobal ?? (() => getGlobal('read').$queryRawUnsafe('SELECT 1'));
-  const checkShard0 = checkers.checkShard0 ?? (() => getShardClient(0, 'read').$queryRawUnsafe('SELECT 1'));
-  const checkShard1 = checkers.checkShard1 ?? (() => getShardClient(1, 'read').$queryRawUnsafe('SELECT 1'));
+  const checkGlobal = checkers.checkGlobal ?? (() => getGlobal('write').$queryRawUnsafe('SELECT 1'));
+  const checkShard0 = checkers.checkShard0 ?? (() => getShardClient(0, 'write').$queryRawUnsafe('SELECT 1'));
+  const checkShard1 = checkers.checkShard1 ?? (() => getShardClient(1, 'write').$queryRawUnsafe('SELECT 1'));
   const checkRedis = checkers.checkRedis ?? (async () => {
     const redis = getRedis();
     if (redis.status === 'wait') {

@@ -1,8 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 import { app } from '../src/app.js';
 import { createHealthHandler } from '../src/routes/health.js';
+import * as db from '../src/lib/db.js';
 
 describe('GET /health & GET /api/v1/health', () => {
   it('returns 200 with status ok, full database checks, and request id against running services', async () => {
@@ -215,6 +216,23 @@ describe('Health Check Unit Tests with Mocked Clients', () => {
 
     // Only expected fields
     expect(Object.keys(res.body).sort()).toEqual(['checks', 'status'].sort());
+  });
+
+  it('failure on the primary connection (write client) gives 503 with that check marked fail', async () => {
+    const mockGlobalWrite = {
+      $queryRawUnsafe: vi.fn().mockRejectedValue(new Error('Primary global connection lost')),
+    };
+    const spy = vi.spyOn(db, 'getGlobal').mockReturnValue(mockGlobalWrite as unknown as ReturnType<typeof db.getGlobal>);
+
+    try {
+      const res = await request(app).get('/health');
+      expect(res.status).toBe(503);
+      expect(res.body.status).toBe('degraded');
+      expect(res.body.checks.database.global).toBe('fail');
+      expect(spy).toHaveBeenCalledWith('write');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
