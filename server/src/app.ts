@@ -10,6 +10,9 @@ import { healthRouter } from './routes/health.js';
 export function createApp(): Express {
   const app = express();
 
+  // Trust reverse proxy (Render sits behind a proxy)
+  app.set('trust proxy', 1);
+
   // 1. Request ID middleware (sets X-Request-Id)
   app.use(requestIdMiddleware);
 
