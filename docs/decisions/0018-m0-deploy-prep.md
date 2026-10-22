@@ -88,8 +88,8 @@ Source: Official Render Documentation (`https://render.com/docs/free`, verified 
 1. **Service Type**: Render Web Service
 2. **Root Directory**: `server`
 3. **Environment**: Node
-4. **Build Command**: `npm install && npm run db:generate:all && npm run build`
-   *(Installs dependencies including devDependencies so `prisma` and `tsc` can execute).*
+4. **Build Command**: `npm install --include=dev && npm run db:generate:all && npm run build`
+   *(The `--include=dev` flag ensures devDependencies such as `prisma` and `typescript` are installed at build time, which are needed to generate Prisma clients and compile TypeScript into `dist/`).*
 5. **Start Command**: `npm start`
    *(Runs `node dist/index.js`).*
 6. **Health Check Path**: `/api/v1/health`
