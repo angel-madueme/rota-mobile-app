@@ -40,6 +40,12 @@ Source: Official Render Documentation (`https://render.com/docs/free`, verified 
    - Render provisions a single database name per PostgreSQL instance by default. Whether `CREATE DATABASE` can create `rota_shard_0` and `rota_shard_1` on the same server instance must be tested at deploy time.
 6. **Build Dependencies (`devDependencies`)**:
    - Verification proved that a clean clone requires `devDependencies` installed during build because `prisma` (used in `npm run db:generate:all`) and `typescript` (used in `npm run build`) are devDependencies.
+7. **First Hosted Deploy Startup Failure (`ERR_MODULE_NOT_FOUND: dist/generated/global/index.js`)**:
+   - *Incident*: The first hosted deploy build succeeded, but service startup (`npm start` -> `node dist/index.js`) crashed immediately with:
+     `Error [ERR_MODULE_NOT_FOUND]: Cannot find module '.../dist/generated/global/index.js' imported from '.../dist/lib/db.js'`.
+   - *Cause*: `prisma generate` creates plain JS, native engine binaries, and schemas in `src/generated/`. `tsc` only emits compiled `.ts` files into `dist/`, leaving `dist/generated/` completely missing.
+   - *Fix*: Created a post-build copy step (`src/scripts/copy-generated.ts`) and verification script (`src/scripts/verify-dist.ts`), wired into `npm run build` (`tsc && node dist/scripts/copy-generated.js && node dist/scripts/verify-dist.js`). This copies all generated client assets to `dist/generated` and verifies module loading without modifying import paths.
+   - *Lesson Learned*: The earlier clean build proof verified only that `tsc` compiled with exit code 0; it did not include starting or importing the compiled distribution output.
 
 ---
 
@@ -80,6 +86,10 @@ Source: Official Render Documentation (`https://render.com/docs/free`, verified 
    - Removed temporary clone and verified deletion.
 4. **Environment Variables Template**:
    - Verified and sanitized `server/.env.example` so that all required production variables are listed under categorized headings with empty values (no real secrets or keys).
+5. **Distribution Asset Copy and Startup Verification (`copy-generated` & `verify:dist`)**:
+   - Implemented cross-platform copy step in `server/src/scripts/copy-generated.ts` using `node:fs` `cpSync(..., { recursive: true })` to copy `src/generated/` into `dist/generated/`.
+   - Implemented verification script `server/src/scripts/verify-dist.ts` to confirm generated client files exist and import cleanly into memory without opening database connections.
+   - Wired both into `npm run build` (`tsc && node dist/scripts/copy-generated.js && node dist/scripts/verify-dist.js`) and added `npm run verify:dist` script to `server/package.json`.
 
 ---
 
