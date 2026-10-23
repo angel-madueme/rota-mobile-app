@@ -47,4 +47,102 @@ describe('Server Environment Schema (envSchema)', () => {
       expect(parsed.data.FLUTTERWAVE_MERCHANT_COUNTRY).toBe('NG');
     }
   });
+
+  describe('JWT_ACCESS_SECRET Production Safety', () => {
+    it('allows default placeholder in development mode', () => {
+      const devEnv = { ...minimalValidEnv, NODE_ENV: 'development' };
+      delete (devEnv as Record<string, unknown>).JWT_ACCESS_SECRET;
+
+      const parsed = envSchema.safeParse(devEnv);
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.JWT_ACCESS_SECRET).toBe('dev-jwt-access-secret-minimum-32-characters-placeholder');
+      }
+    });
+
+    it('allows default placeholder in test mode', () => {
+      const testEnv = { ...minimalValidEnv, NODE_ENV: 'test' };
+      delete (testEnv as Record<string, unknown>).JWT_ACCESS_SECRET;
+
+      const parsed = envSchema.safeParse(testEnv);
+      expect(parsed.success).toBe(true);
+    });
+
+    it('rejects default placeholder in production mode', () => {
+      const prodEnv = { ...minimalValidEnv, NODE_ENV: 'production' };
+      // Omitted JWT_ACCESS_SECRET resolves to placeholder default
+      delete (prodEnv as Record<string, unknown>).JWT_ACCESS_SECRET;
+
+      const parsed = envSchema.safeParse(prodEnv);
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) {
+        const err = parsed.error.issues.find((i) => i.path.includes('JWT_ACCESS_SECRET'));
+        expect(err).toBeDefined();
+        expect(err?.message).toMatch(/cannot equal the development placeholder in production/i);
+      }
+    });
+
+    it('rejects explicit placeholder in production mode', () => {
+      const prodEnv = {
+        ...minimalValidEnv,
+        NODE_ENV: 'production',
+        JWT_ACCESS_SECRET: 'dev-jwt-access-secret-minimum-32-characters-placeholder',
+      };
+
+      const parsed = envSchema.safeParse(prodEnv);
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) {
+        const err = parsed.error.issues.find((i) => i.path.includes('JWT_ACCESS_SECRET'));
+        expect(err?.message).toMatch(/cannot equal the development placeholder in production/i);
+      }
+    });
+
+    it('rejects secret shorter than 32 characters in production mode', () => {
+      const shortSecret = 'short-secret-under-32-chars';
+      const prodEnv = {
+        ...minimalValidEnv,
+        NODE_ENV: 'production',
+        JWT_ACCESS_SECRET: shortSecret,
+      };
+
+      const parsed = envSchema.safeParse(prodEnv);
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) {
+        const err = parsed.error.issues.find((i) => i.path.includes('JWT_ACCESS_SECRET'));
+        expect(err?.message).toMatch(/must be at least 32 characters in production/i);
+        // Strict privacy check: ensure the value itself is NOT leaked in the error message
+        expect(err?.message).not.toContain(shortSecret);
+      }
+    });
+
+    it('rejects empty secret in production mode', () => {
+      const prodEnv = {
+        ...minimalValidEnv,
+        NODE_ENV: 'production',
+        JWT_ACCESS_SECRET: '   ',
+      };
+
+      const parsed = envSchema.safeParse(prodEnv);
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) {
+        const err = parsed.error.issues.find((i) => i.path.includes('JWT_ACCESS_SECRET'));
+        expect(err?.message).toMatch(/required in production and cannot be empty/i);
+      }
+    });
+
+    it('accepts valid 32+ character secret in production mode', () => {
+      const validProdSecret = 'a-secure-production-jwt-access-secret-at-least-32-chars';
+      const prodEnv = {
+        ...minimalValidEnv,
+        NODE_ENV: 'production',
+        JWT_ACCESS_SECRET: validProdSecret,
+      };
+
+      const parsed = envSchema.safeParse(prodEnv);
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.JWT_ACCESS_SECRET).toBe(validProdSecret);
+      }
+    });
+  });
 });

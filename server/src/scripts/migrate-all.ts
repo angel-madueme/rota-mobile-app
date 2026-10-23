@@ -2,6 +2,14 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getDbConfig } from '../config/db-env.js';
+import {
+  parseDirectUrlTarget,
+  formatTargetSummary,
+  checkDistinctTargets,
+  shouldAutoApprove,
+  promptForApproval,
+  type DatabaseTarget,
+} from './migrate-guard.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -57,6 +65,36 @@ function runPrismaMigrate(name: string, schemaRelativePath: string, directUrl: s
 async function migrateAll() {
   const cfg = getDbConfig();
 
+  console.log('\n========================================');
+  console.log('Database Migration Pre-Flight Guard');
+  console.log('========================================');
+  console.log(`Environment file: ${cfg.ENV_FILE_NAME}`);
+  console.log('Target databases:');
+
+  const targets: DatabaseTarget[] = [
+    { name: 'Global Database', ...parseDirectUrlTarget(cfg.DIRECT_URL) },
+    { name: 'Shard 0 Database', ...parseDirectUrlTarget(cfg.SHARD_0_DIRECT_URL) },
+    { name: 'Shard 1 Database', ...parseDirectUrlTarget(cfg.SHARD_1_DIRECT_URL) },
+  ];
+
+  for (const t of targets) {
+    console.log(formatTargetSummary(t));
+  }
+
+  // Abort if any two targets share the same host and database name
+  checkDistinctTargets(targets);
+
+  if (shouldAutoApprove()) {
+    console.log('\n--yes flag detected. Proceeding without interactive prompt.');
+  } else {
+    console.log('');
+    const confirmed = await promptForApproval();
+    if (!confirmed) {
+      console.log('Migration cancelled by user. No migrations were applied.');
+      process.exit(0);
+    }
+  }
+
   // Collect passwords to mask them from any error output
   const secrets: string[] = [];
   const urls = [cfg.DIRECT_URL, cfg.SHARD_0_DIRECT_URL, cfg.SHARD_1_DIRECT_URL];
@@ -78,6 +116,7 @@ async function migrateAll() {
 }
 
 migrateAll().catch((err) => {
-  console.error('Fatal error during migration:', err);
+  console.error('\n✖ Fatal error during migration guard/execution:');
+  console.error(err instanceof Error ? err.message : err);
   process.exit(1);
 });

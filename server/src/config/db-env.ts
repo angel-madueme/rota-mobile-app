@@ -2,12 +2,38 @@ import { z } from 'zod';
 import fs from 'node:fs';
 import path from 'node:path';
 
-function loadDotEnvIfNeeded() {
-  if (process.env.DATABASE_URL && process.env.DIRECT_URL) return;
+export function validateEnvFileName(rawName?: string): string {
+  const trimmed = rawName?.trim();
+  const fileName = trimmed && trimmed.length > 0 ? trimmed : '.env';
+  if (
+    !fileName.startsWith('.env') ||
+    fileName.includes('/') ||
+    fileName.includes('\\') ||
+    fileName.includes('..')
+  ) {
+    throw new Error(
+      `Invalid ENV_FILE "${fileName}". It must be a plain filename starting with ".env" and containing no slashes, backslashes, or "..".`
+    );
+  }
+  return fileName;
+}
+
+let loadedEnvFileName = '.env';
+
+export function getLoadedEnvFileName(): string {
+  return loadedEnvFileName;
+}
+
+export function loadDotEnvIfNeeded(envFileNameOverride?: string): string {
+  const envFileName = validateEnvFileName(envFileNameOverride ?? process.env.ENV_FILE);
+  loadedEnvFileName = envFileName;
+
+  if (process.env.DATABASE_URL && process.env.DIRECT_URL) return envFileName;
+
   const candidates = [
-    path.resolve(process.cwd(), '.env'),
-    path.resolve(process.cwd(), 'server', '.env'),
-    path.resolve(process.cwd(), '..', '.env'),
+    path.resolve(process.cwd(), envFileName),
+    path.resolve(process.cwd(), 'server', envFileName),
+    path.resolve(process.cwd(), '..', envFileName),
   ];
   for (const file of candidates) {
     if (fs.existsSync(file)) {
@@ -30,6 +56,7 @@ function loadDotEnvIfNeeded() {
       break;
     }
   }
+  return envFileName;
 }
 
 const dbEnvSchema = z.object({
@@ -56,11 +83,12 @@ export type DbConfig = {
   SHARD_1_DIRECT_URL: string;
   SHARD_1_READ_URL: string;
   SHARD_COUNT: number;
+  ENV_FILE_NAME: string;
 };
 
-export function getDbConfig(): DbConfig {
-  loadDotEnvIfNeeded();
-  const parsed = dbEnvSchema.parse(process.env);
+export function getDbConfig(env: NodeJS.ProcessEnv = process.env): DbConfig {
+  const envFile = loadDotEnvIfNeeded();
+  const parsed = dbEnvSchema.parse(env);
   return {
     DATABASE_URL: parsed.DATABASE_URL,
     DIRECT_URL: parsed.DIRECT_URL,
@@ -72,5 +100,6 @@ export function getDbConfig(): DbConfig {
     SHARD_1_DIRECT_URL: parsed.SHARD_1_DIRECT_URL,
     SHARD_1_READ_URL: parsed.SHARD_1_READ_URL || parsed.SHARD_1_URL,
     SHARD_COUNT: parsed.SHARD_COUNT,
+    ENV_FILE_NAME: envFile,
   };
 }

@@ -48,9 +48,9 @@ Source: Official Render Documentation (`https://render.com/docs/free`, verified 
 1. **Deep Health Check Route**:
    - Updated `GET /health` and `GET /api/v1/health` in `server/src/routes/health.ts` (unauthenticated).
    - Runs four checks in parallel with an individual 3-second timeout:
-     - `SELECT 1` on `rota_global` via `getGlobal('read')`
-     - `SELECT 1` on `rota_shard_0` via `getShardClient(0, 'read')`
-     - `SELECT 1` on `rota_shard_1` via `getShardClient(1, 'read')`
+     - `SELECT 1` on `rota_global` via `getGlobal('write')` (primary client)
+     - `SELECT 1` on `rota_shard_0` via `getShardClient(0, 'write')` (primary client)
+     - `SELECT 1` on `rota_shard_1` via `getShardClient(1, 'write')` (primary client)
      - Redis `PING` via `getRedis()` singleton
    - Uses existing singleton connections; opens zero new connections per request.
    - Returns HTTP 200 with:
