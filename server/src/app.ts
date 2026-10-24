@@ -7,6 +7,8 @@ import { requestIdMiddleware } from './middleware/requestId.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { healthRouter } from './routes/health.js';
 
+import { generalIpRateLimit } from './middleware/rateLimit.js';
+
 export function createApp(): Express {
   const app = express();
 
@@ -27,6 +29,9 @@ export function createApp(): Express {
   // 3. Security headers and CORS
   app.use(helmet());
   app.use(cors());
+
+  // 4. IP rate limit
+  app.use(generalIpRateLimit);
 
   // 6. JSON body parser with limit
   app.use(express.json({ limit: '100kb' }));

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.3 (audited against Spikes S1–S4, M0 deploy results, and decision records 0001–0019, see Appendix C) |
+| Version | 1.4 (audited against Spikes S1–S4, M0 deploy results, and decision records 0001–0020, see Appendix C) |
 | Owner | Angel |
 | Project | Final Graduation Task, Part 2, Mobile Task A |
 | Repo | `rota-mobile-app` (monorepo) |
@@ -209,6 +209,7 @@ Users sign up and log in with email and password. Users can also log in with a m
 - AC: Magic link tokens are random, hashed in the database, single use, and expire in 15 minutes.
 - AC: Requesting a magic link for an unknown email returns the same success message and sends nothing.
 - AC: Using a magic link marks the email as verified.
+- AC: Expired or unknown one-time tokens return the same `410 TOKEN_USED` with "This link is no longer valid".
 
 **FR-AUTH-02** (M) `Brief: AU-02`
 The app stores the access token and refresh token only in `expo-secure-store`.
@@ -233,6 +234,7 @@ Users can log out of one device and log out of **all devices**.
 Password reset uses a single-use, expiring token (30 minutes) sent by email as a link.
 - AC: The link opens the app through the HTTPS landing page (see 8.2, FR-LINK-01) on the reset screen.
 - AC: Using the token invalidates it. Reusing it returns `410 TOKEN_USED`.
+- AC: Expired or unknown one-time tokens return the same `410 TOKEN_USED` with "This link is no longer valid".
 - AC: A successful reset revokes all of the user's sessions.
 - AC: Requesting a reset for an unknown email gives the same response and sends nothing.
 
@@ -1252,3 +1254,4 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 |---|---|---|
 | 1.2 | 2026-10-18 | Adopt provider-neutral PostgreSQL (native local PostgreSQL for dev/test, hosted provider chosen at deploy, decision record 0001). Record seven PRD gap decisions: email verification route (/l/magic, decision 0002), push ticket ids column in notification_deliveries (decision 0003), 2-minute timeout for stuck idempotency rows (decision 0004), 30-day refresh token lifetime (decision 0005), offline settings edits permitted (decision 0006), payment attempt statuses INITIATED/SUCCEEDED/FAILED/EXPIRED (decision 0007), and grace period notification schedule at day 0/1/2 (decision 0008). |
 | 1.3 | 2026-10-24 | Record Spike S1–S4 results and Milestone 0 hosted deploy outcomes: select Neon PostgreSQL as hosted provider across 3 databases (0019); record Render free SMTP port blocks on D-06 and R-08 with Q-10; note Render Key Value in-memory limitation on D-11; document Render free web service sleep (15m), wake (~1m), worker suspension, and shared hours (0018); add verify:dist and client copy to backend build (0018); resolve Q-03 (USD pass), Q-04 (token charge pass with 3DS condition), and Q-08 (100c platform rule) (0015); add open questions Q-11 (swiped-away push) and Q-12 (Neon read replica before M6); update FR-LINK-01 landing notice delay (0017); update FR-PUSH-03 with 15-minute receipt window (0016); update FR-BILL-05 with verif-hash constant-time verification, mandatory verify re-check, and tokenized charge required params (0015); update FR-BILL-08 with async 3DS renewal flow (0015); add mobile patient loading guidance (0018); update Section 15.1 env vars with FLUTTERWAVE_PUBLIC_KEY, FLUTTERWAVE_WEBHOOK_SECRET_HASH, and production JWT secret check (0015, 0018); add FR-ENG-08 migration runner rule; update M0 Definition of Done; establish milestone gates for M0–M6; update risks R-01, R-04, and R-08. |
+| 1.4 | 2026-10-24 | Add acceptance criteria to FR-AUTH-01 and FR-AUTH-05: expired or unknown one-time tokens return 410 TOKEN_USED with "This link is no longer valid"; record decision 0020 on EAS preview build timing before Phase 9. |

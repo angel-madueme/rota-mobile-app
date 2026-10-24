@@ -1,0 +1,148 @@
+import type { Request, Response, NextFunction, RequestHandler } from 'express';
+import type { Redis } from 'ioredis';
+import { checkRateLimit, normalizeIdentifier } from '../lib/rateLimit.js';
+import { getRedis } from '../lib/redis.js';
+import { logger } from '../lib/logger.js';
+
+export interface RateLimiterOptions {
+  endpointGroup: string;
+  ipLimit: number;
+  ipWindowSeconds: number;
+  identityLimit?: number;
+  identityWindowSeconds?: number;
+  getIdentifier?: (req: Request) => string | undefined | Promise<string | undefined>;
+  failClosed?: boolean;
+  redisClient?: Redis;
+}
+
+export function createRateLimiter(options: RateLimiterOptions): RequestHandler {
+  const {
+    endpointGroup,
+    ipLimit,
+    ipWindowSeconds,
+    identityLimit,
+    identityWindowSeconds = ipWindowSeconds,
+    getIdentifier,
+    failClosed = false,
+  } = options;
+
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const redis = options.redisClient ?? getRedis();
+    const clientIp = req.ip || req.socket.remoteAddress || '127.0.0.1';
+
+    try {
+      // 1. Check IP rate limit
+      const ipKey = `ratelimit:ip:${endpointGroup}:${clientIp}`;
+      const ipResult = await checkRateLimit(ipKey, ipLimit, ipWindowSeconds, redis);
+
+      if (!ipResult.allowed) {
+        res.setHeader('Retry-After', String(ipResult.retryAfterSeconds));
+        res.status(429).json({
+          error: {
+            code: 'RATE_LIMITED',
+            message: 'Too many requests from this IP. Please try again later.',
+          },
+        });
+        return;
+      }
+
+      // 2. Check Identity rate limit (if configured and identifier present)
+      if (identityLimit && getIdentifier) {
+        const rawId = await getIdentifier(req);
+        if (rawId) {
+          const id = normalizeIdentifier(rawId);
+          const idKey = `ratelimit:id:${endpointGroup}:${id}`;
+          const idResult = await checkRateLimit(
+            idKey,
+            identityLimit,
+            identityWindowSeconds,
+            redis,
+          );
+
+          if (!idResult.allowed) {
+            res.setHeader('Retry-After', String(idResult.retryAfterSeconds));
+            res.status(429).json({
+              error: {
+                code: 'RATE_LIMITED',
+                message: 'Too many requests for this account. Please try again later.',
+              },
+            });
+            return;
+          }
+        }
+      }
+
+      next();
+    } catch (err: unknown) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      if (failClosed) {
+        logger.error(
+          { event: 'rate_limit_fail_closed', endpointGroup, error: error.message },
+          'Rate limiter Redis error; failing closed with 503',
+        );
+        res.status(503).json({
+          error: {
+            code: 'INTERNAL',
+            message: 'Service temporarily unavailable',
+          },
+        });
+        return;
+      }
+
+      logger.warn(
+        { event: 'rate_limit_fail_open', endpointGroup, error: error.message },
+        'Rate limiter Redis error; failing open',
+      );
+      next();
+    }
+  };
+}
+
+/**
+ * General IP rate limiter mounted at middleware step 4 (300 requests / minute, fail-open).
+ */
+export const generalIpRateLimit = createRateLimiter({
+  endpointGroup: 'general',
+  ipLimit: 300,
+  ipWindowSeconds: 60,
+  failClosed: false,
+});
+
+/**
+ * Login rate limiter: 10 per 15 min per IP, 5 per 15 min per email (fail-closed).
+ */
+export const loginRateLimit = createRateLimiter({
+  endpointGroup: 'login',
+  ipLimit: 10,
+  ipWindowSeconds: 900,
+  identityLimit: 5,
+  identityWindowSeconds: 900,
+  getIdentifier: (req) => req.body?.email,
+  failClosed: true,
+});
+
+/**
+ * Magic link rate limiter: 20 per hour per IP, 5 per hour per email (fail-closed).
+ */
+export const magicLinkRateLimit = createRateLimiter({
+  endpointGroup: 'magic_link',
+  ipLimit: 20,
+  ipWindowSeconds: 3600,
+  identityLimit: 5,
+  identityWindowSeconds: 3600,
+  getIdentifier: (req) => req.body?.email,
+  failClosed: true,
+});
+
+/**
+ * Password reset rate limiter: 20 per hour per IP, 5 per hour per email (fail-closed).
+ */
+export const passwordResetRateLimit = createRateLimiter({
+  endpointGroup: 'password_reset',
+  ipLimit: 20,
+  ipWindowSeconds: 3600,
+  identityLimit: 5,
+  identityWindowSeconds: 3600,
+  getIdentifier: (req) => req.body?.email,
+  failClosed: true,
+});

@@ -64,6 +64,7 @@ export const envSchema = z
     SMTP_PORT: z.coerce.number().optional(),
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(),
+    SMTP_FROM: z.string().optional(),
     EMAIL_FROM: z.string().optional(),
     FLUTTERWAVE_PUBLIC_KEY: z.string().optional(),
     FLUTTERWAVE_SECRET_KEY: z.string().optional(),
