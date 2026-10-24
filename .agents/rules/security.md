@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.1 (audited against PRD v1.2 and AGENTS.md v1.4) |
+| Version | 1.2 (audited against PRD v1.3 and AGENTS.md v1.9) |
 | Applies when | You touch auth, tokens, sessions, invites, links, permissions, team scope, rate limits, validation, secrets, logging, or webhooks |
 | PRD requirements | FR-AUTH-01 to 07, FR-LINK-01, FR-PERM-01, FR-PERM-02, FR-SEC-01 to 06, FR-SYS-05, FR-SYS-08 (redaction), FR-ENG-02, FR-ENG-07 |
 | AGENTS.md rules | N-01, N-03, N-04, N-05, N-06, N-10, N-12 |
@@ -179,9 +179,9 @@ Permission matrix (server-enforced; the app hiding a button is cosmetic):
 
 ## 10. Webhook security (FR-BILL-05)
 
-- The webhook route reads the **raw body**. It is mounted before `express.json()`.
-- Verify the signature before anything else. An invalid signature returns `401` and stores nothing that is trusted. The exact header and method come from Flutterwave's current docs and SPIKE S1.
-- A valid signature is **not enough**. The job re-verifies the transaction with the provider and compares amount, currency, and `tx_ref` to the attempt.
+- The webhook route verifies the static `verif-hash` header in constant time (`crypto.timingSafeEqual`). Raw-body reading and byte-level signatures are not required. It is mounted before general middleware (auth, team context, rate limits).
+- An invalid or missing `verif-hash` header returns `401` and stores nothing that is trusted. Duplicate provider event IDs return `200` and are ignored.
+- Verifying `verif-hash` is **not enough** because it does not guarantee payload integrity. The background job always re-verifies the transaction with the provider (`GET /v3/transactions/:id/verify`) and compares amount, currency, and `tx_ref` to the attempt before updating billing or ledger state.
 - Details: `.agents/rules/money-and-billing.md` section 7.
 
 ---

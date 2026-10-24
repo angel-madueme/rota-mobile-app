@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.0 (audited against PRD v1.1 and AGENTS.md v1.1) |
+| Version | 1.1 (audited against PRD v1.3 and AGENTS.md v1.9) |
 | Applies when | You write or change anything in `/server` that is not purely database schema: routes, middleware, services, repositories, jobs, caching, errors, logging, config |
 | PRD requirements | Section 11 (API), FR-SYS-04 to 08, FR-SEC-03, FR-SHIFT-03, FR-ENG-07 |
 | AGENTS.md rules | N-01, N-04, N-05, N-06, N-11, N-12, N-13, N-14 |
@@ -52,7 +52,7 @@ Pure logic (proration, price direction, cursor encode/decode, quiet-hours math, 
 | 2 | `pino-http` | Logs with the request id |
 | 3 | `helmet`, `cors` | CORS is for any web tooling only. The app is native |
 | 4 | IP rate limit | Redis. `trust proxy` must be set |
-| 5 | Webhook route with the raw body parser | **Before** `express.json()` |
+| 5 | Webhook route | Applies its own `express.json({ limit: '100kb' })` parser. Mounted before auth, team context, team status, and role check (steps 7–10) because Flutterwave sends no user token (IP rate limit runs at step 4; per-user rate limit runs after auth). Verifies `verif-hash` in constant time |
 | 6 | `express.json()` | Small body size limit |
 | 7 | Auth | Verify JWT, check the Redis revocation set (fail open and warn `DEGRADED_AUTH` if Redis is down) |
 | 8 | Team context | Load the membership from the primary DB. No membership: `404` |

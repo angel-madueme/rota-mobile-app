@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.8 (audited against PRD v1.2) |
+| Version | 1.9 (audited against PRD v1.3) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 | Owner | Angel |
 | Read time | About 10 minutes. Read all of it at the start of every session |
@@ -63,7 +63,7 @@ These apply to every task. Each has an ID so rules files and reviews can point t
 | N-04 | **Validate every input with Zod** on the server: body, query, and path params. Unknown fields are rejected. |
 | N-05 | **Team isolation.** Every query on team data is scoped by the team id from the verified membership. Repository functions require `teamId`. A non-member or another team's resource gets `404`, never `403`. |
 | N-06 | **Roles are enforced on the server.** Hiding a button in the app is cosmetic. |
-| N-07 | **The server decides that a payment succeeded**, only from a verified webhook processed by a background job and re-verified with the provider. The app never reports success and never sends an amount. |
+| N-07 | **The server decides that a payment succeeded**, only from a verified webhook (`verif-hash` header checked in constant time, duplicate events ignored) processed by a background job that re-verifies the transaction with the provider endpoint. The app never reports success and never sends an amount. |
 | N-08 | **Idempotency everywhere money moves.** Payment-initiating requests need an `Idempotency-Key`. Webhook events are stored with a unique provider event id. The same key or event never produces a second effect. |
 | N-09 | **The ledger is append-only.** Never update or delete a ledger row. Corrections are new rows. |
 | N-10 | **Tokens live only in `expo-secure-store`.** Access tokens last 15 minutes. Refresh tokens are random, stored hashed, and rotated on every use. Reuse revokes the whole family. |
@@ -221,7 +221,7 @@ The order matters. Do not rearrange it.
 2. `pino-http` request logging (with the request id).
 3. `helmet` and `cors`.
 4. IP rate limit (Redis).
-5. **The webhook route with its raw body parser, mounted before `express.json()`.** Signature verification needs the exact bytes.
+5. **The webhook route, mounted before general middleware.** Verifies the `verif-hash` header in constant time. Webhook processing does not trust payload fields: the background job always re-verifies with the provider's verify endpoint, and duplicate events are ignored.
 6. `express.json()` with a small body size limit.
 7. Authentication: verify the access token, then check the Redis revocation set. If Redis is down here, **fail open** and log `DEGRADED_AUTH` as a warning (it is not an error code).
 8. Team context: load the membership from the global DB. No membership means `404`.
@@ -328,7 +328,7 @@ The naive formula gives a negative charge when "Team with many extra seats" is m
 1. The app asks `POST /teams/:teamId/billing/quote` and shows the result. It sends a target plan and seat limit, **never an amount**.
 2. On confirm it calls `POST /teams/:teamId/billing/changes` (Owner only) with an `Idempotency-Key` header (a UUID the app makes per attempt). The server recomputes the charge, creates one `INITIATED` attempt (team row lock), and returns the provider checkout URL.
 3. The app opens the URL with `expo-web-browser`.
-4. The provider sends a webhook. The webhook route verifies the signature on the raw body, stores the event with its unique id, enqueues a job, and answers `200` quickly.
+4. The provider sends a webhook. The webhook route verifies the `verif-hash` header with a constant-time check, stores the event with its unique id (ignoring duplicate events), enqueues a job, and answers `200` quickly.
 5. The job re-verifies the transaction with the provider, then does a **conditional update** on the attempt, applies the change, and appends ledger rows, all in one transaction.
 6. A reconciler job (every minute) re-enqueues webhook events that were stored but not processed after 60 seconds. Attempts expire after 30 minutes.
 7. The app polls `GET /teams/:teamId/billing/attempts/:attemptId` for up to 2 minutes. It never decides success.

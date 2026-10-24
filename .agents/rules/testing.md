@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.1 (audited against PRD v1.2 and AGENTS.md v1.4) |
+| Version | 1.2 (audited against PRD v1.3 and AGENTS.md v1.9) |
 | Applies when | You write or change any code, and every time you are about to report a result |
 | PRD requirements | Section 17, FR-BILL-04, FR-FEED-01, FR-SEC-01 to 03, FR-SYS-02, FR-SYS-05, FR-SYS-09, FR-DEL-05, FR-DEL-06 |
 | AGENTS.md rules | N-17, and sections 12, 14.3, 17 |
@@ -52,7 +52,7 @@ Tests are how this project **proves** it works. A test that cannot fail proves n
 | Price direction | Cases 14 and 15 |
 | Scheduled change | A new request replaces it. The Owner can cancel it. It is skipped when seats no longer fit. Rebuild from the ledger still matches |
 | Webhooks | Invalid signature rejected. Same event three times processes once. Stale attempt handled. Job retry is safe. Unknown `tx_ref` ignored |
-| Webhook body | A signature computed over the raw body verifies. A re-serialized body does not |
+| Webhook verification | Wrong or missing `verif-hash` returns 401; correct `verif-hash` is accepted; duplicate event ID returns 200 and is ignored; when body amount differs from verify endpoint, verified provider data wins and body is never used |
 | Idempotency | Same key and body returns the stored response. Same key and different body returns `422`. Concurrent duplicate returns `409` |
 | Billing concurrency | A second change while one is in progress returns `409`. A renewal and an Owner change do not overlap |
 | Ledger | Update and delete are blocked by the trigger. Rebuild from the ledger equals stored state |
@@ -78,7 +78,7 @@ If you build a feature and it has no row here, still write tests for its rules. 
 
 - **Concurrency** (simultaneous invites, double approval, duplicate webhook): start the calls together with `Promise.all`, then assert the final state and the set of status codes. Run the case repeatedly (for example 20 times) in the test to catch flakiness in the lock logic.
 - **Two server processes**: start two app instances in the test pointing at the same Redis, and prove the limit is shared. Then restart one and prove the counter survives.
-- **Raw body**: compute the signature over the exact bytes you send. Then send the same JSON with different whitespace and prove verification fails.
+- **Webhook verification**: test that a wrong or missing `verif-hash` returns 401; a correct `verif-hash` is accepted (200); duplicate event ID returns 200 and is ignored; and when the body says one amount and the verify endpoint says another, the verified data wins and the body is never used.
 - **Lagging replica**: give the read client a wrapper that returns stale data for a short time. Then prove the writer sees the write (via `ryow`) and another user may not.
 - **Time**: move the fake clock across a period end, across grace day 1/2/3, across midnight in two time zones, across a daylight-saving change.
 - **Webhook edge cases**: use the fake provider to produce each case in `money-and-billing.md` section 7.
