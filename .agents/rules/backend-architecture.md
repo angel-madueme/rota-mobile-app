@@ -52,7 +52,7 @@ Pure logic (proration, price direction, cursor encode/decode, quiet-hours math, 
 | 2 | `pino-http` | Logs with the request id |
 | 3 | `helmet`, `cors` | CORS is for any web tooling only. The app is native |
 | 4 | IP rate limit | Redis. `trust proxy` must be set |
-| 5 | Webhook route | Mounted before general middleware (auth, team context, rate limits). Verifies `verif-hash` in constant time |
+| 5 | Webhook route | Applies its own `express.json({ limit: '100kb' })` parser. Mounted before auth, team context, team status, and role check (steps 7–10) because Flutterwave sends no user token (IP rate limit runs at step 4; per-user rate limit runs after auth). Verifies `verif-hash` in constant time |
 | 6 | `express.json()` | Small body size limit |
 | 7 | Auth | Verify JWT, check the Redis revocation set (fail open and warn `DEGRADED_AUTH` if Redis is down) |
 | 8 | Team context | Load the membership from the primary DB. No membership: `404` |
