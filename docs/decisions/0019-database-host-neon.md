@@ -1,6 +1,6 @@
 # 0019: Database Host Selection (Neon)
 
-Status: proposed
+Status: accepted
 Date: 2026-10-24
 
 ## Problem
