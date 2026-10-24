@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.2 (audited against PRD v1.1 and decision records 0001-0008, see Appendix C) |
+| Version | 1.3 (audited against Spikes S1–S4, M0 deploy results, and decision records 0001–0019, see Appendix C) |
 | Owner | Angel |
 | Project | Final Graduation Task, Part 2, Mobile Task A |
 | Repo | `rota-mobile-app` (monorepo) |
@@ -63,13 +63,13 @@ D-04 to D-18 were settled with Angel before drafting. D-19 and D-20 came out of 
 | ID | Decision | Why |
 |---|---|---|
 | D-04 | **Monorepo** named `rota-mobile-app` with `/app`, `/server`, `/docs`, `/load-tests`. | One README, one link for the submission, one place for the agent to read. |
-| D-05 | **Backend stack:** Node.js, TypeScript, Express, Prisma, PostgreSQL. Not SQLite. | The task needs pooling, replicas, `EXPLAIN ANALYZE`, two databases, and safe concurrent writes. Local PostgreSQL for development and tests. The hosted provider is chosen at deploy time (decision record 0001). |
-| D-06 | **Email:** Nodemailer over SMTP. Not Resend. | Resend only delivered to Angel's own address in his tests. |
+| D-05 | **Backend stack:** Node.js, TypeScript, Express, Prisma, PostgreSQL. Not SQLite. | The task needs pooling, replicas, `EXPLAIN ANALYZE`, two databases, and safe concurrent writes. Local PostgreSQL for development and tests. The hosted provider is Neon PostgreSQL (serverless Postgres 18 in AWS Frankfurt), hosting three databases (`rota_global`, `rota_shard_0`, `rota_shard_1`) on one project via CREATE DATABASE, with pooled URLs for the app and direct URLs for migrations (decision records 0001, 0019). |
+| D-06 | **Email:** Nodemailer over SMTP. Not Resend. | Resend only delivered to Angel's own address in his tests. Render free web services block outbound SMTP ports 25, 465 and 587. Hosted email needs an SMTP provider reachable on a port Render allows, or another route, decided at Milestone 1 (decision record 0018). |
 | D-07 | **Payments:** Flutterwave in test mode, amounts in **USD cents**. | Flutterwave handles USD better than Paystack. Angel already built a Flutterwave flow. **SPIKE S1** confirms USD works in test mode. |
 | D-08 | **Sign-in:** email and password, plus **magic link**. No Google sign-in. | Magic links reuse the email and deep-link plumbing that invites and reset already need. |
 | D-09 | **Seats:** "Up to N" on a plan means N **included** seats. Extra seats cost extra on Team and Business only. Starter is a hard cap of 5. | Matches the plan table and the brief's own interview question. Confirm with the facilitator if possible. |
 | D-10 | **Sharding:** a global database holds identity and billing. Two shard databases hold team operations data, routed by a hash of `team_id`. | Billing and seat limits stay atomic. Shard data (shifts, swaps, activity) is the high-volume part. |
-| D-11 | **Redis** is a hosted instance (Railway or Render Key Value), not Upstash. | BullMQ polls constantly and burns through free-tier command limits on pay-per-command hosts. |
+| D-11 | **Redis** is a hosted instance (Railway or Render Key Value), not Upstash. | BullMQ polls constantly and burns through free-tier command limits on pay-per-command hosts. Note: Render Key Value has no disk persistence (in-memory only, noeviction policy); queued BullMQ jobs are lost across service restarts. Acceptable for M0 cache, but persistent Redis must be evaluated before Milestone 4 (decision record 0018). |
 | D-12 | **All brief Stretch items are out of scope.** | Ship the required work first. |
 | D-13 | **One shift = published on create.** There is no draft state. | The brief says owners "publish shifts" as one action. Draft states add scope. |
 | D-14 | **Shifts display in the team's time zone.** The user's own time zone is used only for quiet hours and notification timing. | A restaurant shift happens at a place, not in a viewer's time zone. |
@@ -125,11 +125,17 @@ Versions are pinned at Milestone 0 and written into `AGENTS.md`. Do not guess ve
 - Nodemailer for email
 - Vitest and Supertest for tests
 - k6 for load tests
+- **Backend build command**: `npm install --include=dev && npm run db:generate:all && npm run build`. The build script compiles TypeScript, copies Prisma generated client assets to `dist/generated/`, and runs `verify:dist` to prevent runtime `ERR_MODULE_NOT_FOUND` crashes (decision record 0018).
 
 **Hosting**
-- Backend on Render (root directory `/server`)
+- Backend on Render free web service (root directory `/server`, Frankfurt region). Free-tier characteristics:
+  - Instance sleeps after 15 minutes of inactivity (Render 5-second health checks do not prevent spin-down).
+  - Wake-up on inbound request takes ~1 minute.
+  - In-process BullMQ workers and cron do not run while asleep.
+  - 750 free instance hours per month are shared across all services in the Render workspace.
+  - Reverse proxy requires `trust proxy: 1` in Express.
 - Redis on Railway or Render Key Value
-- PostgreSQL databases: native locally, hosted provider chosen at deploy
+- PostgreSQL databases: native PostgreSQL 18 locally on Windows for dev/test; Neon serverless PostgreSQL (AWS Frankfurt) for hosted deployment, holding three databases (`rota_global`, `rota_shard_0`, `rota_shard_1`) on one project (decision records 0001, 0019). Subject to free-tier limits: 1 GB storage per project, 100 CU-hours per month, compute suspends after 5 minutes idle.
 
 **Rule:** the app only ever talks to the backend. The app never calls Flutterwave, Redis, or Postgres directly.
 
@@ -176,13 +182,16 @@ rota-mobile-app/
 |---|---|---|---|
 | Q-01 | Does "up to N seats" mean included seats, with extras billed beyond? | Yes (D-09). | Facilitator |
 | Q-02 | Max total seats on any plan. The brief sets no upper cap. | 200 (placeholder constant). | Angel |
-| Q-03 | Does Flutterwave test mode accept USD with the test cards? | **SPIKE S1.** If not, fall back to NGN display with the USD price converted by a fixed rate stored in config. Needs a new decision record. | Angel |
-| Q-04 | Can Flutterwave charge a saved card token in test mode for renewals? | **SPIKE S1.** If not, renewals send the owner a payment link and use the same webhook path. | Angel |
+| Q-03 | Does Flutterwave test mode accept USD with the test cards? | **RESOLVED (PASS).** Both USD 20.00 and USD 1.00 test card payments succeeded in test mode and verified as `successful` (decision record 0015). | Angel |
+| Q-04 | Can Flutterwave charge a saved card token in test mode for renewals? | **RESOLVED (PASS WITH CONDITION).** Card tokens can be charged, but subsequent charges initiate in status `pending` under 3DS (`auth_model: VBVSECURECODE`) and require customer authentication via `meta.authorization.redirect`. Unattended automatic renewals require `NOAUTH` permission enabled by Flutterwave support (decision record 0015). | Angel |
 | Q-05 | Is "grace period" length specified? | 3 days. | Angel |
 | Q-06 | What counts as "urgent" for quiet hours? | A change to a shift that starts within the next 12 hours. | Angel |
 | Q-07 | Can a user belong to several teams? | Data model supports it. UI shows one active team with a simple switcher in Settings. | Angel |
-| Q-08 | What is the smallest card charge Flutterwave accepts? Prorated amounts can be a few cents. | 100 cents (placeholder). Smaller amounts are carried forward (FR-BILL-03). **SPIKE S1** confirms. | Angel |
+| Q-08 | What is the smallest card charge Flutterwave accepts? Prorated amounts can be a few cents. | **RESOLVED.** 100 cents ($1.00) completed and verified in test mode. (Test mode accepts sub-dollar amounts, but live rail minimum is not proven). The 100-cent ($1.00) minimum charge is locked as Rota's platform rule; smaller amounts carry forward (decision record 0015). | Angel |
 | Q-09 | Does the Owner count as a seat? | Yes (D-20). One constant, `OWNER_COUNTS_AS_SEAT`, flips it. | Facilitator |
+| Q-10 | Hosted email delivery on Render: outbound SMTP ports 25, 465, and 587 are blocked on free instances. Which SMTP provider reachable on an allowed port (or alternative route) should be selected at Milestone 1? | Pick an SMTP provider reachable on a port Render allows, keeping D-06 (decision record 0018). | Angel |
+| Q-11 | Why did a push not arrive on the S2 test device after the app was swiped away (battery settings or the dev client is unproven)? | Retest on a production or preview build at Milestone 1 before sign-off (decision record 0016). | Angel |
+| Q-12 | When should a Neon read-only compute (read replica) be created to verify real read routing for DATABASE_READ_URL, SHARD_0_READ_URL, and SHARD_1_READ_URL before Milestone 6? | Create a Neon read replica before Milestone 6 and put its pooled address in the three READ variables (Neon free plan allows up to 3 per project, counting toward compute hours). | Angel |
 
 ---
 
@@ -244,7 +253,7 @@ Email verification. New password accounts must verify their email before they ca
 **FR-LINK-01** (M) `Brief: AU-05, AU-06`
 All emailed links (invite, magic link, password reset) are **HTTPS links on the API domain**, for example `https://<api-domain>/l/invite?token=...`.
 - Why: Gmail and most email apps do not make custom-scheme links like `rota://` clickable. An HTTPS page that opens the app is the reliable route.
-- AC: The landing page responds with a small HTML page that redirects to `rota://...` with a visible "Open Rota" button as a fallback, and a short message if the app is not installed.
+- AC: The landing page responds with a small HTML page that redirects to `rota://...` with a visible "Open Rota" button as a fallback. The notice stating the app may not be installed appears only after a 2-second delay (or hides if the window loses focus) to prevent false warnings during normal redirect (decision record 0017).
 - AC: The landing page never marks a token as used. Only the app's API call consumes it.
 - AC: The app handles the deep link whether it is closed, in the background, or open.
 - Note: Android App Links (verified HTTPS domain association) are a possible upgrade. They are out of scope for this version.
@@ -421,6 +430,7 @@ Notifications are sent **only from a background job**. The request that causes t
 **FR-PUSH-03** (M) `Brief: PN-03`
 When Expo's push service reports a token as invalid (for example `DeviceNotRegistered`), the server deletes that token.
 - AC: Receipts are checked by a follow-up job. Invalid tokens are removed.
+- AC: The background receipt inspection job checks push receipts at `https://exp.host/--/api/v2/push/getReceipts` using ticket IDs. The job schedule allows for Expo's recommended 15-minute receipt availability window before treating a ticket as unconfirmed (decision records 0003, 0016).
 
 **FR-PUSH-04** (M) `Brief: PN-04, F-06`
 Tapping a notification opens the exact screen.
@@ -567,7 +577,7 @@ Flow:
 6. The **job** re-verifies the transaction with Flutterwave's verify endpoint and compares amount, currency, and `tx_ref` to the attempt. Only then does it write the ledger rows, apply the plan change, and notify the Owner.
 
 Rules:
-- **Signature:** the handler rejects any request whose signature does not verify (`401`). The exact header and method come from Flutterwave's current docs. **SPIKE S1** confirms them.
+- **Signature & verification:** Flutterwave API v3 sends a `verif-hash` header containing the configured secret hash. The webhook handler verifies this header in constant time using `crypto.timingSafeEqual` (`401` on mismatch). Because `verif-hash` authenticates the caller but does not prove body integrity, the handler and queue job must never trust body fields: every event triggers an independent server-to-server call to `GET /v3/transactions/:id/verify` to fetch trusted transaction data before updating billing or ledger state. Duplicate provider event IDs return 200 and are ignored (decision record 0015).
 - **Duplicates:** a repeated provider event id is stored once and processed once. The second and third copies return `200` and do nothing.
 - **Stale attempt:** if success arrives after the attempt expired, the money is recorded, the change is applied from that moment, a warning is logged, and the Owner is notified. Nothing is silently dropped.
 - **Webhook ordering:** the job is safe to retry. It uses the attempt's status in a conditional update, so two copies cannot both apply the change.
@@ -576,6 +586,7 @@ Rules:
 - **Raw body:** the webhook route reads the raw request body (no JSON parsing first), because signatures are computed over the raw bytes.
 - **Unknown events:** a verified event whose `tx_ref` matches no attempt is stored, logged, and ignored.
 - **Provider adapter:** all Flutterwave calls sit behind a `PaymentProvider` interface (create checkout, verify transaction, charge token). Tests use a fake provider. This is the Adapter pattern.
+- Calling Flutterwave `POST /v3/tokenized-charges` requires: `token`, `email`, `currency` (`USD`), `country` (merchant ISO country), `amount`, `tx_ref`, and `redirect_url` (omitting `redirect_url` returns HTTP 400) (decision record 0015).
 - **Polling:** the app polls the attempt for up to 2 minutes, then shows "Still confirming. We will notify you." The BILLING push confirms the result later.
 
 Interview question answered: the provider sends the same webhook three times. The first creates one `webhook_events` row and one job. The other two hit the unique constraint, return `200`, and do nothing. Even if two jobs ran, the conditional update on the attempt lets only one apply the change.
@@ -607,7 +618,7 @@ Interview question answered: the provider sends the same webhook three times. Th
 **FR-BILL-08** (M) `Brief: PY-08, F-05`
 
 - A scheduled job runs at each period end. Steps: apply scheduled downgrades and seat reductions, compute the renewal amount, `monthly(plan, seatLimit)` plus any carry-forward, and charge.
-- **SPIKE S1** decides how: a Flutterwave tokenized charge on the saved card if test mode allows it (Q-04), otherwise an emailed payment link that uses the same webhook path.
+- Renewal charges are executed via Flutterwave `POST /v3/tokenized-charges`. Subsequent token charges initiate asynchronously in status `pending` under 3DS (`auth_model: VBVSECURECODE`). The renewal attempt is created in status `INITIATED`, and the 3DS authentication link (`meta.authorization.redirect`) is dispatched to the Owner via push and email, integrating directly into the 3-day grace flow. When the Owner completes authentication, the `charge.completed` webhook and verify check transition the attempt to `SUCCEEDED` and apply the renewal; unauthenticated attempts transition to `EXPIRED` (decision records 0007, 0015).
 - On failure the subscription becomes `PAST_DUE`. A **3-day grace period** starts (Q-05). During grace, the team works normally.
 - Owner notifications: at the failure, 1 day later, and on the last day of grace (push and email). A daily job retries the charge once per day during grace. Notifications are sent at 0, 1, and 2 days after the first failure; day 2 is the start of the third and last day of grace (decision record 0008).
 - When grace ends without payment, the subscription becomes `RESTRICTED`. A successful payment at any time returns it to `ACTIVE`, and the new period starts from the payment time.
@@ -874,6 +885,7 @@ The design system (Angel's, in `docs/design-system/`) defines every color, type 
 
 **FR-UI-01** (M) `Brief: PG-04, F-03`
 Each data screen has: loading (skeleton), empty (designed), error with retry, and offline (cached data with "Last updated"). A blank screen is a bug.
+- **Cold-start & wake patience**: When connecting to a sleeping free backend (~1 minute spin-up), the mobile app provides patient loading indicators with non-blocking feedback and appropriate HTTP client timeouts (e.g. 60–90 seconds) before showing an error state. Demonstration procedures require waking the server beforehand (decision record 0018).
 
 ### 14.3 Navigation and links
 
@@ -909,16 +921,16 @@ SHARD_0_URL  SHARD_0_DIRECT_URL  SHARD_0_READ_URL
 SHARD_1_URL  SHARD_1_DIRECT_URL  SHARD_1_READ_URL
 SHARD_COUNT
 REDIS_URL
-JWT_ACCESS_SECRET
+JWT_ACCESS_SECRET                                (required in production, min 32 characters, no placeholders)
 SMTP_HOST  SMTP_PORT  SMTP_USER  SMTP_PASS  EMAIL_FROM
-FLUTTERWAVE_SECRET_KEY  FLUTTERWAVE_WEBHOOK_SECRET
+FLUTTERWAVE_PUBLIC_KEY  FLUTTERWAVE_SECRET_KEY  FLUTTERWAVE_WEBHOOK_SECRET_HASH
 CARD_TOKEN_ENCRYPTION_KEY
 EXPO_ACCESS_TOKEN
 SENTRY_DSN
 RUN_WORKERS  CACHE_ENABLED
 ```
 
-Refresh tokens are random opaque strings hashed with SHA-256, so no refresh-token secret is needed. The exact Flutterwave variable names are confirmed in SPIKE S1.
+Refresh tokens are random opaque strings hashed with SHA-256, so no refresh-token secret is needed. The exact Flutterwave variable names are confirmed in SPIKE S1 (decision record 0015).
 
 App `.env.example`: `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_SENTRY_DSN`. Nothing else.
 
@@ -944,6 +956,9 @@ The stack and the Android development build follow section 5 and section 14.3.
 
 **FR-ENG-07** (M)
 Never trust the client. Every check that matters (identity, role, team scope, price, seat limit, payment result) happens on the server.
+
+**FR-ENG-08** (M)
+Database migrations run only from the owner's computer through the guarded migration runner (`npm run db:migrate:all`) using direct database connection addresses (with `ENV_FILE` selecting the target environment file, e.g. `ENV_FILE=.env.neon`); migrations never run automatically from the hosted server or build command.
 
 ---
 
@@ -1008,7 +1023,7 @@ Tools: Vitest and Supertest for the server, against a real test database and Red
 | Price direction | Cases 14 and 15 in section 9.4 |
 | Scheduled change | A new request replaces it. The Owner can cancel it. It is skipped when seats no longer fit. Rebuild from the ledger still matches |
 | Client IP | Rate limits apply per real client IP behind a proxy |
-| Webhook body | A signature computed over the raw body verifies. A re-serialized body does not |
+| Webhook verification | Constant-time verif-hash check plus mandatory transaction verification via provider endpoint |
 
 ---
 
@@ -1018,7 +1033,7 @@ Each milestone ends with a **Definition of Done**. Work in thin vertical slices.
 
 | # | Milestone | Definition of Done |
 |---|---|---|
-| M0 | **Foundations and spikes** | Monorepo, `AGENTS.md`, rules, `.env.example`. Local native PostgreSQL global database and both shard databases (`rota_global`, `rota_shard_0`, `rota_shard_1`) migrated, with the routing function. Redis connected. **S1** Flutterwave USD checkout, webhook signature, minimum amount, and token charge proven or the fallback decided. **S2** a real push token receives a real push on Angel's phone from an EAS dev build. **S3** an emailed HTTPS link opens the app. **S4** two Prisma clients migrate and query cleanly. Deployed backend with a healthy `/health`. At deploy time, confirm the hosted database can hold three databases (decision record 0001) |
+| M0 | **Foundations and spikes** | Monorepo, `AGENTS.md`, rules, `.env.example`. Local native PostgreSQL and hosted Neon instance migrated across three databases (`rota_global`, `rota_shard_0`, `rota_shard_1`) with SHA-256 routing (0001, 0014, 0019). Local and hosted Redis connected. **S1** Flutterwave USD checkout, webhook `verif-hash`, minimum amount, and token charge proven (0015). **S2** push token receives push in foreground and background on EAS dev build (0016). **S3** emailed HTTPS link opens app via `rota://` (0017). **S4** dual Prisma clients migrate and query cleanly with cross-shard isolation (0014). Deployed backend live on Render with deep `/health` (all 3 DBs + Redis ok) and guarded migrations (0018). |
 | M1 | **Auth** | Sign-up with email verification, login, magic link, refresh rotation with reuse detection, logout, logout-all, password reset. Secure store on the app. Auth tests green |
 | M2 | **Teams, roles, invites, permissions** | Create team, invite with seat check, accept via link, role middleware, isolation and permission tests green |
 | M3 | **Shifts, swaps, feed** | Shifts and swaps with all rules. Cursor feed with the index, `EXPLAIN ANALYZE` before and after, 10,000 seed. FlashList feed with all states. Optimistic swap with rollback |
@@ -1027,20 +1042,28 @@ Each milestone ends with a **Definition of Done**. Work in thin vertical slices.
 | M6 | **Backend standard proof** | Pooling numbers, read and write routing with read-your-own-writes, sharding doc, caching with invalidation, k6 load tests with report |
 | M7 | **Hardening and delivery** | Sentry on both sides, bundle audit, `SECURITY.md`, `STATE.md`, `ARCHITECTURE.md`, diagram, `test-results.md`, README top section, store billing section, build link, demo video script |
 
+### Milestone Spike Follow-ups and Gates
+
+- **M0 Follow-up**: Retest cold-start push delivery (S2) and cold-start deep-link token survival (S3) on a production or preview build APK (decision records 0016, 0017).
+- **M1 Gate**: Revisit email transport due to Render free SMTP port blocks (25, 465, 587); test the visible "Open Rota" fallback button on the landing page (decision records 0017, 0018).
+- **M4 Gate**: Implement plan for sleeping server in-process background workers and cron (evaluating external keep-alive ping, paid tier, or wake catch-up job); evaluate persistent Redis for BullMQ jobs due to Render Key Value being in-memory only (decision record 0018).
+- **M5 Gate**: Revisit Flutterwave webhook arrival at a sleeping server, relying on provider retries, idempotency, and reconciliation sweep on wake (decision record 0018).
+- **M6 Gate**: Create a Neon read replica compute before Milestone 6 and configure its pooled address in `DATABASE_READ_URL`, `SHARD_0_READ_URL`, and `SHARD_1_READ_URL` to prove read routing with separate read clients and read-your-own-writes (FR-SYS-01, FR-SYS-02).
+
 ---
 
 ## 19. Risks
 
 | ID | Risk | Response |
 |---|---|---|
-| R-01 | Flutterwave may not allow USD in test mode, may reject tiny amounts, or may not support recurring token charges the way assumed | SPIKE S1 first. Fallbacks are written in Q-03, Q-04, Q-08 |
+| R-01 | Flutterwave token charges require 3DS authentication without NOAUTH, and webhooks only authenticate the caller | Asynchronous renewal flow sends 3DS redirect link to Owner during grace; webhook handler re-verifies via verify endpoint before any state change (decision records 0015, 0018). |
 | R-02 | First mobile app: EAS builds, Firebase credentials for Android push, and deep links are new | Spikes S2 and S3 in M0. Start the first EAS build on day one |
 | R-03 | Two Prisma clients and three databases complicate migrations and tests | SPIKE S4. One script runs migrations for all three |
-| R-04 | Free-tier hosting spins down, delaying jobs and webhooks | Uptime ping, in-process workers, reconciler job, documented |
+| R-04 | Free web service sleeps after 15m (Render health checks do not keep awake), taking ~1m to wake; jobs do not run while asleep; workspace shares 750 free hours | External keep-alive ping for demos, client patient loading states, idempotency and webhook provider retries, BullMQ catch-up on wake, monitor shared workspace hours (decision record 0018). |
 | R-05 | No cross-database transactions between global and shard data | Fixed operation order and idempotent retry jobs, documented in `SHARDING.md` |
 | R-06 | A crash between a database commit and a job enqueue can lose a push notification | Accepted for push (low impact). Webhook processing is protected by the reconciler |
 | R-07 | Scope is large for one person | Milestones are ordered by value. Anything unfinished is cut from the end of M7, never from M0 to M5 |
-| R-08 | Gmail SMTP limits and spam filtering can block test emails | Use an app password, keep volume low, fall back to another SMTP provider if needed |
+| R-08 | Render free tier blocks outbound SMTP ports 25, 465, and 587; Gmail SMTP volume limits | At Milestone 1, pick an SMTP provider reachable on a port Render does not block, keeping D-06. Evaluate other routes only if that fails (decision record 0018). |
 | R-09 | Host log retention is short, but the task needs traceable payment logs | Save a real trace into `docs/` during testing |
 
 ---
@@ -1228,3 +1251,4 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | Version | Date | Changes |
 |---|---|---|
 | 1.2 | 2026-10-18 | Adopt provider-neutral PostgreSQL (native local PostgreSQL for dev/test, hosted provider chosen at deploy, decision record 0001). Record seven PRD gap decisions: email verification route (/l/magic, decision 0002), push ticket ids column in notification_deliveries (decision 0003), 2-minute timeout for stuck idempotency rows (decision 0004), 30-day refresh token lifetime (decision 0005), offline settings edits permitted (decision 0006), payment attempt statuses INITIATED/SUCCEEDED/FAILED/EXPIRED (decision 0007), and grace period notification schedule at day 0/1/2 (decision 0008). |
+| 1.3 | 2026-10-24 | Record Spike S1–S4 results and Milestone 0 hosted deploy outcomes: select Neon PostgreSQL as hosted provider across 3 databases (0019); record Render free SMTP port blocks on D-06 and R-08 with Q-10; note Render Key Value in-memory limitation on D-11; document Render free web service sleep (15m), wake (~1m), worker suspension, and shared hours (0018); add verify:dist and client copy to backend build (0018); resolve Q-03 (USD pass), Q-04 (token charge pass with 3DS condition), and Q-08 (100c platform rule) (0015); add open questions Q-11 (swiped-away push) and Q-12 (Neon read replica before M6); update FR-LINK-01 landing notice delay (0017); update FR-PUSH-03 with 15-minute receipt window (0016); update FR-BILL-05 with verif-hash constant-time verification, mandatory verify re-check, and tokenized charge required params (0015); update FR-BILL-08 with async 3DS renewal flow (0015); add mobile patient loading guidance (0018); update Section 15.1 env vars with FLUTTERWAVE_PUBLIC_KEY, FLUTTERWAVE_WEBHOOK_SECRET_HASH, and production JWT secret check (0015, 0018); add FR-ENG-08 migration runner rule; update M0 Definition of Done; establish milestone gates for M0–M6; update risks R-01, R-04, and R-08. |
