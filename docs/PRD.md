@@ -583,7 +583,7 @@ Rules:
 - **Webhook ordering:** the job is safe to retry. It uses the attempt's status in a conditional update, so two copies cannot both apply the change.
 - **One active attempt per team:** a unique partial index allows only one `INITIATED` attempt per team. A second change request returns `409 PAYMENT_IN_PROGRESS`. Attempts expire after 30 minutes.
 - **One lock for all billing changes:** confirming a change, applying a webhook, and the renewal job all take a row lock on the team in the global database, so a renewal and an Owner change cannot run at the same moment.
-- **Raw body:** the webhook route reads the raw request body (no JSON parsing first), because signatures are computed over the raw bytes.
+- **No raw body required:** Flutterwave v3 authenticates via the static `verif-hash` header rather than a signature over body bytes; raw-body reading is not required. Because `verif-hash` does not guarantee payload integrity, the handler never trusts body fields and the background job always fetches verified transaction details from the provider endpoint.
 - **Unknown events:** a verified event whose `tx_ref` matches no attempt is stored, logged, and ignored.
 - **Provider adapter:** all Flutterwave calls sit behind a `PaymentProvider` interface (create checkout, verify transaction, charge token). Tests use a fake provider. This is the Adapter pattern.
 - Calling Flutterwave `POST /v3/tokenized-charges` requires: `token`, `email`, `currency` (`USD`), `country` (merchant ISO country), `amount`, `tx_ref`, and `redirect_url` (omitting `redirect_url` returns HTTP 400) (decision record 0015).

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.0 (audited against PRD v1.1 and AGENTS.md v1.1) |
+| Version | 1.1 (audited against PRD v1.3 and AGENTS.md v1.9) |
 | Applies when | You touch plans, seats, prices, proration, quotes, checkout, webhooks, payment attempts, idempotency keys, the ledger, renewals, grace, or restricted mode |
 | PRD requirements | FR-BILL-01 to 09, FR-TEAM-02 (seat check), FR-SYS-07, FR-ENG-01, D-07, D-09, D-15 to D-17, D-19, D-20 |
 | AGENTS.md rules | N-02, N-07, N-08, N-09, N-13, N-14, N-18 |
@@ -165,8 +165,8 @@ Attempt rules:
 
 Route: `POST /api/v1/webhooks/flutterwave`. Steps in the handler, in this order:
 
-1. Read the **raw body** (mounted before `express.json()`).
-2. Verify the signature. Invalid: `401`.
+1. Verify the static `verif-hash` header in constant time (`crypto.timingSafeEqual`). Wrong or missing header: `401`. Mounted before general middleware (auth, team context, rate limits).
+2. Parse the JSON payload (raw-body reading and byte-level signatures are not required; body fields are never trusted for payment state).
 3. Insert into `webhook_events` (unique `(provider, providerEventId)`). A duplicate returns `200` and does nothing.
 4. Enqueue a job with a deterministic id (`webhook:<eventId>`).
 5. Return `200` quickly. No payment logic in the handler.
@@ -187,7 +187,7 @@ Edge cases (each needs a test):
 | Verified event with a `tx_ref` that matches no attempt | Stored, logged, ignored |
 | Provider re-verify fails or mismatches | Do not apply. Log with `paymentAttemptId` and `txRef`. The job retries per backoff |
 | Server crashes between "event stored" and "job enqueued" | The **reconciler** (maintenance job, every minute) re-enqueues `webhook_events` that are stored but not processed after 60 seconds |
-| Re-serialized body | A signature over the raw body verifies. A re-serialized body does not |
+| Mismatched body amount | When the webhook body says one amount and the verify endpoint says another, the verified data wins and the body is never used |
 
 Rules:
 
