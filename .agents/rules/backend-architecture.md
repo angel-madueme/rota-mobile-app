@@ -2,8 +2,9 @@
 
 | | |
 |---|---|
-| Version | 1.1 (audited against PRD v1.3 and AGENTS.md v1.9) |
+| Version | 1.1 (audited against PRD v1.4 and AGENTS.md v1.9) |
 | Applies when | You write or change anything in `/server` that is not purely database schema: routes, middleware, services, repositories, jobs, caching, errors, logging, config |
+
 | PRD requirements | Section 11 (API), FR-SYS-04 to 08, FR-SEC-03, FR-SHIFT-03, FR-ENG-07 |
 | AGENTS.md rules | N-01, N-04, N-05, N-06, N-11, N-12, N-13, N-14 |
 | Also read | `database-and-sharding.md` for data access, `security.md` for auth |

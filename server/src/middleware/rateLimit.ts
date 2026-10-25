@@ -127,10 +127,11 @@ export const loginRateLimit = createRateLimiter({
 
 /**
  * Sign-up rate limiter: 20 per hour per IP, 5 per hour per email (fail-closed).
- * PRD Section 12.5 line 785: "| Magic link and password reset request | 20 per hour | 5 per hour per email |"
- * PRD Section 8.1 FR-AUTH-06 line 242: "Login, magic-link request, password-reset request, and invite endpoints are rate limited in Redis, by IP and by account identifier. See section 12.5."
- * security.md line 117: "| Magic link and password reset request | 20 per hour | 5 per hour per email |"
+ * PRD Section 12.5: "| Sign-up | 20 per hour | 5 per hour per email |"
+ * PRD Section 8.1 FR-AUTH-06: "Sign-up, login, magic-link request, password-reset request, and invite endpoints are rate limited in Redis, by IP and by account identifier. See section 12.5."
+ * security.md Section 6: "| Sign-up | 20 per hour | 5 per hour per email |"
  */
+
 export const signupRateLimit = createRateLimiter({
   endpointGroup: 'signup',
   ipLimit: 20,

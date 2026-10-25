@@ -37,3 +37,13 @@ In Milestone 1, email delivery is handled by an in-process asynchronous dispatch
 - All auth endpoint rate limiters in `server/src/middleware/rateLimit.ts` configure `failClosed: true`.
 - Milestone 1 email service introduces an interim queue matching BullMQ's `.add()` contract.
 - Milestone 4 replaces the internal in-process event emitter with BullMQ and Redis-backed job persistence and exponential retry logic.
+
+## Provisional Trust Proxy Setting
+
+`app.set('trust proxy', 1)` is provisional. It must be verified against real request headers on Render before this branch merges to main.
+
+> **TODO (Test Note)**: Before merging `milestone-1-auth` to `main`, verify the following three request headers on the live Render environment:
+> 1. `x-forwarded-for`: Verify the client IP placement and proxy hop count added by Render's load balancer.
+> 2. `x-forwarded-proto`: Verify that `https` protocol evaluation matches behind TLS termination.
+> 3. `cf-ray`: Verify that the Cloudflare edge trace header is received intact and does not affect the proxy chain.
+

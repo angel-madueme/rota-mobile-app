@@ -2,8 +2,9 @@
 
 | | |
 |---|---|
-| Version | 1.1 (audited against PRD v1.3 and AGENTS.md v1.9) |
+| Version | 1.1 (audited against PRD v1.4 and AGENTS.md v1.9) |
 | Applies when | You touch plans, seats, prices, proration, quotes, checkout, webhooks, payment attempts, idempotency keys, the ledger, renewals, grace, or restricted mode |
+
 | PRD requirements | FR-BILL-01 to 09, FR-TEAM-02 (seat check), FR-SYS-07, FR-ENG-01, D-07, D-09, D-15 to D-17, D-19, D-20 |
 | AGENTS.md rules | N-02, N-07, N-08, N-09, N-13, N-14, N-18 |
 | Also read | `.agents/skills/proration-engine`, `webhooks-and-idempotency`, `ledger-and-subscription-state` |
