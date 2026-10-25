@@ -100,6 +100,8 @@ export function createRateLimiter(options: RateLimiterOptions): RequestHandler {
 
 /**
  * General IP rate limiter mounted at middleware step 4 (300 requests / minute, fail-open).
+ * PRD Section 12.5 line 788: "| Everything else | 300 per min | 600 per min per user |"
+ * security.md line 120: "| Everything else | 300 per min | 600 per min per user |"
  */
 export const generalIpRateLimit = createRateLimiter({
   endpointGroup: 'general',
@@ -110,6 +112,8 @@ export const generalIpRateLimit = createRateLimiter({
 
 /**
  * Login rate limiter: 10 per 15 min per IP, 5 per 15 min per email (fail-closed).
+ * PRD Section 12.5 line 784: "| Login | 10 per 15 min | 5 per 15 min per email |"
+ * security.md line 116: "| Login | 10 per 15 min | 5 per 15 min per email |"
  */
 export const loginRateLimit = createRateLimiter({
   endpointGroup: 'login',
@@ -122,7 +126,25 @@ export const loginRateLimit = createRateLimiter({
 });
 
 /**
+ * Sign-up rate limiter: 20 per hour per IP, 5 per hour per email (fail-closed).
+ * PRD Section 12.5 line 785: "| Magic link and password reset request | 20 per hour | 5 per hour per email |"
+ * PRD Section 8.1 FR-AUTH-06 line 242: "Login, magic-link request, password-reset request, and invite endpoints are rate limited in Redis, by IP and by account identifier. See section 12.5."
+ * security.md line 117: "| Magic link and password reset request | 20 per hour | 5 per hour per email |"
+ */
+export const signupRateLimit = createRateLimiter({
+  endpointGroup: 'signup',
+  ipLimit: 20,
+  ipWindowSeconds: 3600,
+  identityLimit: 5,
+  identityWindowSeconds: 3600,
+  getIdentifier: (req) => req.body?.email,
+  failClosed: true,
+});
+
+/**
  * Magic link rate limiter: 20 per hour per IP, 5 per hour per email (fail-closed).
+ * PRD Section 12.5 line 785: "| Magic link and password reset request | 20 per hour | 5 per hour per email |"
+ * security.md line 117: "| Magic link and password reset request | 20 per hour | 5 per hour per email |"
  */
 export const magicLinkRateLimit = createRateLimiter({
   endpointGroup: 'magic_link',
@@ -136,6 +158,8 @@ export const magicLinkRateLimit = createRateLimiter({
 
 /**
  * Password reset rate limiter: 20 per hour per IP, 5 per hour per email (fail-closed).
+ * PRD Section 12.5 line 785: "| Magic link and password reset request | 20 per hour | 5 per hour per email |"
+ * security.md line 117: "| Magic link and password reset request | 20 per hour | 5 per hour per email |"
  */
 export const passwordResetRateLimit = createRateLimiter({
   endpointGroup: 'password_reset',
@@ -146,3 +170,4 @@ export const passwordResetRateLimit = createRateLimiter({
   getIdentifier: (req) => req.body?.email,
   failClosed: true,
 });
+

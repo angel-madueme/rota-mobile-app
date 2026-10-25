@@ -66,4 +66,42 @@ describe('Token Helpers', () => {
     });
     expect(() => verifyAccessToken(badToken, secret)).toThrow('bad claims');
   });
+
+  it('signs and verifies using the default JWT_ACCESS_SECRET from config', () => {
+    const claims = { sub: 'user_default', sid: 'session_default' };
+    const token = signAccessToken(claims);
+    const verified = verifyAccessToken(token);
+    expect(verified.sub).toBe('user_default');
+    expect(verified.sid).toBe('session_default');
+  });
+
+  it('proves signing fails without valid JWT_ACCESS_SECRET in production mode', () => {
+    const prevEnv = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = 'production';
+      const claims = { sub: 'user_prod', sid: 'session_prod' };
+
+      // Fails with empty secret
+      expect(() => signAccessToken(claims, '')).toThrow(/JWT_ACCESS_SECRET/);
+
+      // Fails with placeholder secret
+      expect(() =>
+        signAccessToken(claims, 'dev-jwt-access-secret-minimum-32-characters-placeholder'),
+      ).toThrow(/JWT_ACCESS_SECRET/);
+
+      // Fails with short secret (<32 chars)
+      expect(() => signAccessToken(claims, 'short-secret-under-32-chars')).toThrow(
+        /JWT_ACCESS_SECRET/,
+      );
+
+      // Succeeds with valid 32+ character production secret
+      const validSecret = 'production-secret-with-at-least-32-valid-characters';
+      const token = signAccessToken(claims, validSecret);
+      const verified = verifyAccessToken(token, validSecret);
+      expect(verified.sub).toBe('user_prod');
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+    }
+  });
 });
+

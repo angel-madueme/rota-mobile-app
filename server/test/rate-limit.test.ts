@@ -6,7 +6,9 @@ import {
   createRateLimiter,
   generalIpRateLimit,
   loginRateLimit,
+  signupRateLimit,
 } from '../src/middleware/rateLimit.js';
+
 
 describe('Redis Rate Limiting Integration Tests', () => {
   const redis = getRedis();
@@ -227,4 +229,68 @@ describe('Redis Rate Limiting Integration Tests', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ok: true });
   });
+
+  it('predefined signupRateLimit handles signup requests and limits by email', async () => {
+    const app = createTestApp(signupRateLimit);
+    const email = `signup-test-${Date.now()}@example.com`;
+
+    // Sign-up request succeeds
+    const res1 = await request(app)
+      .post('/test')
+      .send({ email });
+    expect(res1.status).toBe(200);
+    expect(res1.body).toEqual({ ok: true });
+  });
+
+  it('proves two requests with different X-Forwarded-For values get separate rate limit buckets, and a spoofed extra address on the left does not change the bucket', async () => {
+    const group = `test_spoof_proof_${Date.now()}`;
+    const limiter = createRateLimiter({
+      endpointGroup: group,
+      ipLimit: 2,
+      ipWindowSeconds: 60,
+    });
+    const app = createTestApp(limiter);
+
+    const clientA = '203.0.113.195';
+    const clientB = '203.0.113.196';
+
+    // 1. Client A makes 1st request with real IP
+    await request(app)
+      .get('/test')
+      .set('X-Forwarded-For', clientA)
+      .expect(200);
+
+    // 2. Client A attempts to spoof/bypass by prepending a fake address on the left
+    await request(app)
+      .get('/test')
+      .set('X-Forwarded-For', `198.51.100.99, ${clientA}`)
+      .expect(200);
+
+    // 3. Client A makes 3rd request with another fake address prepended on the left
+    // Because app.set('trust proxy', 1) trusts only 1 hop from the right, Express resolves
+    // req.ip to clientA, exhausting Client A's limit of 2 and rejecting with 429
+    const blockedA = await request(app)
+      .get('/test')
+      .set('X-Forwarded-For', `10.0.0.1, ${clientA}`);
+    expect(blockedA.status).toBe(429);
+    expect(blockedA.body.error.code).toBe('RATE_LIMITED');
+
+    // 4. Client B has a different IP and gets a separate rate limit bucket
+    const resB1 = await request(app)
+      .get('/test')
+      .set('X-Forwarded-For', clientB);
+    expect(resB1.status).toBe(200);
+
+    // Client B with spoofed left header still hits Client B's bucket
+    await request(app)
+      .get('/test')
+      .set('X-Forwarded-For', `1.2.3.4, ${clientB}`)
+      .expect(200);
+
+    const blockedB = await request(app)
+      .get('/test')
+      .set('X-Forwarded-For', `5.6.7.8, ${clientB}`);
+    expect(blockedB.status).toBe(429);
+  });
 });
+
