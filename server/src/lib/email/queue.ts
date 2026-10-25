@@ -6,8 +6,7 @@ import { renderEmailTemplate, EmailTemplateType } from './templates.js';
 
 export interface EmailJobData {
   to: string;
-  template?: EmailTemplateType;
-  type?: EmailTemplateType;
+  template: EmailTemplateType;
   token: string;
 }
 
@@ -64,7 +63,7 @@ export class EmailQueue {
           {
             event: 'email_unhandled_error',
             jobName: name,
-            template: data?.template || data?.type,
+            template: data.template,
             error: err instanceof Error ? err.message : String(err),
           },
           'Unexpected error in asynchronous email worker',
@@ -92,7 +91,7 @@ export class EmailQueue {
    */
   async processJob(name: string, data: EmailJobData): Promise<boolean> {
     const maskedTo = maskEmail(data.to);
-    const templateType = (data.template || data.type || name) as EmailTemplateType;
+    const templateType = data.template;
 
     try {
       const email = renderEmailTemplate(templateType, data.token);

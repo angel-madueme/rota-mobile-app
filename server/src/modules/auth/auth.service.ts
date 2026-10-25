@@ -51,7 +51,7 @@ export class AuthService {
       try {
         await this.emailQueue.add('SIGNUP_EXISTING_ACCOUNT', {
           to: email,
-          type: 'SIGNUP_EXISTING_ACCOUNT',
+          template: 'SIGNUP_EXISTING_ACCOUNT',
           token: '', // No token generated or stored for existing user
         });
       } catch (err) {
@@ -80,7 +80,7 @@ export class AuthService {
     try {
       await this.emailQueue.add('VERIFY_EMAIL', {
         to: email,
-        type: 'VERIFY_EMAIL',
+        template: 'VERIFY_EMAIL',
         token: rawToken,
       });
     } catch (err) {

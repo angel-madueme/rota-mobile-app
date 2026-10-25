@@ -62,7 +62,6 @@ export function createApp(): Express {
   // Routes
   app.use(healthRouter);
   app.use('/api/v1/auth', authRouter);
-  app.use('/auth', authRouter);
 
   // 13. Error handler (last)
   app.use(errorHandler);

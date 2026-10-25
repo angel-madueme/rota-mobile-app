@@ -82,7 +82,6 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
 
     const router = createAuthRouter(authService);
     app.use('/api/v1/auth', router);
-    app.use('/auth', router);
 
     app.use(errorHandler);
     return app;
@@ -133,7 +132,7 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
     // Intercept queue jobs to capture queued parameters
     const originalAdd = testEmailQueue.add.bind(testEmailQueue);
     testEmailQueue.add = async (name, data) => {
-      sentEmails.push({ to: data.to, type: data.type, token: data.token });
+      sentEmails.push({ to: data.to, template: data.template, token: data.token });
       return originalAdd(name, data);
     };
 
@@ -186,7 +185,7 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
     expect(sentEmails).toHaveLength(1);
     const queuedMail = sentEmails[0];
     expect(queuedMail.to).toBe(email);
-    expect(queuedMail.type).toBe('VERIFY_EMAIL');
+    expect(queuedMail.template).toBe('VERIFY_EMAIL');
     expect(queuedMail.token).toBeDefined();
     expect(queuedMail.token.length).toBeGreaterThan(30);
 
@@ -237,7 +236,57 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
     // Verify "someone tried to sign up" notice was queued without token
     expect(sentEmails).toHaveLength(1);
     expect(sentEmails[0].to).toBe(email);
-    expect(sentEmails[0].type).toBe('SIGNUP_EXISTING_ACCOUNT');
+    expect(sentEmails[0].template).toBe('SIGNUP_EXISTING_ACCOUNT');
+    expect(sentEmails[0].token).toBe('');
+  });
+
+  it('normalizes email (trim and lowercase) so Foo@Example.com after foo@example.com returns identical response, creates no second user, and sends notice', async () => {
+    const app = createTestApp();
+    const timestamp = Date.now();
+    const lowerEmail = `test-signup-norm-${timestamp}@example.com`;
+    const mixedCaseEmail = `   Test-Signup-Norm-${timestamp}@Example.COM   `;
+    const password = 'FirstSecurePassword123!';
+
+    // First sign-up with lowercased email
+    const firstRes = await request(app)
+      .post('/api/v1/auth/signup')
+      .set('X-Forwarded-For', `203.0.113.30, 162.158.1.1, 10.0.1.2`)
+      .send({ email: lowerEmail, password });
+    expect(firstRes.status).toBe(200);
+
+    await testEmailQueue.drain();
+    sentEmails = []; // Reset email collector
+
+    // Second sign-up with untrimmed mixed-case email
+    const secondRes = await request(app)
+      .post('/api/v1/auth/signup')
+      .set('X-Forwarded-For', `203.0.113.31, 162.158.1.1, 10.0.1.2`)
+      .send({ email: mixedCaseEmail, password: 'SecondSecurePassword456!' });
+
+    // Returns identical response
+    expect(secondRes.status).toBe(200);
+    expect(secondRes.body).toEqual(firstRes.body);
+    expect(secondRes.body).toEqual({
+      data: {
+        message: 'Check your email',
+      },
+    });
+
+    await testEmailQueue.drain();
+
+    // Verifies no second user was created in the database
+    const users = await db.user.findMany({
+      where: {
+        email: lowerEmail,
+      },
+    });
+    expect(users).toHaveLength(1);
+    expect(users[0].email).toBe(lowerEmail);
+
+    // Verifies existing-account notice was sent to the normalized email
+    expect(sentEmails).toHaveLength(1);
+    expect(sentEmails[0].to).toBe(lowerEmail);
+    expect(sentEmails[0].template).toBe('SIGNUP_EXISTING_ACCOUNT');
     expect(sentEmails[0].token).toBe('');
   });
 

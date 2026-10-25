@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.4 (audited against Spikes S1–S4, M0 deploy results, and decision records 0001–0021, see Appendix C) |
+| Version | 1.5 (audited against Spikes S1–S4, M0 deploy results, and decision records 0001–0022, see Appendix C) |
 | Owner | Angel |
 | Project | Final Graduation Task, Part 2, Mobile Task A |
 | Repo | `rota-mobile-app` (monorepo) |
@@ -258,6 +258,7 @@ Email verification. New password accounts must verify their email before they ca
 All emailed links (invite, magic link, password reset) are **HTTPS links on the API domain**, for example `https://<api-domain>/l/invite?token=...`.
 - Why: Gmail and most email apps do not make custom-scheme links like `rota://` clickable. An HTTPS page that opens the app is the reliable route.
 - AC: The landing page responds with a small HTML page that redirects to `rota://...` with a visible "Open Rota" button as a fallback. The notice stating the app may not be installed appears only after a 2-second delay (or hides if the window loses focus) to prevent false warnings during normal redirect (decision record 0017).
+- AC: /l/magic opened without a token opens the app on the sign-in screen and does not show an error (decision record 0022).
 - AC: The landing page never marks a token as used. Only the app's API call consumes it.
 - AC: The app handles the deep link whether it is closed, in the background, or open.
 - Note: Android App Links (verified HTTPS domain association) are a possible upgrade. They are out of scope for this version.
@@ -1259,4 +1260,5 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.2 | 2026-10-18 | Adopt provider-neutral PostgreSQL (native local PostgreSQL for dev/test, hosted provider chosen at deploy, decision record 0001). Record seven PRD gap decisions: email verification route (/l/magic, decision 0002), push ticket ids column in notification_deliveries (decision 0003), 2-minute timeout for stuck idempotency rows (decision 0004), 30-day refresh token lifetime (decision 0005), offline settings edits permitted (decision 0006), payment attempt statuses INITIATED/SUCCEEDED/FAILED/EXPIRED (decision 0007), and grace period notification schedule at day 0/1/2 (decision 0008). |
 | 1.3 | 2026-10-24 | Record Spike S1–S4 results and Milestone 0 hosted deploy outcomes: select Neon PostgreSQL as hosted provider across 3 databases (0019); record Render free SMTP port blocks on D-06 and R-08 with Q-10; note Render Key Value in-memory limitation on D-11; document Render free web service sleep (15m), wake (~1m), worker suspension, and shared hours (0018); add verify:dist and client copy to backend build (0018); resolve Q-03 (USD pass), Q-04 (token charge pass with 3DS condition), and Q-08 (100c platform rule) (0015); add open questions Q-11 (swiped-away push) and Q-12 (Neon read replica before M6); update FR-LINK-01 landing notice delay (0017); update FR-PUSH-03 with 15-minute receipt window (0016); update FR-BILL-05 with verif-hash constant-time verification, mandatory verify re-check, and tokenized charge required params (0015); update FR-BILL-08 with async 3DS renewal flow (0015); add mobile patient loading guidance (0018); update Section 15.1 env vars with FLUTTERWAVE_PUBLIC_KEY, FLUTTERWAVE_WEBHOOK_SECRET_HASH, and production JWT secret check (0015, 0018); add FR-ENG-08 migration runner rule; update M0 Definition of Done; establish milestone gates for M0–M6; update risks R-01, R-04, and R-08. |
 | 1.4 | 2026-10-24 | Add acceptance criteria to FR-AUTH-01 and FR-AUTH-05: expired or unknown one-time tokens return 410 TOKEN_USED with "This link is no longer valid"; record decision 0020 on EAS preview build timing before Phase 9; add sign-up rate limit row to Section 12.5 and FR-AUTH-06 (20/hr per IP, 5/hr per email, decision 0021). |
+| 1.5 | 2026-10-25 | Add acceptance criterion to FR-LINK-01: /l/magic opened without a token opens the app on the sign-in screen and does not show an error (decision record 0022). |
 

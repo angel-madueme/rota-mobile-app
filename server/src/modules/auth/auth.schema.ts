@@ -5,6 +5,7 @@ export const signupSchema = z
     email: z
       .string({ required_error: 'Email is required' })
       .trim()
+      .toLowerCase()
       .email('Invalid email address')
       .max(255, 'Email must be at most 255 characters'),
     password: z
