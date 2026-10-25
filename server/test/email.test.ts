@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { Transporter } from 'nodemailer';
 import {
   validateSmtpConfig,
+  getSmtpTransportOptions,
   createSmtpTransport,
   renderEmailTemplate,
   buildEmailLink,
@@ -36,7 +37,7 @@ describe('Email Service Tests (Phase 2)', () => {
       }
     });
 
-    it('sets secure: false for port 2525 (Brevo) and secure: true for port 465', () => {
+    it('sets secure: false for port 2525 (Brevo) and secure: true for port 465 in development', () => {
       const brevoConfig = {
         NODE_ENV: 'development' as const,
         PORT: 3000,
@@ -58,14 +59,68 @@ describe('Email Service Tests (Phase 2)', () => {
       expect(brevoValidated.port).toBe(2525);
       expect(brevoValidated.host).toBe('smtp-relay.brevo.com');
 
+      const brevoOpts = getSmtpTransportOptions(brevoConfig);
+      expect(brevoOpts.port).toBe(2525);
+      expect(brevoOpts.secure).toBe(false);
+      expect(brevoOpts.requireTLS).toBeUndefined();
+
       const brevoTransport = createSmtpTransport(brevoConfig);
       // @ts-expect-error accessing nodemailer internal options for test verification
       expect(brevoTransport.options.secure).toBe(false);
 
       const tlsConfig = { ...brevoConfig, SMTP_PORT: 465 };
+      const tlsOpts = getSmtpTransportOptions(tlsConfig);
+      expect(tlsOpts.port).toBe(465);
+      expect(tlsOpts.secure).toBe(true);
+      expect(tlsOpts.requireTLS).toBeUndefined();
+
       const tlsTransport = createSmtpTransport(tlsConfig);
       // @ts-expect-error accessing nodemailer internal options for test verification
       expect(tlsTransport.options.secure).toBe(true);
+    });
+
+    it('requires encryption in production: sets requireTLS: true for port 2525 and secure: true for port 465', () => {
+      const prodConfig = {
+        NODE_ENV: 'production' as const,
+        PORT: 3000,
+        PUBLIC_BASE_URL: 'https://api.example.com',
+        APP_SCHEME: 'rota',
+        SHARD_COUNT: 2,
+        REDIS_URL: 'redis://localhost:6379',
+        JWT_ACCESS_SECRET: 'a'.repeat(32),
+        RUN_WORKERS: false,
+        CACHE_ENABLED: true,
+        SMTP_HOST: 'smtp-relay.brevo.com',
+        SMTP_PORT: 2525,
+        SMTP_USER: 'prod-user',
+        SMTP_PASS: 'prod-pass',
+        SMTP_FROM: 'no-reply@example.com',
+      };
+
+      // Port 2525 in production: secure is false (STARTTLS), but requireTLS is mandatory true
+      const port2525Opts = getSmtpTransportOptions(prodConfig);
+      expect(port2525Opts.port).toBe(2525);
+      expect(port2525Opts.secure).toBe(false);
+      expect(port2525Opts.requireTLS).toBe(true);
+
+      const port2525Transport = createSmtpTransport(prodConfig);
+      // @ts-expect-error accessing nodemailer internal options for test verification
+      expect(port2525Transport.options.secure).toBe(false);
+      // @ts-expect-error accessing nodemailer internal options for test verification
+      expect(port2525Transport.options.requireTLS).toBe(true);
+
+      // Port 465 in production: secure is true (direct TLS)
+      const port465Config = { ...prodConfig, SMTP_PORT: 465 };
+      const port465Opts = getSmtpTransportOptions(port465Config);
+      expect(port465Opts.port).toBe(465);
+      expect(port465Opts.secure).toBe(true);
+      expect(port465Opts.requireTLS).toBeUndefined();
+
+      const port465Transport = createSmtpTransport(port465Config);
+      // @ts-expect-error accessing nodemailer internal options for test verification
+      expect(port465Transport.options.secure).toBe(true);
+      // @ts-expect-error accessing nodemailer internal options for test verification
+      expect(port465Transport.options.requireTLS).toBeUndefined();
     });
   });
 
@@ -80,6 +135,8 @@ describe('Email Service Tests (Phase 2)', () => {
       expect(rendered.text).toContain(`${baseUrl}/l/magic?token=${testToken}`);
       expect(rendered.html).toContain('href="https://api.rota.test/l/magic?token=secret-token-xyz123"');
       expect(rendered.html).toContain('#0EACCC'); // Design system primary brand color
+      expect(rendered.html).toContain('Plus Jakarta Sans'); // Design system font
+      expect(rendered.html).toContain('border-radius: 16px'); // Design system card radius
       expect(rendered.html).toContain('Verify Email');
     });
 
@@ -97,6 +154,16 @@ describe('Email Service Tests (Phase 2)', () => {
       expect(rendered.link).toBe(`${baseUrl}/l/reset?token=${testToken}`);
       expect(rendered.text).toContain(`${baseUrl}/l/reset?token=${testToken}`);
       expect(rendered.html).toContain('Reset Password');
+    });
+
+    it('renders SIGNUP_EXISTING_ACCOUNT template with sign-in link and without token', () => {
+      const rendered = renderEmailTemplate('SIGNUP_EXISTING_ACCOUNT', '', baseUrl);
+      expect(rendered.subject).toBe('Someone tried to sign up for Rota with your email');
+      expect(rendered.link).toBe(`${baseUrl}/l/magic`);
+      expect(rendered.text).toContain(`${baseUrl}/l/magic`);
+      expect(rendered.html).toContain('Log In to Rota');
+      expect(rendered.html).toContain('Someone tried to sign up');
+      expect(rendered.html).toContain('Plus Jakarta Sans');
     });
 
     it('safely encodes tokens with special characters in link', () => {

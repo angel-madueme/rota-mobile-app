@@ -237,22 +237,26 @@ describe('Health Check Unit Tests with Mocked Clients', () => {
 });
 
 describe('Reverse Proxy Trust (app.set trust proxy)', () => {
-  it('has trust proxy set to 1 for Render reverse proxy', () => {
-    expect(app.get('trust proxy')).toBe(1);
+  it('has trust proxy set to 3 for Render reverse proxy chain', () => {
+    expect(app.get('trust proxy')).toBe(3);
   });
 
-  it('resolves real client IP from X-Forwarded-For header', async () => {
+  it('resolves real client IP from Render X-Forwarded-For chain', async () => {
     const testApp = express();
-    testApp.set('trust proxy', 1);
+    testApp.set('trust proxy', 3);
     testApp.get('/ip-test', (req, res) => {
       res.json({ clientIp: req.ip });
     });
 
+    const clientIp = '203.0.113.195';
+    const cloudflareIp = '162.158.1.1';
+    const renderInternal = '10.0.1.2';
+
     const res = await request(testApp)
       .get('/ip-test')
-      .set('X-Forwarded-For', '203.0.113.195');
+      .set('X-Forwarded-For', `${clientIp}, ${cloudflareIp}, ${renderInternal}`);
 
     expect(res.status).toBe(200);
-    expect(res.body.clientIp).toBe('203.0.113.195');
+    expect(res.body.clientIp).toBe(clientIp);
   });
 });

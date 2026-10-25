@@ -38,12 +38,39 @@ In Milestone 1, email delivery is handled by an in-process asynchronous dispatch
 - Milestone 1 email service introduces an interim queue matching BullMQ's `.add()` contract.
 - Milestone 4 replaces the internal in-process event emitter with BullMQ and Redis-backed job persistence and exponential retry logic.
 
-## Provisional Trust Proxy Setting
+## Trust Proxy Configuration and Observed Render Chain
 
-`app.set('trust proxy', 1)` is provisional. It must be verified against real request headers on Render before this branch merges to main.
+### 1. Observed Proxy Chain on Render
+Real request headers inspected on the live Render web service demonstrated the following chain for incoming client requests:
+- `x-forwarded-for`: `"<client ip>, <Cloudflare ip 162.158.x.x or 172.69.x.x>, <Render internal 10.x.x.x>"`
+- `cf-connecting-ip` and `true-client-ip`: both equal `<client ip>`
+- Socket peer (`req.socket.remoteAddress`): `::1` (local proxy/sidecar, not in the `X-Forwarded-For` header)
 
-> **TODO (Test Note)**: Before merging `milestone-1-auth` to `main`, verify the following three request headers on the live Render environment:
-> 1. `x-forwarded-for`: Verify the client IP placement and proxy hop count added by Render's load balancer.
-> 2. `x-forwarded-proto`: Verify that `https` protocol evaluation matches behind TLS termination.
-> 3. `cf-ray`: Verify that the Cloudflare edge trace header is received intact and does not affect the proxy chain.
+Thus, the chain from the Node.js application outward consists of:
+1. Local proxy (socket peer `::1`, hop index 0 from application perspective)
+2. Render load balancer (rightmost `X-Forwarded-For` entry, `10.x.x.x`, hop index 1)
+3. Cloudflare edge (middle `X-Forwarded-For` entry, `162.158.x.x` or `172.69.x.x`, hop index 2)
+4. The client (fourth address from the right, hop index 3 / untrusted boundary)
+
+### 2. Value Selected: `app.set('trust proxy', 3)`
+Setting Express `trust proxy` to `3` instructs `proxy-addr` to trust exactly 3 hops backward from the socket:
+- Hop 0: `::1` (local socket peer)
+- Hop 1: `10.x.x.x` (Render load balancer)
+- Hop 2: `162.158.x.x` / `172.69.x.x` (Cloudflare edge proxy)
+
+Express evaluates the first untrusted address (hop 3) as `req.ip`, which resolves cleanly to the real client IP. Any additional addresses prepended on the left by an attacker attempting IP spoofing are ignored by `proxy-addr` once the first untrusted boundary is reached. Furthermore, requests arriving with no `X-Forwarded-For` header (such as internal Render health checks directly against the container socket) resolve safely to the socket address without crashing.
+
+### 3. Why `trust proxy: 1` Is Wrong
+With `app.set('trust proxy', 1)`, Express trusts only the socket peer (`::1`) and accepts the rightmost entry in `X-Forwarded-For` (`10.x.x.x`) as the client IP. Consequently, every user on the platform would resolve to Render's internal load balancer address, collapsing all client rate limits into a single shared bucket and creating a severe vulnerability where one user's traffic locks out all users across the system.
+
+### 4. Alternatives Considered and Rejected
+1. **Trusting specific IP subnets (e.g. Cloudflare IP ranges and Render CIDRs):**
+   - *Rejected:* Cloudflare IP blocks occasionally change, and Render internal IP assignments are dynamic. Hard-coding or maintaining static IP CIDR lists risks breaking client IP resolution during infrastructure changes or maintenance.
+2. **Reading `cf-connecting-ip` or `true-client-ip` directly:**
+   - *Rejected:* Bypasses Express's built-in `req.ip` resolution and would fail or crash on direct container traffic (such as internal Render health checks or direct dev/test requests) that lack Cloudflare headers. Using standard Express `trust proxy` keeps rate limiters, logging, and middleware uniform.
+
+### 5. Remaining Post-Deploy Verification
+- Each request log line includes a `clientIp` field populated from `req.ip`.
+- **Action upon first deployment to Render:** Confirm in the Render log viewer that the `clientIp` log field matches the author's actual public IP address.
+- If Render ever modifies its infrastructure, proxy architecture, or load balancer hop count, this setting must be revisited immediately.
 

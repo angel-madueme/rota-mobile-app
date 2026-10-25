@@ -6,7 +6,8 @@ import { renderEmailTemplate, EmailTemplateType } from './templates.js';
 
 export interface EmailJobData {
   to: string;
-  template: EmailTemplateType;
+  template?: EmailTemplateType;
+  type?: EmailTemplateType;
   token: string;
 }
 
@@ -24,6 +25,7 @@ export function maskEmail(email: string): string {
 export class EmailQueue {
   private transporter: Transporter;
   private from: string;
+  private pendingJobs = new Set<Promise<unknown>>();
 
   constructor(options?: { transporter?: Transporter; from?: string }) {
     this.transporter = options?.transporter ?? createSmtpTransport();
@@ -47,6 +49,12 @@ export class EmailQueue {
    * Dispatches asynchronously outside the HTTP request tick, never throwing to caller.
    */
   async add(name: string, data: EmailJobData): Promise<void> {
+    let resolveJob!: () => void;
+    const jobPromise = new Promise<void>((resolve) => {
+      resolveJob = resolve;
+    });
+    this.pendingJobs.add(jobPromise);
+
     setImmediate(async () => {
       try {
         await this.processJob(name, data);
@@ -56,13 +64,26 @@ export class EmailQueue {
           {
             event: 'email_unhandled_error',
             jobName: name,
-            template: data?.template,
+            template: data?.template || data?.type,
             error: err instanceof Error ? err.message : String(err),
           },
           'Unexpected error in asynchronous email worker',
         );
+      } finally {
+        this.pendingJobs.delete(jobPromise);
+        resolveJob();
       }
     });
+  }
+
+  /**
+   * Waits for all currently pending asynchronous background email jobs to complete.
+   * Useful for deterministic testing and graceful teardown.
+   */
+  async drain(): Promise<void> {
+    while (this.pendingJobs.size > 0) {
+      await Promise.all(Array.from(this.pendingJobs));
+    }
   }
 
   /**
@@ -71,9 +92,10 @@ export class EmailQueue {
    */
   async processJob(name: string, data: EmailJobData): Promise<boolean> {
     const maskedTo = maskEmail(data.to);
+    const templateType = (data.template || data.type || name) as EmailTemplateType;
 
     try {
-      const email = renderEmailTemplate(data.template, data.token);
+      const email = renderEmailTemplate(templateType, data.token);
 
       await this.transporter.sendMail({
         from: this.from,
@@ -87,7 +109,7 @@ export class EmailQueue {
         {
           event: 'email_sent',
           jobName: name,
-          template: data.template,
+          template: templateType,
           recipient: maskedTo,
         },
         'Email sent successfully',
@@ -100,7 +122,7 @@ export class EmailQueue {
         {
           event: 'email_send_failed',
           jobName: name,
-          template: data.template,
+          template: templateType,
           recipient: maskedTo,
           error: errorMsg,
         },
@@ -112,3 +134,4 @@ export class EmailQueue {
 }
 
 export const emailQueue = new EmailQueue();
+export const defaultEmailQueue = emailQueue;

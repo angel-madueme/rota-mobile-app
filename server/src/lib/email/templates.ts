@@ -1,6 +1,10 @@
 import { config } from '../../config/env.js';
 
-export type EmailTemplateType = 'VERIFY_EMAIL' | 'MAGIC_LINK' | 'PASSWORD_RESET';
+export type EmailTemplateType =
+  | 'VERIFY_EMAIL'
+  | 'MAGIC_LINK'
+  | 'PASSWORD_RESET'
+  | 'SIGNUP_EXISTING_ACCOUNT';
 
 export interface RenderedEmail {
   subject: string;
@@ -19,6 +23,10 @@ export function buildEmailLink(
 
   if (type === 'PASSWORD_RESET') {
     return `${cleanBase}/l/reset?token=${encodedToken}`;
+  }
+
+  if (type === 'SIGNUP_EXISTING_ACCOUNT') {
+    return token.trim() ? `${cleanBase}/l/magic?token=${encodedToken}` : `${cleanBase}/l/magic`;
   }
 
   // Both VERIFY_EMAIL and MAGIC_LINK use the /l/magic landing route (decision record 0002)
@@ -62,6 +70,14 @@ export function renderEmailTemplate(
       buttonLabel = 'Reset Password';
       reasonText = 'If you did not request a password reset, you can safely ignore this email.';
       break;
+
+    case 'SIGNUP_EXISTING_ACCOUNT':
+      subject = 'Someone tried to sign up for Rota with your email';
+      headline = 'Someone tried to sign up';
+      bodyText = 'We received a sign-up request for a Rota account with your email address. Because you already have an account, no new account was created. You can log in using the button below:';
+      buttonLabel = 'Log In to Rota';
+      reasonText = 'If you did not attempt to sign up or log in, you can safely ignore this email. Your account remains secure.';
+      break;
   }
 
   const text = [
@@ -82,11 +98,11 @@ export function renderEmailTemplate(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${subject}</title>
 </head>
-<body style="margin: 0; padding: 0; background-color: #F7FBFC; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0F172A;">
+<body style="margin: 0; padding: 0; background-color: #F7FBFC; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0F172A;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #F7FBFC; padding: 40px 16px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" style="max-width: 520px; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 8px; padding: 32px;" cellspacing="0" cellpadding="0">
+        <table role="presentation" width="100%" style="max-width: 520px; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 32px;" cellspacing="0" cellpadding="0">
           <tr>
             <td>
               <h1 style="margin: 0 0 16px; font-size: 20px; font-weight: 600; color: #0F172A; line-height: 1.3;">
@@ -96,7 +112,7 @@ export function renderEmailTemplate(
                 ${bodyText}
               </p>
               <div style="margin: 28px 0;">
-                <a href="${link}" style="display: inline-block; background-color: #0EACCC; color: #FFFFFF; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-size: 15px; font-weight: 600; text-align: center;">
+                <a href="${link}" style="display: inline-block; background-color: #0EACCC; color: #FFFFFF; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-size: 15px; font-weight: 600; text-align: center;">
                   ${buttonLabel}
                 </a>
               </div>

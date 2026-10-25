@@ -1,4 +1,5 @@
 import pino from 'pino';
+import type { IncomingMessage } from 'node:http';
 
 export const REDACTED_PATHS = [
   // HTTP Headers
@@ -11,6 +12,14 @@ export const REDACTED_PATHS = [
   'headers.authorization',
   'headers.cookie',
   'headers["set-cookie"]',
+
+  // Query & route parameter fields
+  'req.query.token',
+  'req.params.token',
+  'query.token',
+  'params.token',
+  '*.query.token',
+  '*.params.token',
 
   // Request & response body fields
   'req.body.password',
@@ -42,6 +51,14 @@ export const REDACTED_PATHS = [
   '*.*.newPassword',
 ];
 
+/**
+ * Strips sensitive token query parameters from URLs (e.g. /l/magic?token=SECRET -> /l/magic?token=[REDACTED])
+ */
+export function sanitizeUrl(url?: string): string | undefined {
+  if (!url) return url;
+  return url.replace(/([?&]token=)[^&#]+/gi, '$1[REDACTED]');
+}
+
 export function createLogger(
   options?: pino.LoggerOptions,
   destination?: pino.DestinationStream,
@@ -52,6 +69,16 @@ export function createLogger(
       redact: {
         paths: REDACTED_PATHS,
         censor: '[REDACTED]',
+      },
+      serializers: {
+        req: (req: IncomingMessage) => {
+          const serialized = pino.stdSerializers.req(req);
+          if (typeof serialized.url === 'string') {
+            serialized.url = sanitizeUrl(serialized.url) as string;
+          }
+          return serialized;
+        },
+        ...options?.serializers,
       },
       ...options,
     },

@@ -34,25 +34,42 @@ export function validateSmtpConfig(cfg: Config = config): ValidatedSmtpConfig {
   };
 }
 
-export function createSmtpTransport(
-  cfg: Config = config,
-  overrideOptions?: TransportOptions,
-): Transporter {
+export function getSmtpTransportOptions(cfg: Config = config): {
+  host: string;
+  port: number;
+  secure: boolean;
+  requireTLS?: boolean;
+  auth?: { user: string; pass: string };
+} {
   const validated = validateSmtpConfig(cfg);
 
-  // Secure connection rule:
+  // Secure connection rules:
   // Port 465 uses SSL/TLS directly (secure: true).
-  // Port 2525 (Brevo hosted target), port 587, and port 25 use STARTTLS (secure: false).
+  // Ports other than 465 (port 2525 Brevo hosted target, 587, 25) start in plain text and upgrade via STARTTLS (secure: false).
+  // In production, requireTLS: true is required for non-465 ports so connection fails if TLS is unavailable,
+  // preventing silent fallback to plain text.
   const isPort465 = validated.port === 465;
+  const isProd = cfg.NODE_ENV === 'production' || process.env.NODE_ENV === 'production';
 
-  return nodemailer.createTransport({
+  return {
     host: validated.host,
     port: validated.port,
     secure: isPort465,
+    ...(!isPort465 && isProd ? { requireTLS: true } : {}),
     auth:
       validated.user && validated.pass
         ? { user: validated.user, pass: validated.pass }
         : undefined,
+  };
+}
+
+export function createSmtpTransport(
+  cfg: Config = config,
+  overrideOptions?: TransportOptions,
+): Transporter {
+  const options = getSmtpTransportOptions(cfg);
+  return nodemailer.createTransport({
+    ...options,
     ...overrideOptions,
   });
 }

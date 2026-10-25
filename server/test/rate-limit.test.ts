@@ -29,11 +29,14 @@ describe('Redis Rate Limiting Integration Tests', () => {
 
   function createTestApp(limiter: express.RequestHandler): Express {
     const app = express();
-    app.set('trust proxy', 1);
+    app.set('trust proxy', 3);
     app.use(express.json());
     app.use(limiter);
     app.all('/test', (_req, res) => {
       res.json({ ok: true });
+    });
+    app.get('/test-ip', (req, res) => {
+      res.json({ ok: true, ip: req.ip });
     });
     return app;
   }
@@ -242,8 +245,8 @@ describe('Redis Rate Limiting Integration Tests', () => {
     expect(res1.body).toEqual({ ok: true });
   });
 
-  it('proves two requests with different X-Forwarded-For values get separate rate limit buckets, and a spoofed extra address on the left does not change the bucket', async () => {
-    const group = `test_spoof_proof_${Date.now()}`;
+  it('proves a normal request with Render header shape resolves to the client address and limits by that address', async () => {
+    const group = `test_render_normal_${Date.now()}`;
     const limiter = createRateLimiter({
       endpointGroup: group,
       ipLimit: 2,
@@ -251,46 +254,109 @@ describe('Redis Rate Limiting Integration Tests', () => {
     });
     const app = createTestApp(limiter);
 
-    const clientA = '203.0.113.195';
-    const clientB = '203.0.113.196';
+    const clientIp = '203.0.113.50';
+    const cloudflareIp = '162.158.1.10';
+    const renderInternal = '10.0.1.20';
+    const header = `${clientIp}, ${cloudflareIp}, ${renderInternal}`;
 
-    // 1. Client A makes 1st request with real IP
+    // Request 1: resolves to client address
+    const res1 = await request(app).get('/test-ip').set('X-Forwarded-For', header);
+    expect(res1.status).toBe(200);
+    expect(res1.body.ip).toBe(clientIp);
+
+    // Request 2: resolves to same client address
+    const res2 = await request(app).get('/test-ip').set('X-Forwarded-For', header);
+    expect(res2.status).toBe(200);
+
+    // Request 3: blocks with 429
+    const blocked = await request(app).get('/test-ip').set('X-Forwarded-For', header);
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe('RATE_LIMITED');
+  });
+
+  it('proves a request with extra spoofed addresses on the left still resolves to the real client address', async () => {
+    const group = `test_render_spoof_${Date.now()}`;
+    const limiter = createRateLimiter({
+      endpointGroup: group,
+      ipLimit: 2,
+      ipWindowSeconds: 60,
+    });
+    const app = createTestApp(limiter);
+
+    const clientIp = '203.0.113.75';
+    const cloudflareIp = '172.69.2.15';
+    const renderInternal = '10.0.1.21';
+
+    // Normal request 1
+    const res1 = await request(app)
+      .get('/test-ip')
+      .set('X-Forwarded-For', `${clientIp}, ${cloudflareIp}, ${renderInternal}`);
+    expect(res1.status).toBe(200);
+    expect(res1.body.ip).toBe(clientIp);
+
+    // Request 2 with spoofed addresses prepended on the left
+    const spoofedHeader = `198.51.100.99, 1.2.3.4, ${clientIp}, ${cloudflareIp}, ${renderInternal}`;
+    const res2 = await request(app).get('/test-ip').set('X-Forwarded-For', spoofedHeader);
+    expect(res2.status).toBe(200);
+    expect(res2.body.ip).toBe(clientIp);
+
+    // Request 3 with another spoofed header still hits clientIp bucket and is blocked
+    const spoofedHeader2 = `8.8.8.8, 9.9.9.9, ${clientIp}, ${cloudflareIp}, ${renderInternal}`;
+    const blocked = await request(app).get('/test-ip').set('X-Forwarded-For', spoofedHeader2);
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe('RATE_LIMITED');
+  });
+
+  it('proves two different clients get separate rate limit buckets behind Render proxy', async () => {
+    const group = `test_render_multi_client_${Date.now()}`;
+    const limiter = createRateLimiter({
+      endpointGroup: group,
+      ipLimit: 1,
+      ipWindowSeconds: 60,
+    });
+    const app = createTestApp(limiter);
+
+    const clientA = '203.0.113.101';
+    const clientB = '203.0.113.102';
+    const cloudflareIp = '162.158.1.10';
+    const renderInternal = '10.0.1.20';
+
+    // Client A makes request 1 (hits limit of 1)
     await request(app)
-      .get('/test')
-      .set('X-Forwarded-For', clientA)
+      .get('/test-ip')
+      .set('X-Forwarded-For', `${clientA}, ${cloudflareIp}, ${renderInternal}`)
       .expect(200);
 
-    // 2. Client A attempts to spoof/bypass by prepending a fake address on the left
-    await request(app)
-      .get('/test')
-      .set('X-Forwarded-For', `198.51.100.99, ${clientA}`)
-      .expect(200);
-
-    // 3. Client A makes 3rd request with another fake address prepended on the left
-    // Because app.set('trust proxy', 1) trusts only 1 hop from the right, Express resolves
-    // req.ip to clientA, exhausting Client A's limit of 2 and rejecting with 429
+    // Client A makes request 2 -> blocked
     const blockedA = await request(app)
-      .get('/test')
-      .set('X-Forwarded-For', `10.0.0.1, ${clientA}`);
+      .get('/test-ip')
+      .set('X-Forwarded-For', `${clientA}, ${cloudflareIp}, ${renderInternal}`);
     expect(blockedA.status).toBe(429);
-    expect(blockedA.body.error.code).toBe('RATE_LIMITED');
 
-    // 4. Client B has a different IP and gets a separate rate limit bucket
-    const resB1 = await request(app)
-      .get('/test')
-      .set('X-Forwarded-For', clientB);
-    expect(resB1.status).toBe(200);
+    // Client B makes request 1 -> succeeds in its own bucket
+    const resB = await request(app)
+      .get('/test-ip')
+      .set('X-Forwarded-For', `${clientB}, ${cloudflareIp}, ${renderInternal}`);
+    expect(resB.status).toBe(200);
+    expect(resB.body.ip).toBe(clientB);
+  });
 
-    // Client B with spoofed left header still hits Client B's bucket
-    await request(app)
-      .get('/test')
-      .set('X-Forwarded-For', `1.2.3.4, ${clientB}`)
-      .expect(200);
+  it('proves a request with no X-Forwarded-For at all does not crash and resolves to the socket address', async () => {
+    const group = `test_render_no_header_${Date.now()}`;
+    const limiter = createRateLimiter({
+      endpointGroup: group,
+      ipLimit: 5,
+      ipWindowSeconds: 60,
+    });
+    const app = createTestApp(limiter);
 
-    const blockedB = await request(app)
-      .get('/test')
-      .set('X-Forwarded-For', `5.6.7.8, ${clientB}`);
-    expect(blockedB.status).toBe(429);
+    // Request with no X-Forwarded-For header (e.g. Render internal health check directly to container socket)
+    const res = await request(app).get('/test-ip');
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+    // Express resolves to local loopback socket address (IPv4 or IPv6)
+    expect(typeof res.body.ip).toBe('string');
+    expect(res.body.ip).toMatch(/127\.0\.0\.1|::1|::ffff:127\.0\.0\.1/);
   });
 });
 
