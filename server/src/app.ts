@@ -1,19 +1,22 @@
 import express, { Express } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
-import { pinoHttp } from 'pino-http';
-import { logger, REDACTED_PATHS } from './lib/logger.js';
+import { pinoHttp, stdSerializers } from 'pino-http';
+import { logger, REDACTED_PATHS, sanitizeUrl } from './lib/logger.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { healthRouter } from './routes/health.js';
-
+import { authRouter } from './modules/auth/auth.routes.js';
 import { generalIpRateLimit } from './middleware/rateLimit.js';
+
+import type { IncomingMessage } from 'node:http';
 
 export function createApp(): Express {
   const app = express();
 
-  // Trust reverse proxy (Render sits behind a proxy)
-  app.set('trust proxy', 1);
+  // Trust reverse proxy:
+  // Chain on Render: local proxy (socket, not in header), Render load balancer (rightmost XFF), Cloudflare (middle XFF), client (4th from right).
+  app.set('trust proxy', 3);
 
   // 1. Request ID middleware (sets X-Request-Id)
   app.use(requestIdMiddleware);
@@ -23,13 +26,28 @@ export function createApp(): Express {
     pinoHttp({
       logger,
       genReqId: (req) => req.id,
+      customProps: (req) => ({
+        clientIp: (req as express.Request).ip,
+      }),
+      serializers: {
+        req: (req: IncomingMessage) => {
+          const serialized = stdSerializers.req(req);
+          if (typeof serialized.url === 'string') {
+            serialized.url = sanitizeUrl(serialized.url) as string;
+          }
+          const rawReq = req as { originalUrl?: string };
+          if (typeof rawReq.originalUrl === 'string') {
+            (serialized as { originalUrl?: string }).originalUrl = sanitizeUrl(rawReq.originalUrl);
+          }
+          return serialized;
+        },
+      },
       redact: {
         paths: REDACTED_PATHS,
         censor: '[REDACTED]',
       },
     }),
   );
-
 
   // 3. Security headers and CORS
   app.use(helmet());
@@ -43,6 +61,8 @@ export function createApp(): Express {
 
   // Routes
   app.use(healthRouter);
+  app.use('/api/v1/auth', authRouter);
+  app.use('/auth', authRouter);
 
   // 13. Error handler (last)
   app.use(errorHandler);
