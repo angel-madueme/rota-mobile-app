@@ -7,8 +7,13 @@ import {
   generalIpRateLimit,
   loginRateLimit,
   signupRateLimit,
+  magicLinkRateLimit,
+  passwordResetRateLimit,
+  extractEmailIdentifier,
 } from '../src/middleware/rateLimit.js';
-
+import { validateBody } from '../src/middleware/validate.js';
+import { errorHandler } from '../src/middleware/errorHandler.js';
+import { z } from 'zod';
 
 describe('Redis Rate Limiting Integration Tests', () => {
   const redis = getRedis();
@@ -358,5 +363,66 @@ describe('Redis Rate Limiting Integration Tests', () => {
     expect(typeof res.body.ip).toBe('string');
     expect(res.body.ip).toMatch(/127\.0\.0\.1|::1|::ffff:127\.0\.0\.1/);
   });
+
+  describe('Rate Limiter Input Safety (Array, Object, Number, Oversized)', () => {
+    const limiters = [
+      { name: 'login', limiter: loginRateLimit },
+      { name: 'signup', limiter: signupRateLimit },
+      { name: 'magic_link', limiter: magicLinkRateLimit },
+      { name: 'password_reset', limiter: passwordResetRateLimit },
+    ];
+
+    const testSchema = z
+      .object({
+        email: z.string().email().max(255),
+      })
+      .passthrough();
+
+    for (const { name, limiter } of limiters) {
+      it(`safely handles non-string and oversized email bodies for ${name} without 500 or oversized Redis keys`, async () => {
+        const app = express();
+        app.set('trust proxy', 3);
+        app.use(express.json());
+        app.use(limiter);
+        app.use(validateBody(testSchema));
+        app.post('/test', (_req, res) => res.json({ ok: true }));
+        app.use(errorHandler);
+
+        const malformedPayloads = [
+          { email: ['attacker@example.com'] },
+          { email: { nested: 'attacker@example.com' } },
+          { email: 123456 },
+          { email: 'a'.repeat(10000) },
+        ];
+
+        for (const payload of malformedPayloads) {
+          const res = await request(app).post('/test').send(payload);
+
+          // Must return 400 VALIDATION_ERROR from route, never 500
+          expect(res.status).toBe(400);
+          expect(res.body.error.code).toBe('VALIDATION_ERROR');
+
+          // Ensure no oversized Redis key was created
+          const keys = await redis.keys('ratelimit:id:*');
+          for (const key of keys) {
+            expect(key.length).toBeLessThan(300);
+          }
+        }
+      });
+    }
+
+    it('extractEmailIdentifier returns undefined for arrays, objects, numbers, and oversized strings', () => {
+      const mockReq = (body: unknown) => ({ body } as express.Request);
+
+      expect(extractEmailIdentifier(mockReq({ email: ['test@example.com'] }))).toBeUndefined();
+      expect(extractEmailIdentifier(mockReq({ email: { address: 'test@example.com' } }))).toBeUndefined();
+      expect(extractEmailIdentifier(mockReq({ email: 9999 }))).toBeUndefined();
+      expect(extractEmailIdentifier(mockReq({ email: '' }))).toBeUndefined();
+      expect(extractEmailIdentifier(mockReq({ email: '   ' }))).toBeUndefined();
+      expect(extractEmailIdentifier(mockReq({ email: 'a'.repeat(255) }))).toBeUndefined();
+      expect(extractEmailIdentifier(mockReq({ email: '  Valid@Example.COM  ' }))).toBe('valid@example.com');
+    });
+  });
 });
+
 

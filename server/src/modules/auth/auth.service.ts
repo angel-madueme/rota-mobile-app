@@ -215,9 +215,7 @@ export class AuthService {
   /**
    * Flow 3: Redemption (POST /auth/magic-link/verify)
    * - Accepts MAGIC and VERIFY_EMAIL tokens only (decision 0002)
-   * - Claims token atomically (single update requiring usedAt: null and expiresAt > now)
-   * - Sets emailVerifiedAt for VERIFY_EMAIL (and MAGIC per FR-AUTH-01)
-   * - Issues session via the session issuance helper, returning tokens
+   * - Claims token atomically, sets emailVerifiedAt, and creates session + refresh token in ONE db transaction
    * - Used, expired, unknown or wrong-type tokens all return 410 TOKEN_USED with "This link is no longer valid"
    */
   async verifyMagicLink(input: MagicLinkVerifyInput): Promise<SessionTokensResult> {
@@ -225,16 +223,29 @@ export class AuthService {
     const tokenHash = hashToken(rawToken);
     const now = this.clock.now();
 
-    const claimed = await this.repo.claimMagicOrVerifyToken({
+    const redeemed = await this.repo.redeemTokenAndCreateSession({
       tokenHash,
       now,
+      deviceId: input.deviceId,
     });
 
-    if (!claimed) {
+    if (!redeemed) {
       throw new AppError('TOKEN_USED', 410, 'This link is no longer valid');
     }
 
-    return this.issueSession(claimed.user, input.deviceId);
+    const accessToken = signAccessToken({
+      sub: redeemed.user.id,
+      sid: redeemed.session.id,
+    });
+
+    return {
+      accessToken,
+      refreshToken: redeemed.rawRefreshToken,
+      user: {
+        id: redeemed.user.id,
+        email: redeemed.user.email,
+      },
+    };
   }
 }
 

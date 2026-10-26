@@ -178,6 +178,7 @@ describe('Auth Phase 4: Login, Magic Links & Session Issuance Tests', () => {
       .send({ email, password, deviceId: 'test-device-1' });
 
     expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body.data).toBeDefined();
     expect(res.body.data.accessToken).toBeDefined();
     expect(res.body.data.refreshToken).toBeDefined();
@@ -398,6 +399,7 @@ describe('Auth Phase 4: Login, Magic Links & Session Issuance Tests', () => {
       .send({ token: rawToken });
 
     expect(redeemRes.status).toBe(200);
+    expect(redeemRes.headers['cache-control']).toBe('no-store');
     expect(redeemRes.body.data.accessToken).toBeDefined();
     expect(redeemRes.body.data.refreshToken).toBeDefined();
     expect(redeemRes.body.data.user.id).toBe(user.id);
@@ -751,5 +753,94 @@ describe('Auth Phase 4: Login, Magic Links & Session Issuance Tests', () => {
 
     // 5. Redaction censor is active
     expect(fullLog).toContain('[REDACTED]');
+  });
+
+  // 14. Redemption atomicity: session failure rolls back token claim & email verification
+  it('redemption atomicity: session creation failure inside the transaction rolls back token claim and email verification', async () => {
+    const email = `test-p4-atomicity-fail-${Date.now()}@example.com`;
+    const user = await db.user.create({
+      data: {
+        id: nanoid(),
+        email,
+        passwordHash: null,
+        emailVerifiedAt: null, // Unverified initially
+      },
+    });
+
+    const rawToken = newSecretToken();
+    const tokenHash = hashToken(rawToken);
+
+    await db.oneTimeToken.create({
+      data: {
+        id: nanoid(),
+        userId: user.id,
+        type: 'VERIFY_EMAIL',
+        tokenHash,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        usedAt: null,
+      },
+    });
+
+    const repo = new AuthRepository(db);
+    // Spy and make createSessionAndRefreshToken throw inside the transaction on first try
+    let throwSessionError = true;
+    const originalCreateSession = repo.createSessionAndRefreshToken.bind(repo);
+    repo.createSessionAndRefreshToken = async (...args) => {
+      if (throwSessionError) {
+        throw new Error('Database disk full / simulated session failure');
+      }
+      return originalCreateSession(...args);
+    };
+
+    const serviceWithFailingSession = new AuthService(repo, testEmailQueue);
+    const customApp = express();
+    customApp.set('trust proxy', 3);
+    customApp.use(express.json());
+    customApp.use('/api/v1/auth', createAuthRouter(serviceWithFailingSession));
+    customApp.use(errorHandler);
+
+    // 1. First attempt fails with 500 INTERNAL due to session failure
+    const failedRes = await request(customApp)
+      .post('/api/v1/auth/magic-link/verify')
+      .send({ token: rawToken });
+
+    expect(failedRes.status).toBe(500);
+
+    // 2. Because session creation was inside the single atomic transaction, token claim AND email verification were rolled back!
+    const tokenInDb = await db.oneTimeToken.findUnique({
+      where: { tokenHash },
+    });
+    expect(tokenInDb!.usedAt).toBeNull(); // NOT burnt!
+
+    const userInDb = await db.user.findUnique({
+      where: { id: user.id },
+    });
+    expect(userInDb!.emailVerifiedAt).toBeNull(); // NOT marked verified prematurely
+
+    const sessions = await db.authSession.findMany({
+      where: { userId: user.id },
+    });
+    expect(sessions).toHaveLength(0); // No orphaned session
+
+    // 3. Resolve the error and retry with the EXACT SAME token
+    throwSessionError = false;
+    const retryRes = await request(customApp)
+      .post('/api/v1/auth/magic-link/verify')
+      .send({ token: rawToken });
+
+    expect(retryRes.status).toBe(200);
+    expect(retryRes.headers['cache-control']).toBe('no-store');
+    expect(retryRes.body.data.accessToken).toBeDefined();
+
+    // Now token is claimed and user email is verified
+    const tokenAfterRetry = await db.oneTimeToken.findUnique({
+      where: { tokenHash },
+    });
+    expect(tokenAfterRetry!.usedAt).not.toBeNull();
+
+    const userAfterRetry = await db.user.findUnique({
+      where: { id: user.id },
+    });
+    expect(userAfterRetry!.emailVerifiedAt).not.toBeNull();
   });
 });

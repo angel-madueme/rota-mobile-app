@@ -2,11 +2,14 @@ import { nanoid } from 'nanoid';
 import { newSecretToken, hashToken } from '../../lib/tokens.js';
 import { getGlobal } from '../../lib/db.js';
 import type {
+  Prisma,
   PrismaClient as GlobalPrismaClient,
   User,
   AuthSession,
   OneTimeToken,
 } from '../../generated/global/index.js';
+
+export type GlobalDbClient = GlobalPrismaClient | Prisma.TransactionClient;
 
 export interface CreateUserData {
   email: string;
@@ -107,6 +110,7 @@ export class AuthRepository {
    */
   async createSessionAndRefreshToken(
     params: CreateSessionParams,
+    client?: GlobalDbClient,
   ): Promise<CreatedSessionWithRefreshToken> {
     const sessionId = nanoid();
     const familyId = params.familyId ?? nanoid();
@@ -116,7 +120,7 @@ export class AuthRepository {
     // 30 days per decision record 0005
     const expiresAt = new Date(params.now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
-    return this.db.$transaction(async (tx) => {
+    const execute = async (tx: GlobalDbClient) => {
       const session = await tx.authSession.create({
         data: {
           id: sessionId,
@@ -142,7 +146,12 @@ export class AuthRepository {
         session,
         rawRefreshToken,
       };
-    });
+    };
+
+    if (client) {
+      return execute(client);
+    }
+    return this.db.$transaction(execute);
   }
 
   /**
@@ -228,6 +237,72 @@ export class AuthRepository {
       return {
         user: tokenRecord.user,
         token: tokenRecord,
+      };
+    });
+  }
+
+  /**
+   * Atomically claims a MAGIC or VERIFY_EMAIL token, marks emailVerifiedAt if not verified,
+   * AND creates the auth session and initial refresh token all in ONE database transaction.
+   * If any step fails (or if session creation throws), the entire transaction rolls back,
+   * leaving usedAt: null so the user is not locked out on retry.
+   */
+  async redeemTokenAndCreateSession(params: {
+    tokenHash: string;
+    now: Date;
+    deviceId?: string | null;
+  }): Promise<{ user: User; session: AuthSession; rawRefreshToken: string } | null> {
+    return this.db.$transaction(async (tx) => {
+      // 1. Atomic claim: single update statement ensuring usedAt is null and not expired
+      const claimed = await tx.oneTimeToken.updateMany({
+        where: {
+          tokenHash: params.tokenHash,
+          type: { in: ['MAGIC', 'VERIFY_EMAIL'] },
+          usedAt: null,
+          expiresAt: { gt: params.now },
+        },
+        data: {
+          usedAt: params.now,
+        },
+      });
+
+      if (claimed.count !== 1) {
+        return null;
+      }
+
+      // 2. Fetch the claimed record with associated user
+      const tokenRecord = await tx.oneTimeToken.findUnique({
+        where: { tokenHash: params.tokenHash },
+        include: { user: true },
+      });
+
+      if (!tokenRecord || !tokenRecord.user) {
+        return null;
+      }
+
+      // 3. Mark email as verified if not yet verified
+      if (!tokenRecord.user.emailVerifiedAt) {
+        await tx.user.update({
+          where: { id: tokenRecord.user.id },
+          data: { emailVerifiedAt: params.now },
+        });
+        tokenRecord.user.emailVerifiedAt = params.now;
+      }
+
+      // 4. Create session and initial refresh token inside the same transaction
+      const sessionResult = await this.createSessionAndRefreshToken(
+        {
+          userId: tokenRecord.user.id,
+          deviceId: params.deviceId,
+          now: params.now,
+        },
+        tx,
+      );
+
+      return {
+        user: tokenRecord.user,
+        session: sessionResult.session,
+        rawRefreshToken: sessionResult.rawRefreshToken,
       };
     });
   }

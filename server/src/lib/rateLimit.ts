@@ -49,7 +49,9 @@ export async function checkRateLimit(
 
 /**
  * Helper to normalize account identifiers (such as emails) for rate limiting keys.
+ * Accepts only a string, trims and lowercases it, and caps it at 254 characters.
  */
 export function normalizeIdentifier(id: string): string {
-  return id.trim().toLowerCase();
+  if (typeof id !== 'string') return '';
+  return id.trim().toLowerCase().slice(0, 254);
 }

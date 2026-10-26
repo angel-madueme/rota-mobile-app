@@ -53,6 +53,7 @@ export function createAuthRouter(service: AuthService = new AuthService()): Rout
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {
         const result = await service.login(req.body);
+        res.setHeader('Cache-Control', 'no-store');
         res.status(200).json({
           data: result,
         });
@@ -96,6 +97,7 @@ export function createAuthRouter(service: AuthService = new AuthService()): Rout
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {
         const result = await service.verifyMagicLink(req.body);
+        res.setHeader('Cache-Control', 'no-store');
         res.status(200).json({
           data: result,
         });

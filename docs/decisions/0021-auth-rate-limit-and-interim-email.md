@@ -74,3 +74,7 @@ With `app.set('trust proxy', 1)`, Express trusts only the socket peer (`::1`) an
 - **Action upon first deployment to Render:** Confirm in the Render log viewer that the `clientIp` log field matches the author's actual public IP address.
 - If Render ever modifies its infrastructure, proxy architecture, or load balancer hop count, this setting must be revisited immediately.
 
+## Accepted limitations
+The response time of magic link and password reset requests differs slightly between known and unknown emails because known emails perform database writes (one-time token generation and storage) and queue operations before responding, whereas unknown emails return immediately without database writes. This trade-off is accepted for this project to keep Milestone 1 focused; the noted mitigation for a future iteration is to defer the existence check and token creation entirely into the asynchronous background job.
+
+

@@ -111,6 +111,24 @@ export const generalIpRateLimit = createRateLimiter({
 });
 
 /**
+ * Safely extracts, trims, lowercases, and bounds email identifiers for rate limiting.
+ * Accepts only a string, capped at 254 characters (RFC 5321 max email length).
+ * Returns undefined (falling back to IP-only rate limiting) for anything else
+ * (arrays, objects, numbers, empty strings, oversized strings).
+ */
+export function extractEmailIdentifier(req: Request): string | undefined {
+  const email = req.body?.email;
+  if (typeof email !== 'string') {
+    return undefined;
+  }
+  const trimmed = email.trim().toLowerCase();
+  if (trimmed.length === 0 || trimmed.length > 254) {
+    return undefined;
+  }
+  return trimmed;
+}
+
+/**
  * Login rate limiter: 10 per 15 min per IP, 5 per 15 min per email (fail-closed).
  * PRD Section 12.5 line 784: "| Login | 10 per 15 min | 5 per 15 min per email |"
  * security.md line 116: "| Login | 10 per 15 min | 5 per 15 min per email |"
@@ -121,7 +139,7 @@ export const loginRateLimit = createRateLimiter({
   ipWindowSeconds: 900,
   identityLimit: 5,
   identityWindowSeconds: 900,
-  getIdentifier: (req) => req.body?.email,
+  getIdentifier: extractEmailIdentifier,
   failClosed: true,
 });
 
@@ -138,7 +156,7 @@ export const signupRateLimit = createRateLimiter({
   ipWindowSeconds: 3600,
   identityLimit: 5,
   identityWindowSeconds: 3600,
-  getIdentifier: (req) => req.body?.email,
+  getIdentifier: extractEmailIdentifier,
   failClosed: true,
 });
 
@@ -153,7 +171,7 @@ export const magicLinkRateLimit = createRateLimiter({
   ipWindowSeconds: 3600,
   identityLimit: 5,
   identityWindowSeconds: 3600,
-  getIdentifier: (req) => req.body?.email,
+  getIdentifier: extractEmailIdentifier,
   failClosed: true,
 });
 
@@ -168,7 +186,7 @@ export const passwordResetRateLimit = createRateLimiter({
   ipWindowSeconds: 3600,
   identityLimit: 5,
   identityWindowSeconds: 3600,
-  getIdentifier: (req) => req.body?.email,
+  getIdentifier: extractEmailIdentifier,
   failClosed: true,
 });
 
