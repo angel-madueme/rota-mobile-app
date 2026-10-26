@@ -1,6 +1,12 @@
 import { nanoid } from 'nanoid';
+import { newSecretToken, hashToken } from '../../lib/tokens.js';
 import { getGlobal } from '../../lib/db.js';
-import type { PrismaClient as GlobalPrismaClient } from '../../generated/global/index.js';
+import type {
+  PrismaClient as GlobalPrismaClient,
+  User,
+  AuthSession,
+  OneTimeToken,
+} from '../../generated/global/index.js';
 
 export interface CreateUserData {
   email: string;
@@ -12,6 +18,30 @@ export interface CreateUserData {
 export interface CreatedUserWithToken {
   userId: string;
   tokenId: string;
+}
+
+export interface CreateSessionParams {
+  userId: string;
+  deviceId?: string | null;
+  familyId?: string;
+  now: Date;
+}
+
+export interface CreatedSessionWithRefreshToken {
+  session: AuthSession;
+  rawRefreshToken: string;
+}
+
+export interface CreateMagicLinkTokenParams {
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  now: Date;
+}
+
+export interface ClaimedTokenResult {
+  user: User;
+  token: OneTimeToken;
 }
 
 export class AuthRepository {
@@ -69,4 +99,137 @@ export class AuthRepository {
       },
     });
   }
+
+  /**
+   * Creates an AuthSession and RefreshToken in an atomic transaction.
+   * Stored refresh token is strictly hashed with SHA-256; raw token is only returned to caller.
+   * 30-day lifetime per decision record 0005.
+   */
+  async createSessionAndRefreshToken(
+    params: CreateSessionParams,
+  ): Promise<CreatedSessionWithRefreshToken> {
+    const sessionId = nanoid();
+    const familyId = params.familyId ?? nanoid();
+    const rawRefreshToken = newSecretToken();
+    const tokenHash = hashToken(rawRefreshToken);
+    const refreshTokenId = nanoid();
+    // 30 days per decision record 0005
+    const expiresAt = new Date(params.now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+    return this.db.$transaction(async (tx) => {
+      const session = await tx.authSession.create({
+        data: {
+          id: sessionId,
+          userId: params.userId,
+          deviceId: params.deviceId ?? null,
+          familyId,
+          createdAt: params.now,
+          revokedAt: null,
+        },
+      });
+
+      await tx.refreshToken.create({
+        data: {
+          id: refreshTokenId,
+          sessionId: session.id,
+          tokenHash,
+          usedAt: null,
+          expiresAt,
+        },
+      });
+
+      return {
+        session,
+        rawRefreshToken,
+      };
+    });
+  }
+
+  /**
+   * Invalidates earlier unused MAGIC tokens for this user and creates a new MAGIC one-time token.
+   * 15-minute expiry per FR-AUTH-01.
+   */
+  async createMagicLinkToken(params: CreateMagicLinkTokenParams): Promise<void> {
+    const tokenId = nanoid();
+
+    await this.db.$transaction(async (tx) => {
+      // Invalidate earlier unused MAGIC tokens for this user
+      await tx.oneTimeToken.updateMany({
+        where: {
+          userId: params.userId,
+          type: 'MAGIC',
+          usedAt: null,
+        },
+        data: {
+          usedAt: params.now,
+        },
+      });
+
+      await tx.oneTimeToken.create({
+        data: {
+          id: tokenId,
+          userId: params.userId,
+          type: 'MAGIC',
+          tokenHash: params.tokenHash,
+          expiresAt: params.expiresAt,
+          usedAt: null,
+        },
+      });
+    });
+  }
+
+  /**
+   * Claims a MAGIC or VERIFY_EMAIL token in a single atomic update statement.
+   * Requires usedAt to be null and expiresAt > now.
+   * If claimed successfully, marks emailVerifiedAt if not already verified.
+   * Returns claimed user and token record, or null if token is used, expired, unknown or wrong-type.
+   */
+  async claimMagicOrVerifyToken(params: {
+    tokenHash: string;
+    now: Date;
+  }): Promise<ClaimedTokenResult | null> {
+    return this.db.$transaction(async (tx) => {
+      // 1. Atomic claim: single update statement ensuring usedAt is null and not expired
+      const claimed = await tx.oneTimeToken.updateMany({
+        where: {
+          tokenHash: params.tokenHash,
+          type: { in: ['MAGIC', 'VERIFY_EMAIL'] },
+          usedAt: null,
+          expiresAt: { gt: params.now },
+        },
+        data: {
+          usedAt: params.now,
+        },
+      });
+
+      if (claimed.count !== 1) {
+        return null;
+      }
+
+      // 2. Fetch the claimed record with associated user
+      const tokenRecord = await tx.oneTimeToken.findUnique({
+        where: { tokenHash: params.tokenHash },
+        include: { user: true },
+      });
+
+      if (!tokenRecord || !tokenRecord.user) {
+        return null;
+      }
+
+      // 3. Mark email as verified if not yet verified
+      if (!tokenRecord.user.emailVerifiedAt) {
+        await tx.user.update({
+          where: { id: tokenRecord.user.id },
+          data: { emailVerifiedAt: params.now },
+        });
+        tokenRecord.user.emailVerifiedAt = params.now;
+      }
+
+      return {
+        user: tokenRecord.user,
+        token: tokenRecord,
+      };
+    });
+  }
 }
+

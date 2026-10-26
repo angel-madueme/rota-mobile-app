@@ -1,14 +1,33 @@
 import { AppError } from '../../lib/errors.js';
-import { validatePasswordPolicy, hashPassword } from '../../lib/password.js';
-import { newSecretToken, hashToken } from '../../lib/tokens.js';
+import {
+  validatePasswordPolicy,
+  hashPassword,
+  verifyPassword,
+  dummyPasswordCompare,
+} from '../../lib/password.js';
+import { newSecretToken, hashToken, signAccessToken } from '../../lib/tokens.js';
 import { AuthRepository } from './auth.repository.js';
 import { EmailQueue, defaultEmailQueue } from '../../lib/email/queue.js';
 import { Clock, systemClock } from '../../lib/clock.js';
 import { logger } from '../../lib/logger.js';
-import type { SignupInput } from './auth.schema.js';
+import type {
+  SignupInput,
+  LoginInput,
+  MagicLinkRequestInput,
+  MagicLinkVerifyInput,
+} from './auth.schema.js';
 
 export interface SignupResult {
   message: string;
+}
+
+export interface SessionTokensResult {
+  accessToken: string;
+  refreshToken: string;
+  user: {
+    id: string;
+    email: string;
+  };
 }
 
 export class AuthService {
@@ -17,6 +36,38 @@ export class AuthService {
     private readonly emailQueue: EmailQueue = defaultEmailQueue,
     private readonly clock: Clock = systemClock,
   ) {}
+
+  /**
+   * Session issuance helper: creates an AuthSession and a RefreshToken
+   * (opaque random value, only its SHA-256 hash stored, family id, 30-day expiry per decision 0005)
+   * and returns a 15-minute access JWT that carries the session id.
+   * This is the only place sessions are created.
+   */
+  async issueSession(
+    user: { id: string; email: string },
+    deviceId?: string | null,
+  ): Promise<SessionTokensResult> {
+    const now = this.clock.now();
+    const { session, rawRefreshToken } = await this.repo.createSessionAndRefreshToken({
+      userId: user.id,
+      deviceId: deviceId ?? null,
+      now,
+    });
+
+    const accessToken = signAccessToken({
+      sub: user.id,
+      sid: session.id,
+    });
+
+    return {
+      accessToken,
+      refreshToken: rawRefreshToken,
+      user: {
+        id: user.id,
+        email: user.email,
+      },
+    };
+  }
 
   /**
    * Flow 1: Sign-up (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)
@@ -89,4 +140,101 @@ export class AuthService {
 
     return { message: 'Check your email' };
   }
+
+  /**
+   * Flow 2: Password login (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)
+   * - Mounted with loginRateLimit (10 per 15 min per IP, 5 per 15 min per email)
+   * - Unknown email still runs dummy bcrypt compare so timing matches
+   * - Wrong email or wrong password returns "Email or password is incorrect" (401 UNAUTHENTICATED)
+   * - Correct password on unverified email returns 403 EMAIL_NOT_VERIFIED
+   * - Success returns session tokens via the session issuance helper
+   */
+  async login(input: LoginInput): Promise<SessionTokensResult> {
+    const email = input.email.trim().toLowerCase();
+    const password = input.password;
+
+    const user = await this.repo.findUserByEmail(email);
+
+    if (!user || !user.passwordHash) {
+      await dummyPasswordCompare(password);
+      throw new AppError('UNAUTHENTICATED', 401, 'Email or password is incorrect');
+    }
+
+    const passwordMatches = await verifyPassword(password, user.passwordHash);
+    if (!passwordMatches) {
+      throw new AppError('UNAUTHENTICATED', 401, 'Email or password is incorrect');
+    }
+
+    if (!user.emailVerifiedAt) {
+      throw new AppError('EMAIL_NOT_VERIFIED', 403, 'Please verify your email before logging in');
+    }
+
+    return this.issueSession(user, input.deviceId);
+  }
+
+  /**
+   * Flow 3: Magic link request (FR-AUTH-01, FR-AUTH-06)
+   * - Mounted with magicLinkRateLimit (20/hr per IP, 5/hr per email)
+   * - Known email creates a MAGIC one-time token (SHA-256 hash stored, 15-minute expiry, single use)
+   *   invalidating earlier unused magic tokens for that user, and queues the email
+   * - Unknown email returns the same response and sends nothing
+   */
+  async requestMagicLink(input: MagicLinkRequestInput): Promise<{ message: string }> {
+    const email = input.email.trim().toLowerCase();
+    const user = await this.repo.findUserByEmail(email);
+
+    if (!user) {
+      return { message: 'Check your email' };
+    }
+
+    const rawToken = newSecretToken();
+    const tokenHash = hashToken(rawToken);
+    const now = this.clock.now();
+    const expiresAt = new Date(now.getTime() + 15 * 60 * 1000); // 15 minutes per FR-AUTH-01
+
+    await this.repo.createMagicLinkToken({
+      userId: user.id,
+      tokenHash,
+      expiresAt,
+      now,
+    });
+
+    try {
+      await this.emailQueue.add('MAGIC_LINK', {
+        to: user.email,
+        template: 'MAGIC_LINK',
+        token: rawToken,
+      });
+    } catch (err) {
+      logger.warn({ err }, 'Failed to queue magic link email');
+    }
+
+    return { message: 'Check your email' };
+  }
+
+  /**
+   * Flow 3: Redemption (POST /auth/magic-link/verify)
+   * - Accepts MAGIC and VERIFY_EMAIL tokens only (decision 0002)
+   * - Claims token atomically (single update requiring usedAt: null and expiresAt > now)
+   * - Sets emailVerifiedAt for VERIFY_EMAIL (and MAGIC per FR-AUTH-01)
+   * - Issues session via the session issuance helper, returning tokens
+   * - Used, expired, unknown or wrong-type tokens all return 410 TOKEN_USED with "This link is no longer valid"
+   */
+  async verifyMagicLink(input: MagicLinkVerifyInput): Promise<SessionTokensResult> {
+    const rawToken = input.token.trim();
+    const tokenHash = hashToken(rawToken);
+    const now = this.clock.now();
+
+    const claimed = await this.repo.claimMagicOrVerifyToken({
+      tokenHash,
+      now,
+    });
+
+    if (!claimed) {
+      throw new AppError('TOKEN_USED', 410, 'This link is no longer valid');
+    }
+
+    return this.issueSession(claimed.user, input.deviceId);
+  }
 }
+
