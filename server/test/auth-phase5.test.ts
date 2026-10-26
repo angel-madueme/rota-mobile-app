@@ -24,6 +24,7 @@ describe('Auth Phase 5: Refresh Rotation and Reuse Detection Tests', () => {
 
   let authService: AuthService;
   let logChunks: string[] = [];
+  const trackedSessionIds = new Set<string>();
 
   function createTestApp(customService?: AuthService) {
     const app = express();
@@ -81,9 +82,9 @@ describe('Auth Phase 5: Refresh Rotation and Reuse Detection Tests', () => {
   });
 
   afterAll(async () => {
-    // Clean up revocation keys created during tests
-    const keys = await redis.keys(`${REVOKED_SESSION_KEY_PREFIX}*`);
-    if (keys.length > 0) {
+    // Clean up only revocation keys created by this test suite
+    if (trackedSessionIds.size > 0) {
+      const keys = Array.from(trackedSessionIds).map((sid) => `${REVOKED_SESSION_KEY_PREFIX}${sid}`);
       await redis.del(...keys);
     }
   });
@@ -121,6 +122,7 @@ describe('Auth Phase 5: Refresh Rotation and Reuse Detection Tests', () => {
     const initialClaims = verifyAccessToken(initialAccessToken);
     expect(initialClaims.sub).toBe(user.id);
     const sessionId = initialClaims.sid;
+    trackedSessionIds.add(sessionId);
 
     // Refresh with initial token R1
     const refreshRes = await request(app)
@@ -173,6 +175,7 @@ describe('Auth Phase 5: Refresh Rotation and Reuse Detection Tests', () => {
       .send({ email, password });
     const r1 = loginRes.body.data.refreshToken;
     const sessionId = verifyAccessToken(loginRes.body.data.accessToken).sid;
+    trackedSessionIds.add(sessionId);
 
     // 2. Legitimate refresh R1 -> R2
     const refresh1Res = await request(app)
@@ -234,6 +237,8 @@ describe('Auth Phase 5: Refresh Rotation and Reuse Detection Tests', () => {
       .set('X-Forwarded-For', '203.0.113.123, 162.158.1.1, 10.0.1.2')
       .send({ email, password });
     const r1 = loginRes.body.data.refreshToken;
+    const sessionId = verifyAccessToken(loginRes.body.data.accessToken).sid;
+    trackedSessionIds.add(sessionId);
 
     // Concurrently fire two refresh requests with the same refresh token R1
     const [resA, resB] = await Promise.all([
@@ -290,6 +295,7 @@ describe('Auth Phase 5: Refresh Rotation and Reuse Detection Tests', () => {
         revokedAt: null,
       },
     });
+    trackedSessionIds.add(session.id);
 
     const rawToken = newSecretToken();
     const tokenHash = hashToken(rawToken);
@@ -359,6 +365,7 @@ describe('Auth Phase 5: Refresh Rotation and Reuse Detection Tests', () => {
         revokedAt: new Date(),
       },
     });
+    trackedSessionIds.add(session.id);
 
     const rawToken = newSecretToken();
     const tokenHash = hashToken(rawToken);
@@ -407,6 +414,7 @@ describe('Auth Phase 5: Refresh Rotation and Reuse Detection Tests', () => {
       .send({ email, password });
     const r1 = loginRes.body.data.refreshToken;
     const sessionId = verifyAccessToken(loginRes.body.data.accessToken).sid;
+    trackedSessionIds.add(sessionId);
 
     // Refresh once: R1 is used, R2 is issued
     await request(app).post('/api/v1/auth/refresh').send({ refreshToken: r1 });
@@ -446,6 +454,8 @@ describe('Auth Phase 5: Refresh Rotation and Reuse Detection Tests', () => {
       .set('X-Forwarded-For', '203.0.113.125, 162.158.1.1, 10.0.1.2')
       .send({ email, password });
     const r1 = loginRes.body.data.refreshToken;
+    const sessionId = verifyAccessToken(loginRes.body.data.accessToken).sid;
+    trackedSessionIds.add(sessionId);
 
     const refreshRes = await request(app).post('/api/v1/auth/refresh').send({ refreshToken: r1 });
     const r2 = refreshRes.body.data.refreshToken;
@@ -497,6 +507,8 @@ describe('Auth Phase 5: Refresh Rotation and Reuse Detection Tests', () => {
       .set('Cookie', 'session_id=secret-cookie-val')
       .send({ email, password });
     const r1 = loginRes.body.data.refreshToken;
+    const sessionId = verifyAccessToken(loginRes.body.data.accessToken).sid;
+    trackedSessionIds.add(sessionId);
 
     const refreshRes = await request(app)
       .post('/api/v1/auth/refresh')
@@ -572,6 +584,7 @@ describe('Auth Phase 5: Refresh Rotation and Reuse Detection Tests', () => {
       .send({ email, password });
     const r1 = loginRes.body.data.refreshToken;
     const sessionId = verifyAccessToken(loginRes.body.data.accessToken).sid;
+    trackedSessionIds.add(sessionId);
 
     // Refresh once legitimately
     const legRes = await request(app).post('/api/v1/auth/refresh').send({ refreshToken: r1 });
@@ -613,6 +626,7 @@ describe('Auth Phase 5: Refresh Rotation and Reuse Detection Tests', () => {
         revokedAt: null, // Active initially
       },
     });
+    trackedSessionIds.add(session.id);
 
     const rawToken = newSecretToken();
     const tokenHash = hashToken(rawToken);
