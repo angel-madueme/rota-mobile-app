@@ -123,7 +123,7 @@ Limits live in **Redis**. Counters are atomic: a Lua script, or `INCR` with `EXP
 
 
 - Response: `429 RATE_LIMITED` with a `Retry-After` header.
-- Redis down: login, reset, and payment routes **fail closed** and return `503`. Every other route fails open and logs a warning. Write why in `SECURITY.md`.
+- Redis down: login, sign-up, magic link request, password reset request and payment routes fail closed (503), other routes fail open and log a warning. Write why in `SECURITY.md`.
 - Behind Render, `trust proxy` must be set so the limiter sees the real client IP. Without it, every user shares one IP and one abuser locks everyone out.
 - Required tests: the limit holds across two server processes, survives a restart, and applies per client IP when `X-Forwarded-For` is sent.
 
