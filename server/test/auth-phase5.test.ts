@@ -592,4 +592,64 @@ describe('Auth Phase 5: Refresh Rotation and Reuse Detection Tests', () => {
     expect(nextRes.status).toBe(401);
     expect(nextRes.body.error.code).toBe('UNAUTHENTICATED');
   });
+
+  // 12. Atomic claim relation filter: revoking session between read and claim proves no new refresh token is issued
+  it('atomic claim requires unrevoked session: revoking session between read and claim proves no new refresh token is issued', async () => {
+    const email = `test-p5-interleaved-revocation-${Date.now()}@example.com`;
+    const user = await db.user.create({
+      data: {
+        id: nanoid(),
+        email,
+        passwordHash: null,
+        emailVerifiedAt: new Date(),
+      },
+    });
+
+    const session = await db.authSession.create({
+      data: {
+        id: nanoid(),
+        userId: user.id,
+        familyId: nanoid(),
+        revokedAt: null, // Active initially
+      },
+    });
+
+    const rawToken = newSecretToken();
+    const tokenHash = hashToken(rawToken);
+
+    await db.refreshToken.create({
+      data: {
+        id: nanoid(),
+        sessionId: session.id,
+        tokenHash,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        usedAt: null,
+      },
+    });
+
+    // Simulate: A read occurred seeing the session active and token unused.
+    // Right before the atomic claim executes, a concurrent event (e.g. logout) revokes the session.
+    await db.authSession.update({
+      where: { id: session.id },
+      data: { revokedAt: new Date() },
+    });
+
+    // Now execute rotateRefreshToken
+    const repo = new AuthRepository(db);
+    const result = await repo.rotateRefreshToken({
+      tokenHash,
+      now: new Date(),
+    });
+
+    // Atomic claim failed because session.revokedAt was not null; outcome is generic INVALID
+    expect(result.kind).toBe('INVALID');
+
+    // CRITICAL: Prove NO new refresh token was issued
+    const tokensInDb = await db.refreshToken.findMany({
+      where: { sessionId: session.id },
+    });
+    expect(tokensInDb).toHaveLength(1);
+    expect(tokensInDb[0].tokenHash).toBe(tokenHash);
+    expect(tokensInDb[0].usedAt).toBeNull(); // Claim did not modify the token
+  });
 });
