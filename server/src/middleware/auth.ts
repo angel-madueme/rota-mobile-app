@@ -3,6 +3,7 @@ import type { Redis } from 'ioredis';
 import { verifyAccessToken } from '../lib/tokens.js';
 import { getRedis } from '../lib/redis.js';
 import { logger } from '../lib/logger.js';
+import { perUserRateLimit } from './rateLimit.js';
 import { REVOKED_SESSION_KEY_PREFIX } from '../modules/auth/auth.service.js';
 
 export interface AuthContext {
@@ -107,3 +108,15 @@ export function requireAuth(options: RequireAuthOptions = {}): RequestHandler {
     next();
   };
 }
+
+/**
+ * Shared authenticated middleware chain: requireAuth() followed immediately by perUserRateLimit.
+ * Enforces JWT authentication and per-user rate limiting (600 req/min per user, PRD 12.5)
+ * in the strict architecture order defined in .agents/rules/backend-architecture.md.
+ */
+export function requireAuthChain(options?: RequireAuthOptions): RequestHandler[] {
+  return [requireAuth(options), perUserRateLimit];
+}
+
+export const authenticatedChain: RequestHandler[] = requireAuthChain();
+

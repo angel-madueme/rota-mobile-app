@@ -73,3 +73,33 @@ export const refreshSchema = z
 
 export type RefreshInput = z.infer<typeof refreshSchema>;
 
+export const passwordResetRequestSchema = z
+  .object({
+    email: z
+      .string({ required_error: 'Email is required' })
+      .trim()
+      .toLowerCase()
+      .email('Invalid email address')
+      .max(255, 'Email must be at most 255 characters'),
+  })
+  .strict();
+
+export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
+
+export const passwordResetConfirmSchema = z
+  .object({
+    token: z
+      .string({ required_error: 'Token is required' })
+      .trim()
+      .min(1, 'Token is required')
+      .max(500, 'Token is too long'),
+    password: z
+      .string({ required_error: 'Password is required' })
+      .min(10, 'Password must be at least 10 characters long')
+      .max(128, 'Password must be at most 128 characters'),
+  })
+  .strict();
+
+export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;
+
+

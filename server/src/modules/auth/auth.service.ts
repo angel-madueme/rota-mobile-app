@@ -18,6 +18,8 @@ import type {
   MagicLinkRequestInput,
   MagicLinkVerifyInput,
   RefreshInput,
+  PasswordResetRequestInput,
+  PasswordResetConfirmInput,
 } from './auth.schema.js';
 
 export const REVOKED_SESSION_KEY_PREFIX = 'revoked:session:';
@@ -343,5 +345,88 @@ export class AuthService {
       refreshToken: result.nextRawRefreshToken,
     };
   }
+
+  /**
+   * Flow 5a: Password reset request (FR-AUTH-05, FR-AUTH-06)
+   * - Mounted with passwordResetRateLimit (20/hr per IP, 5/hr per email, fail-closed)
+   * - Known email: invalidates earlier unused RESET tokens for that user, creates a RESET one-time token
+   *   (SHA-256 hash stored, 30-minute expiry, single use), and queues PASSWORD_RESET email
+   * - Unknown email: identical response, nothing created, nothing sent
+   */
+  async requestPasswordReset(input: PasswordResetRequestInput): Promise<{ message: string }> {
+    const email = input.email.trim().toLowerCase();
+    const user = await this.repo.findUserByEmail(email);
+
+    if (!user) {
+      return { message: 'Check your email' };
+    }
+
+    const rawToken = newSecretToken();
+    const tokenHash = hashToken(rawToken);
+    const now = this.clock.now();
+    const expiresAt = new Date(now.getTime() + 30 * 60 * 1000); // 30 minutes per FR-AUTH-05
+
+    await this.repo.createPasswordResetToken({
+      userId: user.id,
+      tokenHash,
+      expiresAt,
+      now,
+    });
+
+    try {
+      await this.emailQueue.add('PASSWORD_RESET', {
+        to: user.email,
+        template: 'PASSWORD_RESET',
+        token: rawToken,
+      });
+    } catch (err: unknown) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      logger.error(
+        { event: 'password_reset_email_enqueue_failed', error: error.message },
+        'Failed to enqueue password reset email',
+      );
+    }
+
+    return { message: 'Check your email' };
+  }
+
+  /**
+   * Flow 5b: Password reset confirm (FR-AUTH-05)
+   * - Validates body with Zod first, including password policy (min 10 characters), before touching token
+   * - Computes bcrypt cost 12 hash before opening transaction
+   * - In one transaction: atomically claims token (requires type RESET, usedAt null, expiresAt in future),
+   *   updates user's passwordHash, invalidates other unused RESET tokens for this user,
+   *   and revokes all active sessions for the user in DB (reusing revoke-all logic)
+   * - After commit: writes each revoked session ID to Redis with 960s TTL. If Redis fails, logs without secrets and returns success
+   * - Used, expired, unknown or wrong-type tokens return 410 TOKEN_USED with "This link is no longer valid"
+   * - Does not log user in; returns plain success message
+   */
+  async confirmPasswordReset(input: PasswordResetConfirmInput): Promise<{ message: string }> {
+    validatePasswordPolicy(input.password);
+    const newPasswordHash = await hashPassword(input.password);
+    const rawToken = input.token.trim();
+    const tokenHash = hashToken(rawToken);
+    const now = this.clock.now();
+
+    const result = await this.repo.resetPassword({
+      tokenHash,
+      newPasswordHash,
+      now,
+    });
+
+    if (result.kind === 'TOKEN_USED') {
+      throw new AppError('TOKEN_USED', 410, 'This link is no longer valid');
+    }
+
+    // Write to Redis only after database commit
+    await Promise.all(
+      result.revokedSessionIds.map(async (sessionId) => {
+        await this.recordSessionRevocationInRedis(sessionId);
+      }),
+    );
+
+    return { message: 'Password has been reset' };
+  }
 }
+
 

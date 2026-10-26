@@ -42,6 +42,23 @@ export interface CreateMagicLinkTokenParams {
   now: Date;
 }
 
+export interface CreatePasswordResetTokenParams {
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  now: Date;
+}
+
+export interface ResetPasswordParams {
+  tokenHash: string;
+  newPasswordHash: string;
+  now: Date;
+}
+
+export type ResetPasswordResult =
+  | { kind: 'OK'; userId: string; revokedSessionIds: string[] }
+  | { kind: 'TOKEN_USED' };
+
 export interface ClaimedTokenResult {
   user: User;
   token: OneTimeToken;
@@ -189,6 +206,105 @@ export class AuthRepository {
           usedAt: null,
         },
       });
+    });
+  }
+
+  /**
+   * Invalidates earlier unused RESET tokens for this user and creates a new RESET one-time token.
+   * 30-minute expiry per FR-AUTH-05.
+   */
+  async createPasswordResetToken(params: CreatePasswordResetTokenParams): Promise<void> {
+    const tokenId = nanoid();
+
+    await this.db.$transaction(async (tx) => {
+      // Invalidate earlier unused RESET tokens for this user
+      await tx.oneTimeToken.updateMany({
+        where: {
+          userId: params.userId,
+          type: 'RESET',
+          usedAt: null,
+        },
+        data: {
+          usedAt: params.now,
+        },
+      });
+
+      await tx.oneTimeToken.create({
+        data: {
+          id: tokenId,
+          userId: params.userId,
+          type: 'RESET',
+          tokenHash: params.tokenHash,
+          expiresAt: params.expiresAt,
+          usedAt: null,
+        },
+      });
+    });
+  }
+
+  /**
+   * Atomically claims a RESET one-time token, updates the user's passwordHash,
+   * marks earlier unused RESET tokens as used, and revokes all active sessions for the user
+   * in a single database transaction.
+   * Reusing the token, expired tokens, or wrong-type tokens return { kind: 'TOKEN_USED' }.
+   */
+  async resetPassword(params: ResetPasswordParams): Promise<ResetPasswordResult> {
+    return this.db.$transaction(async (tx) => {
+      // 1. Claim token atomically: single update requiring type RESET, usedAt null, expiresAt in future
+      const claimed = await tx.oneTimeToken.updateMany({
+        where: {
+          tokenHash: params.tokenHash,
+          type: 'RESET',
+          usedAt: null,
+          expiresAt: { gt: params.now },
+        },
+        data: {
+          usedAt: params.now,
+        },
+      });
+
+      if (claimed.count !== 1) {
+        return { kind: 'TOKEN_USED' };
+      }
+
+      // 2. Fetch claimed record to obtain userId
+      const tokenRecord = await tx.oneTimeToken.findUnique({
+        where: { tokenHash: params.tokenHash },
+        select: { userId: true },
+      });
+
+      if (!tokenRecord || !tokenRecord.userId) {
+        return { kind: 'TOKEN_USED' };
+      }
+
+      const userId = tokenRecord.userId;
+
+      // 3. Set the new passwordHash on the user
+      await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash: params.newPasswordHash },
+      });
+
+      // 4. Invalidate other unused RESET tokens for this user
+      await tx.oneTimeToken.updateMany({
+        where: {
+          userId,
+          type: 'RESET',
+          usedAt: null,
+        },
+        data: {
+          usedAt: params.now,
+        },
+      });
+
+      // 5. Revoke every session of the user in the database (reusing existing revoke-all logic)
+      const revokedSessionIds = await this.revokeAllUserSessionsInDb(userId, params.now, tx);
+
+      return {
+        kind: 'OK',
+        userId,
+        revokedSessionIds,
+      };
     });
   }
 

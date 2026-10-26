@@ -6,22 +6,26 @@ import {
   magicLinkRequestSchema,
   magicLinkVerifySchema,
   refreshSchema,
+  passwordResetRequestSchema,
+  passwordResetConfirmSchema,
 } from './auth.schema.js';
 import {
   signupRateLimit,
   loginRateLimit,
   magicLinkRateLimit,
-  perUserRateLimit,
+  passwordResetRateLimit,
 } from '../../middleware/rateLimit.js';
-import { requireAuth } from '../../middleware/auth.js';
+import { requireAuthChain } from '../../middleware/auth.js';
 import { validateBody } from '../../middleware/validate.js';
 
 export function createAuthRouter(
   service: AuthService = new AuthService(),
-  customAuthMiddleware?: RequestHandler,
+  customAuthChain?: RequestHandler | RequestHandler[],
 ): Router {
   const router = Router();
-  const auth = customAuthMiddleware ?? requireAuth();
+  const authChain = customAuthChain
+    ? (Array.isArray(customAuthChain) ? customAuthChain : [customAuthChain])
+    : requireAuthChain();
 
   /**
    * POST /auth/signup (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)
@@ -139,14 +143,13 @@ export function createAuthRouter(
 
   /**
    * POST /auth/logout (FR-AUTH-04, N-10)
-   * Authenticated endpoint, per-user rate limited (600/min).
+   * Authenticated endpoint protected by shared authenticated chain (requireAuth then perUserRateLimit).
    * Revokes the current session in DB and writes revocation to Redis.
    * Idempotent (calling it twice does not error).
    */
   router.post(
     '/logout',
-    auth,
-    perUserRateLimit,
+    authChain,
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {
         if (!req.auth) {
@@ -174,14 +177,13 @@ export function createAuthRouter(
 
   /**
    * POST /auth/logout-all (FR-AUTH-04, N-10)
-   * Authenticated endpoint, per-user rate limited (600/min).
+   * Authenticated endpoint protected by shared authenticated chain (requireAuth then perUserRateLimit).
    * Revokes all active sessions for the user in DB and writes each session ID to Redis revocation set.
    * After commit, old access tokens are rejected on next request.
    */
   router.post(
     '/logout-all',
-    auth,
-    perUserRateLimit,
+    authChain,
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {
         if (!req.auth) {
@@ -207,8 +209,56 @@ export function createAuthRouter(
     },
   );
 
+  /**
+   * POST /auth/password-reset/request (FR-AUTH-05, FR-AUTH-06, PRD section 11)
+   * Public endpoint, rate limited by passwordResetRateLimit (20/hr per IP, 5/hr per email, fail-closed).
+   * Known email: invalidates earlier unused RESET tokens, generates RESET token (30m expiry), queues email.
+   * Unknown email: returns identical response, sends nothing.
+   */
+  router.post(
+    '/password-reset/request',
+    passwordResetRateLimit,
+    validateBody(passwordResetRequestSchema),
+    async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const result = await service.requestPasswordReset(req.body);
+        res.status(200).json({
+          data: result,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  /**
+   * POST /auth/password-reset/confirm (FR-AUTH-05, PRD section 11)
+   * Public endpoint, validates token and password policy (min 10 chars) via Zod BEFORE touching token.
+   * In one transaction: claims RESET token atomically, updates passwordHash, invalidates other RESET tokens,
+   * and revokes all active sessions for user (reusing revoke-all logic).
+   * After commit: writes revoked session IDs to Redis revocation set (960s TTL).
+   * Used, expired, unknown or wrong-type tokens return 410 TOKEN_USED.
+   * Returns plain success message (does not log user in).
+   */
+  router.post(
+    '/password-reset/confirm',
+    validateBody(passwordResetConfirmSchema),
+    async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const result = await service.confirmPasswordReset(req.body);
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(200).json({
+          data: result,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
   return router;
 }
 
 export const authRouter = createAuthRouter();
+
 
