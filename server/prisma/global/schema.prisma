@@ -16,6 +16,12 @@ enum TeamStatus {
   RESTRICTED
 }
 
+enum OneTimeTokenType {
+  MAGIC
+  RESET
+  VERIFY_EMAIL
+}
+
 model Team {
   id         String     @id
   name       String
@@ -27,4 +33,59 @@ model Team {
 
   @@index([ownerId])
   @@map("teams")
+}
+
+model User {
+  id              String         @id
+  email           String         @unique
+  passwordHash    String?        @map("password_hash")
+  emailVerifiedAt DateTime?      @map("email_verified_at") @db.Timestamp(3)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamp(3)
+
+  sessions        AuthSession[]
+  oneTimeTokens   OneTimeToken[]
+
+  @@map("users")
+}
+
+model AuthSession {
+  id        String         @id
+  userId    String         @map("user_id")
+  deviceId  String?        @map("device_id")
+  familyId  String         @map("family_id")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamp(3)
+  revokedAt DateTime?      @map("revoked_at") @db.Timestamp(3)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
+model RefreshToken {
+  id        String      @id
+  sessionId String      @map("session_id")
+  tokenHash String      @unique @map("token_hash")
+  usedAt    DateTime?   @map("used_at") @db.Timestamp(3)
+  expiresAt DateTime    @map("expires_at") @db.Timestamp(3)
+
+  session   AuthSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+model OneTimeToken {
+  id        String           @id
+  userId    String           @map("user_id")
+  type      OneTimeTokenType @map("type")
+  tokenHash String           @unique @map("token_hash")
+  expiresAt DateTime         @map("expires_at") @db.Timestamp(3)
+  usedAt    DateTime?        @map("used_at") @db.Timestamp(3)
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("one_time_tokens")
 }

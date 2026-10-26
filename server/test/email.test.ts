@@ -1,0 +1,273 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { Transporter } from 'nodemailer';
+import {
+  validateSmtpConfig,
+  getSmtpTransportOptions,
+  createSmtpTransport,
+  renderEmailTemplate,
+  buildEmailLink,
+  EmailQueue,
+  maskEmail,
+} from '../src/lib/email/index.js';
+import { logger } from '../src/lib/logger.js';
+
+describe('Email Service Tests (Phase 2)', () => {
+  describe('SMTP Transport Configuration & Validation', () => {
+    it('throws clear startup error naming missing SMTP variables in production mode', () => {
+      const prevEnv = process.env.NODE_ENV;
+      try {
+        process.env.NODE_ENV = 'production';
+        const emptyConfig = {
+          NODE_ENV: 'production' as const,
+          PORT: 3000,
+          PUBLIC_BASE_URL: 'https://api.example.com',
+          APP_SCHEME: 'rota',
+          SHARD_COUNT: 2,
+          REDIS_URL: 'redis://localhost:6379',
+          JWT_ACCESS_SECRET: 'a'.repeat(32),
+          RUN_WORKERS: false,
+          CACHE_ENABLED: true,
+        };
+
+        expect(() => validateSmtpConfig(emptyConfig)).toThrow(
+          /Missing required SMTP configuration in production: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM/,
+        );
+      } finally {
+        process.env.NODE_ENV = prevEnv;
+      }
+    });
+
+    it('sets secure: false for port 2525 (Brevo) and secure: true for port 465 in development', () => {
+      const brevoConfig = {
+        NODE_ENV: 'development' as const,
+        PORT: 3000,
+        PUBLIC_BASE_URL: 'http://localhost:3000',
+        APP_SCHEME: 'rota',
+        SHARD_COUNT: 2,
+        REDIS_URL: 'redis://localhost:6379',
+        JWT_ACCESS_SECRET: 'dev-secret-placeholder',
+        RUN_WORKERS: false,
+        CACHE_ENABLED: true,
+        SMTP_HOST: 'smtp-relay.brevo.com',
+        SMTP_PORT: 2525,
+        SMTP_USER: 'test-user',
+        SMTP_PASS: 'test-pass',
+        SMTP_FROM: 'no-reply@example.com',
+      };
+
+      const brevoValidated = validateSmtpConfig(brevoConfig);
+      expect(brevoValidated.port).toBe(2525);
+      expect(brevoValidated.host).toBe('smtp-relay.brevo.com');
+
+      const brevoOpts = getSmtpTransportOptions(brevoConfig);
+      expect(brevoOpts.port).toBe(2525);
+      expect(brevoOpts.secure).toBe(false);
+      expect(brevoOpts.requireTLS).toBeUndefined();
+
+      const brevoTransport = createSmtpTransport(brevoConfig);
+      // @ts-expect-error accessing nodemailer internal options for test verification
+      expect(brevoTransport.options.secure).toBe(false);
+
+      const tlsConfig = { ...brevoConfig, SMTP_PORT: 465 };
+      const tlsOpts = getSmtpTransportOptions(tlsConfig);
+      expect(tlsOpts.port).toBe(465);
+      expect(tlsOpts.secure).toBe(true);
+      expect(tlsOpts.requireTLS).toBeUndefined();
+
+      const tlsTransport = createSmtpTransport(tlsConfig);
+      // @ts-expect-error accessing nodemailer internal options for test verification
+      expect(tlsTransport.options.secure).toBe(true);
+    });
+
+    it('requires encryption in production: sets requireTLS: true for port 2525 and secure: true for port 465', () => {
+      const prodConfig = {
+        NODE_ENV: 'production' as const,
+        PORT: 3000,
+        PUBLIC_BASE_URL: 'https://api.example.com',
+        APP_SCHEME: 'rota',
+        SHARD_COUNT: 2,
+        REDIS_URL: 'redis://localhost:6379',
+        JWT_ACCESS_SECRET: 'a'.repeat(32),
+        RUN_WORKERS: false,
+        CACHE_ENABLED: true,
+        SMTP_HOST: 'smtp-relay.brevo.com',
+        SMTP_PORT: 2525,
+        SMTP_USER: 'prod-user',
+        SMTP_PASS: 'prod-pass',
+        SMTP_FROM: 'no-reply@example.com',
+      };
+
+      // Port 2525 in production: secure is false (STARTTLS), but requireTLS is mandatory true
+      const port2525Opts = getSmtpTransportOptions(prodConfig);
+      expect(port2525Opts.port).toBe(2525);
+      expect(port2525Opts.secure).toBe(false);
+      expect(port2525Opts.requireTLS).toBe(true);
+
+      const port2525Transport = createSmtpTransport(prodConfig);
+      // @ts-expect-error accessing nodemailer internal options for test verification
+      expect(port2525Transport.options.secure).toBe(false);
+      // @ts-expect-error accessing nodemailer internal options for test verification
+      expect(port2525Transport.options.requireTLS).toBe(true);
+
+      // Port 465 in production: secure is true (direct TLS)
+      const port465Config = { ...prodConfig, SMTP_PORT: 465 };
+      const port465Opts = getSmtpTransportOptions(port465Config);
+      expect(port465Opts.port).toBe(465);
+      expect(port465Opts.secure).toBe(true);
+      expect(port465Opts.requireTLS).toBeUndefined();
+
+      const port465Transport = createSmtpTransport(port465Config);
+      // @ts-expect-error accessing nodemailer internal options for test verification
+      expect(port465Transport.options.secure).toBe(true);
+      // @ts-expect-error accessing nodemailer internal options for test verification
+      expect(port465Transport.options.requireTLS).toBeUndefined();
+    });
+  });
+
+  describe('Email Templates & Link Generation', () => {
+    const baseUrl = 'https://api.rota.test';
+    const testToken = 'secret-token-xyz123';
+
+    it('renders VERIFY_EMAIL template pointing to /l/magic with clean design tone', () => {
+      const rendered = renderEmailTemplate('VERIFY_EMAIL', testToken, baseUrl);
+      expect(rendered.subject).toBe('Verify your email for Rota');
+      expect(rendered.link).toBe(`${baseUrl}/l/magic?token=${testToken}`);
+      expect(rendered.text).toContain(`${baseUrl}/l/magic?token=${testToken}`);
+      expect(rendered.html).toContain('href="https://api.rota.test/l/magic?token=secret-token-xyz123"');
+      expect(rendered.html).toContain('#0EACCC'); // Design system primary brand color
+      expect(rendered.html).toContain('Plus Jakarta Sans'); // Design system font
+      expect(rendered.html).toContain('border-radius: 16px'); // Design system card radius
+      expect(rendered.html).toContain('Verify Email');
+    });
+
+    it('renders MAGIC_LINK template pointing to /l/magic', () => {
+      const rendered = renderEmailTemplate('MAGIC_LINK', testToken, baseUrl);
+      expect(rendered.subject).toBe('Log in to Rota');
+      expect(rendered.link).toBe(`${baseUrl}/l/magic?token=${testToken}`);
+      expect(rendered.text).toContain(`${baseUrl}/l/magic?token=${testToken}`);
+      expect(rendered.html).toContain('Log In');
+    });
+
+    it('renders PASSWORD_RESET template pointing to /l/reset', () => {
+      const rendered = renderEmailTemplate('PASSWORD_RESET', testToken, baseUrl);
+      expect(rendered.subject).toBe('Reset your Rota password');
+      expect(rendered.link).toBe(`${baseUrl}/l/reset?token=${testToken}`);
+      expect(rendered.text).toContain(`${baseUrl}/l/reset?token=${testToken}`);
+      expect(rendered.html).toContain('Reset Password');
+    });
+
+    it('renders SIGNUP_EXISTING_ACCOUNT template with sign-in link and without token', () => {
+      const rendered = renderEmailTemplate('SIGNUP_EXISTING_ACCOUNT', '', baseUrl);
+      expect(rendered.subject).toBe('Someone tried to sign up for Rota with your email');
+      expect(rendered.link).toBe(`${baseUrl}/l/magic`);
+      expect(rendered.text).toContain(`${baseUrl}/l/magic`);
+      expect(rendered.html).toContain('Log In to Rota');
+      expect(rendered.html).toContain('Someone tried to sign up');
+      expect(rendered.html).toContain('Plus Jakarta Sans');
+    });
+
+    it('safely encodes tokens with special characters in link', () => {
+      const specialToken = 'token+with/special=chars?&';
+      const link = buildEmailLink('MAGIC_LINK', specialToken, baseUrl);
+      expect(link).toContain(encodeURIComponent(specialToken));
+      expect(link).not.toContain('+with/special');
+    });
+  });
+
+  describe('In-Process EmailQueue & Error Handling', () => {
+    it('dispatches emails through fake transporter without throwing', async () => {
+      const sentMails: Array<Record<string, unknown>> = [];
+      const fakeTransporter = {
+        sendMail: vi.fn(async (options: Record<string, unknown>) => {
+          sentMails.push(options);
+          return { messageId: 'fake-id-123' };
+        }),
+      } as unknown as Transporter;
+
+      const queue = new EmailQueue({
+        transporter: fakeTransporter,
+        from: 'no-reply@rota.test',
+      });
+
+      const success = await queue.processJob('send-email', {
+        to: 'employee@example.com',
+        template: 'MAGIC_LINK',
+        token: 'auth-token-123',
+      });
+
+      expect(success).toBe(true);
+      expect(sentMails.length).toBe(1);
+      expect(sentMails[0].from).toBe('no-reply@rota.test');
+      expect(sentMails[0].to).toBe('employee@example.com');
+      expect(sentMails[0].subject).toBe('Log in to Rota');
+      expect(sentMails[0].text).toContain('/l/magic?token=auth-token-123');
+    });
+
+    it('swallows transport errors, returns false, and does not leak token or full email in logs', async () => {
+      const failingTransporter = {
+        sendMail: vi.fn(async () => {
+          throw new Error('SMTP connection timed out on port 2525');
+        }),
+      } as unknown as Transporter;
+
+      const queue = new EmailQueue({
+        transporter: failingTransporter,
+        from: 'no-reply@rota.test',
+      });
+
+      const logErrorSpy = vi.spyOn(logger, 'error');
+
+      const rawToken = 'super-secret-token-value-never-log-this';
+      const recipient = 'confidential-user@example.com';
+
+      // Does not throw into caller
+      const success = await queue.processJob('send-email', {
+        to: recipient,
+        template: 'PASSWORD_RESET',
+        token: rawToken,
+      });
+
+      expect(success).toBe(false);
+
+      // Verify logger call
+      expect(logErrorSpy).toHaveBeenCalled();
+      const lastCall = logErrorSpy.mock.calls[logErrorSpy.mock.calls.length - 1];
+      const logContext = lastCall[0] as Record<string, unknown>;
+
+      // 1. Must NOT contain plain token
+      expect(JSON.stringify(logContext)).not.toContain(rawToken);
+
+      // 2. Must NOT contain full raw email
+      expect(JSON.stringify(logContext)).not.toContain(recipient);
+
+      // 3. Must contain masked recipient
+      expect(logContext.recipient).toBe(maskEmail(recipient));
+      expect(logContext.recipient).toBe('co***@example.com');
+
+      logErrorSpy.mockRestore();
+    });
+
+    it('add() method runs asynchronously without blocking or throwing', async () => {
+      let dispatched = false;
+      const fakeTransporter = {
+        sendMail: vi.fn(async () => {
+          dispatched = true;
+          return { messageId: 'fake-id' };
+        }),
+      } as unknown as Transporter;
+
+      const queue = new EmailQueue({ transporter: fakeTransporter });
+
+      // Calling add resolves immediately
+      await queue.add('send-email', {
+        to: 'async@example.com',
+        template: 'VERIFY_EMAIL',
+        token: 'async-token-777',
+      });
+
+      // Wait a tick for setImmediate
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(dispatched).toBe(true);
+    });
+  });
+});

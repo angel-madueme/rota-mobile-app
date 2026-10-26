@@ -2,8 +2,9 @@
 
 | | |
 |---|---|
-| Version | 1.2 (audited against PRD v1.3 and AGENTS.md v1.9) |
+| Version | 1.3 (audited against PRD v1.4 and AGENTS.md v1.9) |
 | Applies when | You touch auth, tokens, sessions, invites, links, permissions, team scope, rate limits, validation, secrets, logging, or webhooks |
+
 | PRD requirements | FR-AUTH-01 to 07, FR-LINK-01, FR-PERM-01, FR-PERM-02, FR-SEC-01 to 06, FR-SYS-05, FR-SYS-08 (redaction), FR-ENG-02, FR-ENG-07 |
 | AGENTS.md rules | N-01, N-03, N-04, N-05, N-06, N-10, N-12 |
 | Also read | `.agents/skills/auth-and-sessions`, `.agents/skills/deep-links-and-landing-pages` |
@@ -113,14 +114,16 @@ Limits live in **Redis**. Counters are atomic: a Lua script, or `INCR` with `EXP
 
 | Endpoint group | Per IP | Per identity |
 |---|---|---|
+| Sign-up | 20 per hour | 5 per hour per email |
 | Login | 10 per 15 min | 5 per 15 min per email |
 | Magic link and password reset request | 20 per hour | 5 per hour per email |
 | Invite creation | 60 per hour | 20 per hour per Owner, 50 per day per team |
 | Payment initiation and quote | 30 per hour | 5 per minute per user, 20 per hour per team |
 | Everything else | 300 per min | 600 per min per user |
 
+
 - Response: `429 RATE_LIMITED` with a `Retry-After` header.
-- Redis down: login, reset, and payment routes **fail closed** and return `503`. Every other route fails open and logs a warning. Write why in `SECURITY.md`.
+- Redis down: login, sign-up, magic link request, password reset request and payment routes fail closed (503), other routes fail open and log a warning. Write why in `SECURITY.md`.
 - Behind Render, `trust proxy` must be set so the limiter sees the real client IP. Without it, every user shares one IP and one abuser locks everyone out.
 - Required tests: the limit holds across two server processes, survives a restart, and applies per client IP when `X-Forwarded-For` is sent.
 

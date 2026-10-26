@@ -2,8 +2,9 @@
 
 | | |
 |---|---|
-| Version | 1.2 (audited against PRD v1.3 and AGENTS.md v1.9) |
+| Version | 1.2 (audited against PRD v1.4 and AGENTS.md v1.9) |
 | Applies when | You write or change any code, and every time you are about to report a result |
+
 | PRD requirements | Section 17, FR-BILL-04, FR-FEED-01, FR-SEC-01 to 03, FR-SYS-02, FR-SYS-05, FR-SYS-09, FR-DEL-05, FR-DEL-06 |
 | AGENTS.md rules | N-17, and sections 12, 14.3, 17 |
 
