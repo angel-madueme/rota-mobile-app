@@ -78,9 +78,10 @@ With `app.set('trust proxy', 1)`, Express trusts only the socket peer (`::1`) an
 The response time of magic link and password reset requests differs slightly between known and unknown emails because known emails perform database writes (one-time token generation and storage) and queue operations before responding, whereas unknown emails return immediately without database writes. This trade-off is accepted for this project to keep Milestone 1 focused; the noted mitigation for a future iteration is to defer the existence check and token creation entirely into the asynchronous background job.
 
 ## Follow-ups for the end-of-Milestone-1 audit
-- **(a) FR-AUTH-04 wording**: The Redis revocation TTL is the access token lifetime plus a 60-second skew (`REVOKED_SESSION_TTL_SECONDS = 960` seconds).
-- **(b) FR-AUTH-03 acceptance criterion**: Add an acceptance criterion specifying that unknown, expired, and revoked-session refresh tokens all return the same generic `401 UNAUTHENTICATED` with message `"Invalid or expired refresh token"`.
-- **(c) Audit headers**: The "audited against" headers in `AGENTS.md` and the rules files in `.agents/rules/` must be updated once at the conclusion of Milestone 1.
-- **(d) Push token removal on logout**: Logout removing the device push token (`FR-PUSH-01`) is pending until the push token / `devices` table exists in Milestone 4.
+- (a) FR-AUTH-04 wording: the Redis revocation TTL is the access token lifetime plus a 60 second skew.
+- (b) FR-AUTH-03: add an acceptance criterion that unknown, expired and revoked-session refresh tokens return the same generic 401 UNAUTHENTICATED "Invalid or expired refresh token".
+- (c) The "audited against" headers in AGENTS.md and the rules files must be updated once at the end of Milestone 1.
+- (d) Logout removing the device push token (FR-PUSH-01) is pending until the push token table exists.
+
 
 
