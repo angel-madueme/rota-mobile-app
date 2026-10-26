@@ -60,3 +60,16 @@ export const magicLinkVerifySchema = z
   .strict();
 
 export type MagicLinkVerifyInput = z.infer<typeof magicLinkVerifySchema>;
+
+export const refreshSchema = z
+  .object({
+    refreshToken: z
+      .string({ required_error: 'Refresh token is required' })
+      .trim()
+      .min(1, 'Refresh token is required')
+      .max(500, 'Refresh token is too long'),
+  })
+  .strict();
+
+export type RefreshInput = z.infer<typeof refreshSchema>;
+

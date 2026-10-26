@@ -1,3 +1,4 @@
+import type { Redis } from 'ioredis';
 import { AppError } from '../../lib/errors.js';
 import {
   validatePasswordPolicy,
@@ -9,13 +10,20 @@ import { newSecretToken, hashToken, signAccessToken } from '../../lib/tokens.js'
 import { AuthRepository } from './auth.repository.js';
 import { EmailQueue, defaultEmailQueue } from '../../lib/email/queue.js';
 import { Clock, systemClock } from '../../lib/clock.js';
+import { getRedis } from '../../lib/redis.js';
 import { logger } from '../../lib/logger.js';
 import type {
   SignupInput,
   LoginInput,
   MagicLinkRequestInput,
   MagicLinkVerifyInput,
+  RefreshInput,
 } from './auth.schema.js';
+
+export const REVOKED_SESSION_KEY_PREFIX = 'revoked:session:';
+export const ACCESS_TOKEN_LIFETIME_SECONDS = 15 * 60; // 15 minutes per FR-AUTH-03
+export const REVOCATION_SKEW_SECONDS = 60; // 60s clock skew
+export const REVOKED_SESSION_TTL_SECONDS = ACCESS_TOKEN_LIFETIME_SECONDS + REVOCATION_SKEW_SECONDS; // 960s
 
 export interface SignupResult {
   message: string;
@@ -30,11 +38,17 @@ export interface SessionTokensResult {
   };
 }
 
+export interface RefreshTokensResult {
+  accessToken: string;
+  refreshToken: string;
+}
+
 export class AuthService {
   constructor(
     private readonly repo: AuthRepository = new AuthRepository(),
     private readonly emailQueue: EmailQueue = defaultEmailQueue,
     private readonly clock: Clock = systemClock,
+    private readonly redisClient: Redis = getRedis(),
   ) {}
 
   /**
@@ -245,6 +259,71 @@ export class AuthService {
         id: redeemed.user.id,
         email: redeemed.user.email,
       },
+    };
+  }
+
+  /**
+   * Helper to revoke an AuthSession:
+   * 1. Marks revokedAt in the database and invalidates all unused refresh tokens in the family.
+   * 2. Writes revoked:session:<sessionId> in Redis with TTL = access token lifetime + skew (960s).
+   * 3. If Redis write fails, logs structured error without secrets and preserves DB revocation.
+   */
+  async revokeSession(sessionId: string, now: Date = this.clock.now()): Promise<void> {
+    await this.repo.revokeSessionInDb(sessionId, now);
+    await this.recordSessionRevocationInRedis(sessionId);
+  }
+
+  /**
+   * Helper to write session revocation to Redis with a TTL of 15 minutes + 60s skew (960s).
+   * Fails gracefully with a structured log if Redis is unreachable; database state remains authoritative.
+   */
+  private async recordSessionRevocationInRedis(sessionId: string): Promise<void> {
+    try {
+      const key = `${REVOKED_SESSION_KEY_PREFIX}${sessionId}`;
+      await this.redisClient.set(key, '1', 'EX', REVOKED_SESSION_TTL_SECONDS);
+    } catch (err: unknown) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      logger.error(
+        { event: 'session_revocation_redis_failed', sessionId, error: error.message },
+        'Failed to write session revocation to Redis; DB revocation preserved',
+      );
+    }
+  }
+
+  /**
+   * Flow 4: Refresh token rotation with reuse detection (FR-AUTH-03, decision 0005)
+   * - Atomic claim: claims presented token if valid and unused.
+   * - If claimed: creates next refresh token in same session and family (30-day lifetime),
+   *   issues a new 15-minute access token (same session id), and returns both.
+   * - Reuse detection: if token was already used (or claimed by concurrent caller), revokes the whole family
+   *   in the DB, writes Redis revocation key, and throws 401 TOKEN_REUSED.
+   * - Unknown, expired, or revoked-session tokens throw generic 401 UNAUTHENTICATED.
+   */
+  async refresh(input: RefreshInput): Promise<RefreshTokensResult> {
+    const rawToken = input.refreshToken.trim();
+    const tokenHash = hashToken(rawToken);
+    const now = this.clock.now();
+
+    const result = await this.repo.rotateRefreshToken({ tokenHash, now });
+
+    if (result.kind === 'REUSED') {
+      // After transaction commit, record session revocation in Redis
+      await this.recordSessionRevocationInRedis(result.sessionId);
+      throw new AppError('TOKEN_REUSED', 401, 'Token has already been used');
+    }
+
+    if (result.kind === 'INVALID') {
+      throw new AppError('UNAUTHENTICATED', 401, 'Invalid or expired refresh token');
+    }
+
+    const accessToken = signAccessToken({
+      sub: result.userId,
+      sid: result.sessionId,
+    });
+
+    return {
+      accessToken,
+      refreshToken: result.nextRawRefreshToken,
     };
   }
 }

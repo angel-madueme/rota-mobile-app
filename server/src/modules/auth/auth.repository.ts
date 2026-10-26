@@ -47,6 +47,11 @@ export interface ClaimedTokenResult {
   token: OneTimeToken;
 }
 
+export type RotateRefreshTokenResult =
+  | { kind: 'OK'; sessionId: string; userId: string; nextRawRefreshToken: string }
+  | { kind: 'REUSED'; sessionId: string }
+  | { kind: 'INVALID' };
+
 export class AuthRepository {
   constructor(private readonly db: GlobalPrismaClient = getGlobal('write')) {}
 
@@ -303,6 +308,115 @@ export class AuthRepository {
         user: tokenRecord.user,
         session: sessionResult.session,
         rawRefreshToken: sessionResult.rawRefreshToken,
+      };
+    });
+  }
+
+  /**
+   * Revokes an AuthSession in the database and marks any unused refresh tokens as used.
+   */
+  async revokeSessionInDb(sessionId: string, now: Date, client?: GlobalDbClient): Promise<void> {
+    const execute = async (tx: GlobalDbClient) => {
+      await tx.authSession.update({
+        where: { id: sessionId },
+        data: { revokedAt: now },
+      });
+      await tx.refreshToken.updateMany({
+        where: { sessionId, usedAt: null },
+        data: { usedAt: now },
+      });
+    };
+
+    if (client) {
+      return execute(client);
+    }
+    return this.db.$transaction(execute);
+  }
+
+  /**
+   * Performs refresh token rotation and reuse detection in a single database transaction.
+   * - Atomic claim: single update setting usedAt = now where usedAt is null.
+   * - If claimed: creates next refresh token in the same session and family (30-day lifetime).
+   * - If token was already used or claimed by a concurrent caller: revokes the whole family inside the transaction.
+   * - If token is unknown, expired, or session is already revoked: returns INVALID.
+   */
+  async rotateRefreshToken(params: {
+    tokenHash: string;
+    now: Date;
+  }): Promise<RotateRefreshTokenResult> {
+    return this.db.$transaction(async (tx) => {
+      const row = await tx.refreshToken.findUnique({
+        where: { tokenHash: params.tokenHash },
+        include: { session: true },
+      });
+
+      // 1. Unknown token
+      if (!row) {
+        return { kind: 'INVALID' };
+      }
+
+      // 2. Expired token
+      if (row.expiresAt <= params.now) {
+        return { kind: 'INVALID' };
+      }
+
+      // 3. Revoked session fails generically
+      if (row.session.revokedAt !== null) {
+        return { kind: 'INVALID' };
+      }
+
+      // 4. Token already marked used -> Reuse detection!
+      if (row.usedAt !== null) {
+        await tx.authSession.update({
+          where: { id: row.sessionId },
+          data: { revokedAt: params.now },
+        });
+        await tx.refreshToken.updateMany({
+          where: { sessionId: row.sessionId, usedAt: null },
+          data: { usedAt: params.now },
+        });
+        return { kind: 'REUSED', sessionId: row.sessionId };
+      }
+
+      // 5. Atomic claim for unused token
+      const claimed = await tx.refreshToken.updateMany({
+        where: { id: row.id, usedAt: null },
+        data: { usedAt: params.now },
+      });
+
+      if (claimed.count === 0) {
+        // Concurrent race claimed it first: reuse!
+        await tx.authSession.update({
+          where: { id: row.sessionId },
+          data: { revokedAt: params.now },
+        });
+        await tx.refreshToken.updateMany({
+          where: { sessionId: row.sessionId, usedAt: null },
+          data: { usedAt: params.now },
+        });
+        return { kind: 'REUSED', sessionId: row.sessionId };
+      }
+
+      // 6. Successfully claimed: issue next refresh token in same session and family
+      const nextRawRefreshToken = newSecretToken();
+      const nextTokenHash = hashToken(nextRawRefreshToken);
+      const nextExpiresAt = new Date(params.now.getTime() + 30 * 24 * 60 * 60 * 1000); // 30 days per decision 0005
+
+      await tx.refreshToken.create({
+        data: {
+          id: nanoid(),
+          sessionId: row.sessionId,
+          tokenHash: nextTokenHash,
+          expiresAt: nextExpiresAt,
+          usedAt: null,
+        },
+      });
+
+      return {
+        kind: 'OK',
+        sessionId: row.sessionId,
+        userId: row.session.userId,
+        nextRawRefreshToken,
       };
     });
   }

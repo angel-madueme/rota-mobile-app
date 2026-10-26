@@ -5,6 +5,7 @@ import {
   loginSchema,
   magicLinkRequestSchema,
   magicLinkVerifySchema,
+  refreshSchema,
 } from './auth.schema.js';
 import {
   signupRateLimit,
@@ -97,6 +98,29 @@ export function createAuthRouter(service: AuthService = new AuthService()): Rout
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {
         const result = await service.verifyMagicLink(req.body);
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(200).json({
+          data: result,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  /**
+   * POST /auth/refresh (FR-AUTH-03, decision 0005)
+   * Public rotation endpoint for refresh tokens.
+   * Atomically claims presented token and returns next access + refresh token pair.
+   * Reuse revokes the whole family and returns 401 TOKEN_REUSED.
+   * Unknown, expired, or revoked-session tokens return generic 401 UNAUTHENTICATED.
+   */
+  router.post(
+    '/refresh',
+    validateBody(refreshSchema),
+    async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const result = await service.refresh(req.body);
         res.setHeader('Cache-Control', 'no-store');
         res.status(200).json({
           data: result,
