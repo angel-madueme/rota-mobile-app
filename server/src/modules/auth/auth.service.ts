@@ -274,6 +274,23 @@ export class AuthService {
   }
 
   /**
+   * Revokes all active sessions for a user:
+   * 1. Atomically marks all active user sessions revokedAt and unused refresh tokens usedAt in the database.
+   * 2. Writes each session id to Redis with 960s TTL (only after DB commit).
+   * 3. If Redis write fails, logs structured error without secrets and keeps DB revocation.
+   */
+  async revokeAllUserSessions(userId: string, now: Date = this.clock.now()): Promise<void> {
+    const revokedSessionIds = await this.repo.revokeAllUserSessionsInDb(userId, now);
+
+    // Write to Redis only after database commit
+    await Promise.all(
+      revokedSessionIds.map(async (sessionId) => {
+        await this.recordSessionRevocationInRedis(sessionId);
+      }),
+    );
+  }
+
+  /**
    * Helper to write session revocation to Redis with a TTL of 15 minutes + 60s skew (960s).
    * Fails gracefully with a structured log if Redis is unreachable; database state remains authoritative.
    */

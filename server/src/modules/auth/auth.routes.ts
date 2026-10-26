@@ -1,4 +1,4 @@
-import { Router, Request, Response, NextFunction } from 'express';
+import { Router, Request, Response, NextFunction, RequestHandler } from 'express';
 import { AuthService } from './auth.service.js';
 import {
   signupSchema,
@@ -11,11 +11,17 @@ import {
   signupRateLimit,
   loginRateLimit,
   magicLinkRateLimit,
+  perUserRateLimit,
 } from '../../middleware/rateLimit.js';
+import { requireAuth } from '../../middleware/auth.js';
 import { validateBody } from '../../middleware/validate.js';
 
-export function createAuthRouter(service: AuthService = new AuthService()): Router {
+export function createAuthRouter(
+  service: AuthService = new AuthService(),
+  customAuthMiddleware?: RequestHandler,
+): Router {
   const router = Router();
+  const auth = customAuthMiddleware ?? requireAuth();
 
   /**
    * POST /auth/signup (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)
@@ -124,6 +130,76 @@ export function createAuthRouter(service: AuthService = new AuthService()): Rout
         res.setHeader('Cache-Control', 'no-store');
         res.status(200).json({
           data: result,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  /**
+   * POST /auth/logout (FR-AUTH-04, N-10)
+   * Authenticated endpoint, per-user rate limited (600/min).
+   * Revokes the current session in DB and writes revocation to Redis.
+   * Idempotent (calling it twice does not error).
+   */
+  router.post(
+    '/logout',
+    auth,
+    perUserRateLimit,
+    async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) {
+          res.status(401).json({
+            error: {
+              code: 'UNAUTHENTICATED',
+              message: 'Authentication required',
+            },
+          });
+          return;
+        }
+
+        await service.revokeSession(req.auth.sessionId);
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(200).json({
+          data: {
+            message: 'Logged out',
+          },
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  /**
+   * POST /auth/logout-all (FR-AUTH-04, N-10)
+   * Authenticated endpoint, per-user rate limited (600/min).
+   * Revokes all active sessions for the user in DB and writes each session ID to Redis revocation set.
+   * After commit, old access tokens are rejected on next request.
+   */
+  router.post(
+    '/logout-all',
+    auth,
+    perUserRateLimit,
+    async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) {
+          res.status(401).json({
+            error: {
+              code: 'UNAUTHENTICATED',
+              message: 'Authentication required',
+            },
+          });
+          return;
+        }
+
+        await service.revokeAllUserSessions(req.auth.userId);
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(200).json({
+          data: {
+            message: 'Logged out of all devices',
+          },
         });
       } catch (err) {
         next(err);

@@ -6,8 +6,8 @@ import { logger } from '../lib/logger.js';
 
 export interface RateLimiterOptions {
   endpointGroup: string;
-  ipLimit: number;
-  ipWindowSeconds: number;
+  ipLimit?: number;
+  ipWindowSeconds?: number;
   identityLimit?: number;
   identityWindowSeconds?: number;
   getIdentifier?: (req: Request) => string | undefined | Promise<string | undefined>;
@@ -21,7 +21,7 @@ export function createRateLimiter(options: RateLimiterOptions): RequestHandler {
     ipLimit,
     ipWindowSeconds,
     identityLimit,
-    identityWindowSeconds = ipWindowSeconds,
+    identityWindowSeconds = ipWindowSeconds ?? 60,
     getIdentifier,
     failClosed = false,
   } = options;
@@ -31,19 +31,21 @@ export function createRateLimiter(options: RateLimiterOptions): RequestHandler {
     const clientIp = req.ip || req.socket.remoteAddress || '127.0.0.1';
 
     try {
-      // 1. Check IP rate limit
-      const ipKey = `ratelimit:ip:${endpointGroup}:${clientIp}`;
-      const ipResult = await checkRateLimit(ipKey, ipLimit, ipWindowSeconds, redis);
+      // 1. Check IP rate limit (if configured)
+      if (ipLimit && ipWindowSeconds) {
+        const ipKey = `ratelimit:ip:${endpointGroup}:${clientIp}`;
+        const ipResult = await checkRateLimit(ipKey, ipLimit, ipWindowSeconds, redis);
 
-      if (!ipResult.allowed) {
-        res.setHeader('Retry-After', String(ipResult.retryAfterSeconds));
-        res.status(429).json({
-          error: {
-            code: 'RATE_LIMITED',
-            message: 'Too many requests from this IP. Please try again later.',
-          },
-        });
-        return;
+        if (!ipResult.allowed) {
+          res.setHeader('Retry-After', String(ipResult.retryAfterSeconds));
+          res.status(429).json({
+            error: {
+              code: 'RATE_LIMITED',
+              message: 'Too many requests from this IP. Please try again later.',
+            },
+          });
+          return;
+        }
       }
 
       // 2. Check Identity rate limit (if configured and identifier present)
@@ -189,4 +191,18 @@ export const passwordResetRateLimit = createRateLimiter({
   getIdentifier: extractEmailIdentifier,
   failClosed: true,
 });
+
+/**
+ * Per-user rate limiter mounted after auth middleware (600 requests / minute per user, fail-open).
+ * PRD Section 12.5 line 792: "| Everything else | 300 per min | 600 per min per user |"
+ * backend-architecture.md Section 3: "The per-user rate limit runs after auth, because it needs the user id."
+ */
+export const perUserRateLimit = createRateLimiter({
+  endpointGroup: 'user',
+  identityLimit: 600,
+  identityWindowSeconds: 60,
+  getIdentifier: (req: Request) => req.auth?.userId,
+  failClosed: false,
+});
+
 

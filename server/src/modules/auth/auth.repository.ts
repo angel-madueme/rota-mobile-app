@@ -314,17 +314,55 @@ export class AuthRepository {
 
   /**
    * Revokes an AuthSession in the database and marks any unused refresh tokens as used.
+   * Idempotent: safe to call multiple times.
    */
   async revokeSessionInDb(sessionId: string, now: Date, client?: GlobalDbClient): Promise<void> {
     const execute = async (tx: GlobalDbClient) => {
-      await tx.authSession.update({
-        where: { id: sessionId },
+      await tx.authSession.updateMany({
+        where: { id: sessionId, revokedAt: null },
         data: { revokedAt: now },
       });
       await tx.refreshToken.updateMany({
         where: { sessionId, usedAt: null },
         data: { usedAt: now },
       });
+    };
+
+    if (client) {
+      return execute(client);
+    }
+    return this.db.$transaction(execute);
+  }
+
+  /**
+   * Revokes all active AuthSessions for a user and marks all unused refresh tokens as used.
+   * Returns the list of revoked session IDs so the caller can write them to Redis after commit.
+   */
+  async revokeAllUserSessionsInDb(
+    userId: string,
+    now: Date,
+    client?: GlobalDbClient,
+  ): Promise<string[]> {
+    const execute = async (tx: GlobalDbClient) => {
+      const activeSessions = await tx.authSession.findMany({
+        where: { userId, revokedAt: null },
+        select: { id: true },
+      });
+
+      await tx.authSession.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+
+      await tx.refreshToken.updateMany({
+        where: {
+          session: { userId },
+          usedAt: null,
+        },
+        data: { usedAt: now },
+      });
+
+      return activeSessions.map((s) => s.id);
     };
 
     if (client) {
