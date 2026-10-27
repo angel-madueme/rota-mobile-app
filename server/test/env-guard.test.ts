@@ -108,6 +108,40 @@ describe('Test Environment Safety Guard (Host Check)', () => {
       expect(validateTestEnvHost('DATABASE_READ_URL', '')).toEqual({ valid: true });
       expect(validateTestEnvHost('DATABASE_READ_URL', '   ')).toEqual({ valid: true });
     });
+
+    it('strictly rejects domain suffixes and path tricks like localhost.example.com, 127.0.0.1.example.com, and example.com/localhost', () => {
+      // 1. Subdomain / suffix tricks where local host is a prefix of a remote domain
+      const suffixSubdomainResult = validateTestEnvHost(
+        'DATABASE_URL',
+        'postgresql://postgres:secret@localhost.example.com:5432/rota_global',
+      );
+      expect(suffixSubdomainResult.valid).toBe(false);
+      expect(suffixSubdomainResult.host).toBe('localhost.example.com');
+      expect(suffixSubdomainResult.message).toContain('Security Guard: DATABASE_URL points to non-local host "localhost.example.com"');
+
+      // 2. IP-like domain trick
+      const ipDomainResult = validateTestEnvHost(
+        'SHARD_0_URL',
+        'postgresql://postgres:secret@127.0.0.1.example.com:5432/rota_shard_0',
+      );
+      expect(ipDomainResult.valid).toBe(false);
+      expect(ipDomainResult.host).toBe('127.0.0.1.example.com');
+      expect(ipDomainResult.message).toContain('Security Guard: SHARD_0_URL points to non-local host "127.0.0.1.example.com"');
+
+      // 3. Path trick where localhost appears only in pathname, not the parsed hostname
+      const pathTrickResult = validateTestEnvHost(
+        'REDIS_URL',
+        'redis://example.com/localhost',
+      );
+      expect(pathTrickResult.valid).toBe(false);
+      expect(pathTrickResult.host).toBe('example.com');
+      expect(pathTrickResult.message).toContain('Security Guard: REDIS_URL points to non-local host "example.com"');
+
+      // 4. Also test bare strings without scheme
+      expect(validateTestEnvHost('DATABASE_URL', 'localhost.example.com').valid).toBe(false);
+      expect(validateTestEnvHost('DATABASE_URL', '127.0.0.1.example.com').valid).toBe(false);
+      expect(validateTestEnvHost('DATABASE_URL', 'example.com/localhost').valid).toBe(false);
+    });
   });
 
   describe('assertTestEnvIsLocal', () => {
@@ -116,10 +150,13 @@ describe('Test Environment Safety Guard (Host Check)', () => {
         REDIS_URL: 'redis://127.0.0.1:6379',
         DATABASE_URL: 'postgresql://postgres:secret@localhost:5432/rota_global',
         DIRECT_URL: 'postgresql://postgres:secret@localhost:5432/rota_global',
+        DATABASE_READ_URL: 'postgresql://postgres:secret@localhost:5432/rota_global',
         SHARD_0_URL: 'postgresql://postgres:secret@127.0.0.1:5432/rota_shard_0',
         SHARD_0_DIRECT_URL: 'postgresql://postgres:secret@127.0.0.1:5432/rota_shard_0',
+        SHARD_0_READ_URL: 'postgresql://postgres:secret@127.0.0.1:5432/rota_shard_0',
         SHARD_1_URL: 'postgresql://postgres:secret@[::1]:5432/rota_shard_1',
         SHARD_1_DIRECT_URL: 'postgresql://postgres:secret@[::1]:5432/rota_shard_1',
+        SHARD_1_READ_URL: 'postgresql://postgres:secret@[::1]:5432/rota_shard_1',
       };
 
       expect(() => assertTestEnvIsLocal(localEnv)).not.toThrow();
@@ -143,6 +180,24 @@ describe('Test Environment Safety Guard (Host Check)', () => {
       expect(() => assertTestEnvIsLocal(dangerousEnv)).toThrow(
         /Security Guard: DATABASE_URL points to non-local host "ep-prod-shadow.eu-central-1.aws.neon.tech"/,
       );
+    });
+
+    it('strictly checks every *_READ_URL variable including DATABASE_READ_URL and shard read URLs', () => {
+      const readUrlVars = [
+        'DATABASE_READ_URL',
+        'SHARD_0_READ_URL',
+        'SHARD_1_READ_URL',
+        'CUSTOM_ANALYTICS_READ_URL',
+      ];
+
+      for (const varName of readUrlVars) {
+        const envWithRemote = {
+          [varName]: 'postgresql://user:pass@remote-replica.neon.tech/rota',
+        };
+        expect(() => assertTestEnvIsLocal(envWithRemote)).toThrow(
+          new RegExp(`Security Guard: ${varName} points to non-local host "remote-replica.neon.tech"`),
+        );
+      }
     });
 
     it('checks all protected variables in PROTECTED_TEST_ENV_VARS', () => {

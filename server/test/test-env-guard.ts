@@ -89,13 +89,22 @@ export function validateTestEnvHost(
 }
 
 /**
- * Validates all protected test environment variables and throws an Error
- * if any variable points to a remote host.
+ * Validates all protected test environment variables and any variable ending in _READ_URL.
+ * Throws an Error if any variable points to a remote host.
  */
 export function assertTestEnvIsLocal(
   env: Record<string, string | undefined> = process.env,
 ): void {
-  for (const varName of PROTECTED_TEST_ENV_VARS) {
+  const varsToCheck = new Set<string>(PROTECTED_TEST_ENV_VARS);
+
+  // Dynamically check every *_READ_URL variable present in the environment
+  for (const key of Object.keys(env)) {
+    if (key.endsWith('_READ_URL')) {
+      varsToCheck.add(key);
+    }
+  }
+
+  for (const varName of varsToCheck) {
     const rawVal = env[varName];
     const result = validateTestEnvHost(varName, rawVal);
     if (!result.valid) {
