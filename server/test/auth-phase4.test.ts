@@ -91,11 +91,7 @@ describe('Auth Phase 4: Login, Magic Links & Session Issuance Tests', () => {
   });
 
   afterAll(async () => {
-    // Clean up test rate limit keys in Redis
-    const keys = await redis.keys('ratelimit:*');
-    if (keys.length > 0) {
-      await redis.del(...keys);
-    }
+    // Tests clean up their own specific Redis keys; no shared wildcard flush
   });
 
   beforeEach(async () => {
@@ -658,48 +654,71 @@ describe('Auth Phase 4: Login, Magic Links & Session Issuance Tests', () => {
   // 12. Rate limits return 429
   it('login and magic link rate limits return 429 RATE_LIMITED after exceeding account limit', async () => {
     const app = createTestApp();
-    const email = `test-p4-ratelimit-${Date.now()}@example.com`;
+    const email = `test-p4-login-limit-${Date.now()}-${nanoid(6)}@example.com`;
+    const magicEmail = `test-p4-magic-limit-${Date.now()}-${nanoid(6)}@example.com`;
+    const uniqueOctet = Math.floor(Math.random() * 200) + 10;
+    const clientIp = (n: number) => `198.51.${uniqueOctet}.${n}`;
+    const xff = (ip: string) => `${ip}, 162.158.1.1, 10.0.1.2`;
 
-    // Login limit is 5 per 15 min per email
-    for (let i = 1; i <= 5; i++) {
-      const res = await request(app)
+    // Ensure clean counters for this test's unique keys before starting
+    const loginAccountKey = `ratelimit:id:login:${email.toLowerCase()}`;
+    const magicAccountKey = `ratelimit:id:magic_link:${magicEmail.toLowerCase()}`;
+    await redis.del(loginAccountKey, magicAccountKey);
+
+    const keysToCleanup = [loginAccountKey, magicAccountKey];
+
+    try {
+      // Login limit is 5 per 15 min per email
+      for (let i = 1; i <= 5; i++) {
+        const ip = clientIp(i);
+        keysToCleanup.push(`ratelimit:ip:login:${ip}`);
+        const res = await request(app)
+          .post('/api/v1/auth/login')
+          .set('X-Forwarded-For', xff(ip))
+          .send({ email, password: 'Password123!' });
+        expect(res.status).toBe(401); // 401 UNAUTHENTICATED
+      }
+
+      // 6th login request with same email hits rate limit
+      const blockedLoginIp = clientIp(99);
+      keysToCleanup.push(`ratelimit:ip:login:${blockedLoginIp}`);
+      const blockedLogin = await request(app)
         .post('/api/v1/auth/login')
-        .set('X-Forwarded-For', `203.0.113.${i + 60}, 162.158.1.1, 10.0.1.2`)
+        .set('X-Forwarded-For', xff(blockedLoginIp))
         .send({ email, password: 'Password123!' });
-      expect(res.status).toBe(401); // 401 UNAUTHENTICATED
-    }
 
-    // 6th login request with same email hits rate limit
-    const blockedLogin = await request(app)
-      .post('/api/v1/auth/login')
-      .set('X-Forwarded-For', '203.0.113.99, 162.158.1.1, 10.0.1.2')
-      .send({ email, password: 'Password123!' });
+      expect(blockedLogin.status).toBe(429);
+      expect(blockedLogin.body.error.code).toBe('RATE_LIMITED');
+      expect(blockedLogin.body.error.message).toContain('account');
+      expect(blockedLogin.header['retry-after']).toBeDefined();
 
-    expect(blockedLogin.status).toBe(429);
-    expect(blockedLogin.body.error.code).toBe('RATE_LIMITED');
-    expect(blockedLogin.body.error.message).toContain('account');
-    expect(blockedLogin.header['retry-after']).toBeDefined();
+      // Magic link limit is 5 per hour per email
+      for (let i = 1; i <= 5; i++) {
+        const ip = clientIp(i + 20);
+        keysToCleanup.push(`ratelimit:ip:magic_link:${ip}`);
+        const res = await request(app)
+          .post('/api/v1/auth/magic-link')
+          .set('X-Forwarded-For', xff(ip))
+          .send({ email: magicEmail });
+        expect(res.status).toBe(200);
+      }
 
-    // Magic link limit is 5 per hour per email
-    const magicEmail = `test-p4-magic-ratelimit-${Date.now()}@example.com`;
-    for (let i = 1; i <= 5; i++) {
-      const res = await request(app)
+      // 6th magic link request with same email hits rate limit
+      const blockedMagicIp = clientIp(98);
+      keysToCleanup.push(`ratelimit:ip:magic_link:${blockedMagicIp}`);
+      const blockedMagic = await request(app)
         .post('/api/v1/auth/magic-link')
-        .set('X-Forwarded-For', `203.0.113.${i + 70}, 162.158.1.1, 10.0.1.2`)
+        .set('X-Forwarded-For', xff(blockedMagicIp))
         .send({ email: magicEmail });
-      expect(res.status).toBe(200);
+
+      expect(blockedMagic.status).toBe(429);
+      expect(blockedMagic.body.error.code).toBe('RATE_LIMITED');
+      expect(blockedMagic.body.error.message).toContain('account');
+      expect(blockedMagic.header['retry-after']).toBeDefined();
+    } finally {
+      // Clean up only the exact keys created by this test
+      await redis.del(...keysToCleanup);
     }
-
-    // 6th magic link request with same email hits rate limit
-    const blockedMagic = await request(app)
-      .post('/api/v1/auth/magic-link')
-      .set('X-Forwarded-For', '203.0.113.98, 162.158.1.1, 10.0.1.2')
-      .send({ email: magicEmail });
-
-    expect(blockedMagic.status).toBe(429);
-    expect(blockedMagic.body.error.code).toBe('RATE_LIMITED');
-    expect(blockedMagic.body.error.message).toContain('account');
-    expect(blockedMagic.header['retry-after']).toBeDefined();
   });
 
   // 13. No password, token or refresh token appears in logs

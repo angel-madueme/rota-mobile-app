@@ -13,6 +13,7 @@ import { createLogger, REDACTED_PATHS, sanitizeUrl } from '../src/lib/logger.js'
 import { errorHandler } from '../src/middleware/errorHandler.js';
 import { requestIdMiddleware } from '../src/middleware/requestId.js';
 import { generalIpRateLimit } from '../src/middleware/rateLimit.js';
+import { nanoid } from 'nanoid';
 
 describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', () => {
   const db = getGlobal('write');
@@ -94,11 +95,7 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
   });
 
   afterAll(async () => {
-    // Clean up all test rate limit keys in Redis
-    const keys = await redis.keys('ratelimit:*');
-    if (keys.length > 0) {
-      await redis.del(...keys);
-    }
+    // Tests clean up their own specific Redis keys; no shared wildcard flush
   });
 
   beforeEach(async () => {
@@ -144,9 +141,10 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
     const email = `test-signup-new-${Date.now()}@example.com`;
     const password = 'SuperSecretPassword123!';
 
+    const ip = `198.51.${Math.floor(Math.random() * 200) + 10}.${Math.floor(Math.random() * 200) + 10}`;
     const res = await request(app)
       .post('/api/v1/auth/signup')
-      .set('X-Forwarded-For', `203.0.113.10, 162.158.1.1, 10.0.1.2`)
+      .set('X-Forwarded-For', `${ip}, 162.158.1.1, 10.0.1.2`)
       .send({ email, password });
 
     expect(res.status).toBe(200);
@@ -198,11 +196,14 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
     const app = createTestApp();
     const email = `test-signup-existing-${Date.now()}@example.com`;
     const password = 'FirstPassword123!';
+    const octet = Math.floor(Math.random() * 200) + 10;
+    const ip1 = `198.51.${octet}.1`;
+    const ip2 = `198.51.${octet}.2`;
 
     // First sign-up creates user
     const firstRes = await request(app)
       .post('/api/v1/auth/signup')
-      .set('X-Forwarded-For', `203.0.113.20, 162.158.1.1, 10.0.1.2`)
+      .set('X-Forwarded-For', `${ip1}, 162.158.1.1, 10.0.1.2`)
       .send({ email, password });
     expect(firstRes.status).toBe(200);
 
@@ -212,7 +213,7 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
     // Second sign-up with identical email but different password
     const secondRes = await request(app)
       .post('/api/v1/auth/signup')
-      .set('X-Forwarded-For', `203.0.113.21, 162.158.1.1, 10.0.1.2`)
+      .set('X-Forwarded-For', `${ip2}, 162.158.1.1, 10.0.1.2`)
       .send({ email, password: 'AnotherPassword456!' });
 
     // Acceptance criteria: API response is identical
@@ -246,11 +247,14 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
     const lowerEmail = `test-signup-norm-${timestamp}@example.com`;
     const mixedCaseEmail = `   Test-Signup-Norm-${timestamp}@Example.COM   `;
     const password = 'FirstSecurePassword123!';
+    const octet = Math.floor(Math.random() * 200) + 10;
+    const ip1 = `198.51.${octet}.1`;
+    const ip2 = `198.51.${octet}.2`;
 
     // First sign-up with lowercased email
     const firstRes = await request(app)
       .post('/api/v1/auth/signup')
-      .set('X-Forwarded-For', `203.0.113.30, 162.158.1.1, 10.0.1.2`)
+      .set('X-Forwarded-For', `${ip1}, 162.158.1.1, 10.0.1.2`)
       .send({ email: lowerEmail, password });
     expect(firstRes.status).toBe(200);
 
@@ -260,7 +264,7 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
     // Second sign-up with untrimmed mixed-case email
     const secondRes = await request(app)
       .post('/api/v1/auth/signup')
-      .set('X-Forwarded-For', `203.0.113.31, 162.158.1.1, 10.0.1.2`)
+      .set('X-Forwarded-For', `${ip2}, 162.158.1.1, 10.0.1.2`)
       .send({ email: mixedCaseEmail, password: 'SecondSecurePassword456!' });
 
     // Returns identical response
@@ -294,10 +298,11 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
     const app = createTestApp();
     const email = `test-signup-short-${Date.now()}@example.com`;
     const shortPassword = 'short9!';
+    const ip = `198.51.${Math.floor(Math.random() * 200) + 10}.${Math.floor(Math.random() * 200) + 10}`;
 
     const res = await request(app)
       .post('/api/v1/auth/signup')
-      .set('X-Forwarded-For', `203.0.113.30, 162.158.1.1, 10.0.1.2`)
+      .set('X-Forwarded-For', `${ip}, 162.158.1.1, 10.0.1.2`)
       .send({ email, password: shortPassword });
 
     expect(res.status).toBe(400);
@@ -312,29 +317,44 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
 
   it('returns 429 RATE_LIMITED after exceeding the sign-up email rate limit in Redis', async () => {
     const app = createTestApp();
-    const email = `test-signup-ratelimit-${Date.now()}@example.com`;
+    const email = `test-signup-limit-${Date.now()}-${nanoid(6)}@example.com`;
     const password = 'ValidPassword123!';
+    const uniqueOctet = Math.floor(Math.random() * 200) + 10;
+    const clientIp = (n: number) => `198.51.${uniqueOctet}.${n}`;
+    const xff = (ip: string) => `${ip}, 162.158.1.1, 10.0.1.2`;
 
-    // Sign-up limit is 5 per hour per email.
-    // Send 5 requests from different IPs so IP limit (20/hr) is not hit
-    for (let i = 1; i <= 5; i++) {
-      const res = await request(app)
+    const accountKey = `ratelimit:id:signup:${email.toLowerCase()}`;
+    await redis.del(accountKey);
+    const keysToCleanup = [accountKey];
+
+    try {
+      // Sign-up limit is 5 per hour per email.
+      // Send 5 requests from different IPs so IP limit (20/hr) is not hit
+      for (let i = 1; i <= 5; i++) {
+        const ip = clientIp(i);
+        keysToCleanup.push(`ratelimit:ip:signup:${ip}`);
+        const res = await request(app)
+          .post('/api/v1/auth/signup')
+          .set('X-Forwarded-For', xff(ip))
+          .send({ email, password });
+        expect(res.status).toBe(200);
+      }
+
+      // 6th request with same email hits the account rate limit
+      const blockedIp = clientIp(99);
+      keysToCleanup.push(`ratelimit:ip:signup:${blockedIp}`);
+      const blockedRes = await request(app)
         .post('/api/v1/auth/signup')
-        .set('X-Forwarded-For', `203.0.113.${i + 50}, 162.158.1.1, 10.0.1.2`)
+        .set('X-Forwarded-For', xff(blockedIp))
         .send({ email, password });
-      expect(res.status).toBe(200);
+
+      expect(blockedRes.status).toBe(429);
+      expect(blockedRes.body.error.code).toBe('RATE_LIMITED');
+      expect(blockedRes.body.error.message).toContain('account');
+      expect(blockedRes.header['retry-after']).toBeDefined();
+    } finally {
+      await redis.del(...keysToCleanup);
     }
-
-    // 6th request with same email hits the account rate limit
-    const blockedRes = await request(app)
-      .post('/api/v1/auth/signup')
-      .set('X-Forwarded-For', `203.0.113.99, 162.158.1.1, 10.0.1.2`)
-      .send({ email, password });
-
-    expect(blockedRes.status).toBe(429);
-    expect(blockedRes.body.error.code).toBe('RATE_LIMITED');
-    expect(blockedRes.body.error.message).toContain('account');
-    expect(blockedRes.header['retry-after']).toBeDefined();
   });
 
   it('redacts password and tokens from logs so no secrets appear in request logs', async () => {
@@ -342,10 +362,11 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
     const email = `test-signup-logging-${Date.now()}@example.com`;
     const password = 'SuperSecretPlainPassword_999!';
     const sensitiveBearer = 'Bearer super-secret-pre-existing-token';
+    const clientIp = `198.51.${Math.floor(Math.random() * 200) + 10}.${Math.floor(Math.random() * 200) + 10}`;
 
     const res = await request(app)
       .post('/api/v1/auth/signup')
-      .set('X-Forwarded-For', `203.0.113.88, 162.158.1.1, 10.0.1.2`)
+      .set('X-Forwarded-For', `${clientIp}, 162.158.1.1, 10.0.1.2`)
       .set('Authorization', sensitiveBearer)
       .set('Cookie', 'session_id=secret-cookie-val')
       .send({ email, password });
@@ -370,20 +391,21 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
 
     // Log line should include [REDACTED] and clientIp
     expect(fullLog).toContain('[REDACTED]');
-    expect(fullLog).toContain('"clientIp":"203.0.113.88"');
+    expect(fullLog).toContain(`"clientIp":"${clientIp}"`);
   });
 
   it('does not fail the sign-up response if email sending fails', async () => {
     const app = createTestApp();
     const email = `test-signup-failmail-${Date.now()}@example.com`;
     const password = 'ValidPassword123!';
+    const ip = `198.51.${Math.floor(Math.random() * 200) + 10}.${Math.floor(Math.random() * 200) + 10}`;
 
     // Force email transport to fail
     failEmailSend = true;
 
     const res = await request(app)
       .post('/api/v1/auth/signup')
-      .set('X-Forwarded-For', `203.0.113.77, 162.158.1.1, 10.0.1.2`)
+      .set('X-Forwarded-For', `${ip}, 162.158.1.1, 10.0.1.2`)
       .send({ email, password });
 
     // The HTTP response must still succeed

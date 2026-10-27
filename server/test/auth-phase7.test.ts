@@ -262,49 +262,56 @@ describe('Auth Phase 7: Password Reset Integration Tests (FR-AUTH-05, FR-AUTH-06
   it('3. confirm succeeds and the new password logs in while the old one fails', async () => {
     const { user, password: oldPassword } = await createTestUserWithSessions();
     const app = createTestApp();
+    const uniqueOctet = Math.floor(Math.random() * 200) + 10;
+    const clientIp = `198.51.${uniqueOctet}.193`;
+    const xff = `${clientIp}, 162.158.0.1, 10.0.0.1`;
 
-    // Request reset
-    await request(app)
-      .post('/api/v1/auth/password-reset/request')
-      .set('X-Forwarded-For', '203.0.113.193, 162.158.0.1, 10.0.0.1')
-      .send({ email: user.email });
+    try {
+      // Request reset
+      await request(app)
+        .post('/api/v1/auth/password-reset/request')
+        .set('X-Forwarded-For', xff)
+        .send({ email: user.email });
 
-    const token = emailQueue.capturedJobs[0].token;
-    const newPassword = 'BrandNewPassword999!';
+      const token = emailQueue.capturedJobs[0].token;
+      const newPassword = 'BrandNewPassword999!';
 
-    // Confirm reset
-    const confirmRes = await request(app)
-      .post('/api/v1/auth/password-reset/confirm')
-      .set('X-Forwarded-For', '203.0.113.193, 162.158.0.1, 10.0.0.1')
-      .send({ token, password: newPassword });
+      // Confirm reset
+      const confirmRes = await request(app)
+        .post('/api/v1/auth/password-reset/confirm')
+        .set('X-Forwarded-For', xff)
+        .send({ token, password: newPassword });
 
-    expect(confirmRes.status).toBe(200);
-    expect(confirmRes.body).toEqual({
-      data: {
-        message: 'Password has been reset',
-      },
-    });
-    expect(confirmRes.headers['cache-control']).toBe('no-store');
+      expect(confirmRes.status).toBe(200);
+      expect(confirmRes.body).toEqual({
+        data: {
+          message: 'Password has been reset',
+        },
+      });
+      expect(confirmRes.headers['cache-control']).toBe('no-store');
 
-    // Login with old password must fail with 401 UNAUTHENTICATED
-    const oldLoginRes = await request(app)
-      .post('/api/v1/auth/login')
-      .set('X-Forwarded-For', '203.0.113.193, 162.158.0.1, 10.0.0.1')
-      .send({ email: user.email, password: oldPassword });
+      // Login with old password must fail with 401 UNAUTHENTICATED
+      const oldLoginRes = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', xff)
+        .send({ email: user.email, password: oldPassword });
 
-    expect(oldLoginRes.status).toBe(401);
-    expect(oldLoginRes.body.error.code).toBe('UNAUTHENTICATED');
+      expect(oldLoginRes.status).toBe(401);
+      expect(oldLoginRes.body.error.code).toBe('UNAUTHENTICATED');
 
-    // Login with new password must succeed with 200 OK
-    const newLoginRes = await request(app)
-      .post('/api/v1/auth/login')
-      .set('X-Forwarded-For', '203.0.113.193, 162.158.0.1, 10.0.0.1')
-      .send({ email: user.email, password: newPassword });
+      // Login with new password must succeed with 200 OK
+      const newLoginRes = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', xff)
+        .send({ email: user.email, password: newPassword });
 
-    expect(newLoginRes.status).toBe(200);
-    expect(newLoginRes.body.data.accessToken).toBeDefined();
-    expect(newLoginRes.body.data.refreshToken).toBeDefined();
-    expect(newLoginRes.body.data.user.id).toBe(user.id);
+      expect(newLoginRes.status).toBe(200);
+      expect(newLoginRes.body.data.accessToken).toBeDefined();
+      expect(newLoginRes.body.data.refreshToken).toBeDefined();
+      expect(newLoginRes.body.data.user.id).toBe(user.id);
+    } finally {
+      await redis.del(`ratelimit:ip:login:${clientIp}`, `ratelimit:id:login:${user.email.toLowerCase()}`);
+    }
   });
 
   // 4. All sessions of the user are revoked, Redis keys exist, and old refresh tokens fail
@@ -548,32 +555,37 @@ describe('Auth Phase 7: Password Reset Integration Tests (FR-AUTH-05, FR-AUTH-06
   it('10. the reset rate limit returns 429 RATE_LIMITED', async () => {
     const { user } = await createTestUserWithSessions();
     const app = createTestApp();
+    const uniqueOctet = Math.floor(Math.random() * 200) + 10;
+    const clientIp = `198.51.${uniqueOctet}.200`;
+    const xff = `${clientIp}, 162.158.0.1, 10.0.0.1`;
 
     // Password reset rate limit is 5 per hour per email
     const key = `ratelimit:id:password_reset:${normalizeIdentifier(user.email)}`;
     // Pre-seed Redis key to 4
     await redis.set(key, '4', 'EX', 3600);
 
-    // 5th request succeeds
-    const fifthRes = await request(app)
-      .post('/api/v1/auth/password-reset/request')
-      .set('X-Forwarded-For', '203.0.113.200, 162.158.0.1, 10.0.0.1')
-      .send({ email: user.email });
+    try {
+      // 5th request succeeds
+      const fifthRes = await request(app)
+        .post('/api/v1/auth/password-reset/request')
+        .set('X-Forwarded-For', xff)
+        .send({ email: user.email });
 
-    expect(fifthRes.status).toBe(200);
+      expect(fifthRes.status).toBe(200);
 
-    // 6th request is blocked by rate limit
-    const sixthRes = await request(app)
-      .post('/api/v1/auth/password-reset/request')
-      .set('X-Forwarded-For', '203.0.113.200, 162.158.0.1, 10.0.0.1')
-      .send({ email: user.email });
+      // 6th request is blocked by rate limit
+      const sixthRes = await request(app)
+        .post('/api/v1/auth/password-reset/request')
+        .set('X-Forwarded-For', xff)
+        .send({ email: user.email });
 
-    expect(sixthRes.status).toBe(429);
-    expect(sixthRes.body.error.code).toBe('RATE_LIMITED');
-    expect(sixthRes.headers['retry-after']).toBeDefined();
-
-    // Clean up
-    await redis.del(key);
+      expect(sixthRes.status).toBe(429);
+      expect(sixthRes.body.error.code).toBe('RATE_LIMITED');
+      expect(sixthRes.headers['retry-after']).toBeDefined();
+    } finally {
+      // Clean up only this test's exact keys
+      await redis.del(key, `ratelimit:ip:password_reset:${clientIp}`);
+    }
   });
 
   // 11. Failing Redis write after commit still returns success and keeps database revoked
