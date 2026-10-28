@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.6 (audited against Spikes S1–S4, M0 deploy results, and decision records 0001–0022, see Appendix C) |
+| Version | 1.7 (audited against Spikes S1–S4, M0 deploy results, preview build retest, and decision records 0001–0023, see Appendix C) |
 | Owner | Angel |
 | Project | Final Graduation Task, Part 2, Mobile Task A |
 | Repo | `rota-mobile-app` (monorepo) |
@@ -191,7 +191,7 @@ rota-mobile-app/
 | Q-08 | What is the smallest card charge Flutterwave accepts? Prorated amounts can be a few cents. | **RESOLVED.** 100 cents ($1.00) completed and verified in test mode. (Test mode accepts sub-dollar amounts, but live rail minimum is not proven). The 100-cent ($1.00) minimum charge is locked as Rota's platform rule; smaller amounts carry forward (decision record 0015). | Angel |
 | Q-09 | Does the Owner count as a seat? | Yes (D-20). One constant, `OWNER_COUNTS_AS_SEAT`, flips it. | Facilitator |
 | Q-10 | Hosted email delivery on Render: outbound SMTP ports 25, 465, and 587 are blocked on free instances. Which SMTP provider reachable on an allowed port (or alternative route) should be selected at Milestone 1? | Pick an SMTP provider reachable on a port Render allows, keeping D-06 (decision record 0018). | Angel |
-| Q-11 | Why did a push not arrive on the S2 test device after the app was swiped away (battery settings or the dev client is unproven)? | Retest on a production or preview build at Milestone 1 before sign-off (decision record 0016). | Angel |
+| Q-11 | Why did a push not arrive on the S2 test device after the app was swiped away (battery settings or the dev client is unproven)? | **RESOLVED (PASS).** Retested on standalone preview build APK (`69083566-1307-4d95-902e-7e262a1fa2d8`). Swiped-away push arrived and tap routed to push screen under both Unrestricted and default Optimized battery modes (decision record 0023). The original S2 failure was not reproduced on a standalone build, so the dev client is the likely cause, but this was not isolated. | Angel |
 | Q-12 | When should a Neon read-only compute (read replica) be created to verify real read routing for DATABASE_READ_URL, SHARD_0_READ_URL, and SHARD_1_READ_URL before Milestone 6? | Create a Neon read replica before Milestone 6 and put its pooled address in the three READ variables (Neon free plan allows up to 3 per project, counting toward compute hours). | Angel |
 
 ---
@@ -1051,8 +1051,8 @@ Each milestone ends with a **Definition of Done**. Work in thin vertical slices.
 
 ### Milestone Spike Follow-ups and Gates
 
-- **M0 Follow-up**: Retest cold-start push delivery (S2) and cold-start deep-link token survival (S3) on a production or preview build APK (decision records 0016, 0017).
-- **M1 Gate**: Revisit email transport due to Render free SMTP port blocks (25, 465, 587); test the visible "Open Rota" fallback button on the landing page (decision records 0017, 0018).
+- **M0 Follow-up**: **RESOLVED (PASS).** Retested cold-start push delivery (S2/Q-11) and cold-start deep-link token survival (S3) on standalone preview build APK (`69083566-1307-4d95-902e-7e262a1fa2d8`); both succeeded end to end on physical Android device (decision records 0016, 0017, 0023).
+- **M1 Gate**: Revisit email transport due to Render free SMTP port blocks (25, 465, 587) (email transport was revisited. Brevo SMTP over port 2525 delivers from Render free (decision record 0021), and a real verification email from the live server reached an inbox on 2026-10-28 from a free Gmail sender address (decision record 0023)); visible "Open Rota" fallback button and 2-second delayed notice on landing page verified on physical device (decision records 0017, 0018, 0023).
 - **M4 Gate**: Implement plan for sleeping server in-process background workers and cron (evaluating external keep-alive ping, paid tier, or wake catch-up job); evaluate persistent Redis for BullMQ jobs due to Render Key Value being in-memory only (decision record 0018).
 - **M5 Gate**: Revisit Flutterwave webhook arrival at a sleeping server, relying on provider retries, idempotency, and reconciliation sweep on wake (decision record 0018).
 - **M6 Gate**: Create a Neon read replica compute before Milestone 6 and configure its pooled address in `DATABASE_READ_URL`, `SHARD_0_READ_URL`, and `SHARD_1_READ_URL` to prove read routing with separate read clients and read-your-own-writes (FR-SYS-01, FR-SYS-02).
@@ -1262,4 +1262,5 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.4 | 2026-10-24 | Add acceptance criteria to FR-AUTH-01 and FR-AUTH-05: expired or unknown one-time tokens return 410 TOKEN_USED with "This link is no longer valid"; record decision 0020 on EAS preview build timing before Phase 9; add sign-up rate limit row to Section 12.5 and FR-AUTH-06 (20/hr per IP, 5/hr per email, decision 0021). |
 | 1.5 | 2026-10-25 | Add acceptance criterion to FR-LINK-01: /l/magic opened without a token opens the app on the sign-in screen and does not show an error (decision record 0022). |
 | 1.6 | 2026-10-26 | Align Redis failure-mode rule with decision 0021: login, sign-up, magic link request, password reset request and payment routes fail closed (503), other routes fail open and log a warning. |
+| 1.7 | 2026-10-28 | Resolve Q-11 and M0 follow-ups (cold-start push delivery and cold-start deep-link token survival) following successful retest on EAS preview build APK (build id 69083566-1307-4d95-902e-7e262a1fa2d8); verify landing page fallback button and 2-second notice delay on physical device (decision record 0023). |
 
