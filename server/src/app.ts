@@ -6,6 +6,7 @@ import { logger, REDACTED_PATHS, sanitizeUrl } from './lib/logger.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { healthRouter } from './routes/health.js';
+import { landingRouter } from './routes/landing.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { generalIpRateLimit } from './middleware/rateLimit.js';
 
@@ -60,6 +61,7 @@ export function createApp(): Express {
   app.use(express.json({ limit: '100kb' }));
 
   // Routes
+  app.use('/l', landingRouter);
   app.use(healthRouter);
   app.use('/api/v1/auth', authRouter);
 
