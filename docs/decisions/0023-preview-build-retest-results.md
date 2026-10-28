@@ -60,6 +60,10 @@ Per decision 0020, an EAS preview build (standalone APK) was built to execute th
 | **S3** | Real Brevo verification email in Gmail | Emailed link opens app on `/magic` with token | Opened directly on `/magic`, 43 chars | **PASS** |
 | **0017** | Fallback button & delayed notice | Chrome prompt, button opens app, 2s notice delay | Button opens app; notice delayed 2s | **PASS** |
 
+## Decision
+
+No onboarding battery prompt is added, because swiped-away push delivery worked under Android's default Optimized setting. This closes the proposal in decision 0016 that was never applied to the PRD. Revisit it if testers on other phone makers miss pushes.
+
 ## Limits of this Evidence
 
 1. **Device Diversity**: Retest was conducted on a single physical Android device and OS version. Devices with highly aggressive proprietary OEM battery managers (such as Xiaomi MIUI/HyperOS, Huawei EMUI, or Samsung OneUI app suspension) have not been tested.
