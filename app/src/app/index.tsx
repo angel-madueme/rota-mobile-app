@@ -1,11 +1,12 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Link } from 'expo-router';
+import { isSpikesEnabled } from '../config/env';
 
 export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Rota</Text>
-      {__DEV__ && (
+      {isSpikesEnabled() && (
         <>
           <Link href="/spike-push" style={styles.link}>
             Push spike
