@@ -27,6 +27,12 @@ export function createAuthRouter(
     ? (Array.isArray(customAuthChain) ? customAuthChain : [customAuthChain])
     : requireAuthChain();
 
+  // Set Cache-Control: no-store once at router level for every response under /api/v1/auth
+  router.use((_req: Request, res: Response, next: NextFunction): void => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
   /**
    * POST /auth/signup (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)
    * Public endpoint, rate limited by IP (20/hr) and email (5/hr).
@@ -64,7 +70,6 @@ export function createAuthRouter(
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {
         const result = await service.login(req.body);
-        res.setHeader('Cache-Control', 'no-store');
         res.status(200).json({
           data: result,
         });
@@ -108,7 +113,6 @@ export function createAuthRouter(
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {
         const result = await service.verifyMagicLink(req.body);
-        res.setHeader('Cache-Control', 'no-store');
         res.status(200).json({
           data: result,
         });
@@ -131,7 +135,6 @@ export function createAuthRouter(
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {
         const result = await service.refresh(req.body);
-        res.setHeader('Cache-Control', 'no-store');
         res.status(200).json({
           data: result,
         });
@@ -163,7 +166,6 @@ export function createAuthRouter(
         }
 
         await service.revokeSession(req.auth.sessionId);
-        res.setHeader('Cache-Control', 'no-store');
         res.status(200).json({
           data: {
             message: 'Logged out',
@@ -197,7 +199,6 @@ export function createAuthRouter(
         }
 
         await service.revokeAllUserSessions(req.auth.userId);
-        res.setHeader('Cache-Control', 'no-store');
         res.status(200).json({
           data: {
             message: 'Logged out of all devices',
@@ -246,7 +247,6 @@ export function createAuthRouter(
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {
         const result = await service.confirmPasswordReset(req.body);
-        res.setHeader('Cache-Control', 'no-store');
         res.status(200).json({
           data: result,
         });
@@ -260,5 +260,3 @@ export function createAuthRouter(
 }
 
 export const authRouter = createAuthRouter();
-
-

@@ -9,9 +9,12 @@ declare global {
   }
 }
 
+export const VALID_REQUEST_ID_REGEX = /^[A-Za-z0-9._-]{1,64}$/;
+
 export function requestIdMiddleware(req: Request, res: Response, next: NextFunction): void {
   const incomingId = req.header('x-request-id');
-  const reqId = incomingId && incomingId.trim().length > 0 ? incomingId : nanoid();
+  const trimmed = incomingId ? incomingId.trim() : '';
+  const reqId = trimmed && VALID_REQUEST_ID_REGEX.test(trimmed) ? trimmed : nanoid();
   req.id = reqId;
   res.setHeader('X-Request-Id', reqId);
   next();
