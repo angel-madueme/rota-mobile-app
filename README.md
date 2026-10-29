@@ -28,3 +28,6 @@ Run all typechecks, linting, and tests across the monorepo:
 npm run check
 ```
 
+## Documentation
+
+- [API Contract (Milestone 1)](docs/API-CONTRACT.md): As-built specification for authentication, health probe, and landing routes.
