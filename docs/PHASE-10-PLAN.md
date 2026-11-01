@@ -1,0 +1,231 @@
+# Phase 10: Mobile Authentication & Foundation Plan of Record
+
+| | |
+|---|---|
+| Status | Approved Plan of Record |
+| Date | 2026-11-01 |
+| Scope | Mobile App (`/app`) Authentication, Theme, Components, and Session Lifecycle |
+| Precedence | `docs/PRD.md` and `docs/API-CONTRACT.md` are the source of truth. |
+
+---
+
+## Plain-Language Summary
+
+Authentication on mobile connects your phone securely to the backend without making you re-type passwords all the time. When you sign up or log in, the server returns a 15-minute access token and a 30-day refresh token. The app saves these into the phone's encrypted hardware vault (`expo-secure-store`), never in regular storage. A central API client automatically includes your access token on every request, and silently uses the refresh token to get a new one before the old one expires. If an email link is clicked—whether for a magic sign-in or a password reset—Android opens the app directly via custom scheme deep links (`rota://`), taking you straight to the right screen. If a token is ever stolen, reused, or expired, or when a user logs out, the app immediately purges all tokens from secure storage, resets the auth store, and clears the TanStack Query cache (including any persisted cache).
+
+---
+
+## 1. Screens & Navigation
+
+Every screen required for Milestone 1 authentication:
+
+### 1.1 Welcome Screen (`/welcome`)
+- **Route Name**: `/welcome` (or unauthenticated index)
+- **Purpose**: Brand introduction and primary entry point offering options to sign up or log in.
+- **API Call**: None.
+- **States**:
+  - *Loading*: Static presentation, no loading state.
+  - *Error*: None.
+  - *Success*: Tapping "Create an account" navigates to `/signup`; tapping "Log in" navigates to `/login`.
+- **API Contract Error Codes**: None.
+
+### 1.2 Sign-Up Screen (`/signup`)
+- **Route Name**: `/signup`
+- **Purpose**: Account creation with email and password adhering to the minimum 10-character policy.
+- **API Call**: `POST /api/v1/auth/signup` with body `{ email, password }`.
+- **Password Checklist**: Interactive checklist item directly beneath the password field: `[✓] At least 10 characters` that dynamically turns green once 10 characters are entered (Decision: Option A; PRD FR-AUTH-01).
+- **States**:
+  - *Loading*: Submit button disabled with loading indicator ("Creating account…").
+  - *Error*: Inline field validation or top banner.
+  - *Success*: Navigates to Check-Your-Email screen (`/check-email?email=...&context=signup`).
+- **API Contract Error Codes**:
+  - `400 VALIDATION_ERROR`: Malformed email, password < 10 or > 128 characters, or unrecognized fields.
+  - `413 VALIDATION_ERROR`: Request body exceeds 100kb.
+  - `429 RATE_LIMITED`: Exceeded 20 requests/hour per IP or 5 requests/hour per email; displays `Retry-After` delay.
+  - `503 INTERNAL`: Redis offline (fail-closed); shows service temporarily unavailable with retry option.
+  - `500 INTERNAL`: Unhandled server exception.
+
+### 1.3 Sign-In Screen (`/login`)
+- **Route Name**: `/login` (replaces temporary diagnostic screen)
+- **Purpose**: Authenticate existing users via email and password; provides links to "Email me a link" action, forgot password, and sign-up.
+- **Actions**: "Email me a link" is an in-place action/mode on `/login` (not a separate route), which dispatches `POST /api/v1/auth/magic-link` with `{ email }` and navigates to `/check-email?email=...&context=magic`.
+- **API Call**: `POST /api/v1/auth/login` with body `{ email, password, deviceId? }`.
+- **States**:
+  - *Loading*: Submit button disabled with loading indicator ("Logging in…").
+  - *Error*: Inline alert displaying "Email or password is incorrect" (never reveals whether the email exists).
+  - *Success*: Persists `accessToken`, `refreshToken`, and `user` object in `expo-secure-store`; transitions to authenticated Home screen (`/home`).
+- **API Contract Error Codes**:
+  - `401 UNAUTHENTICATED`: Invalid credentials ("Email or password is incorrect").
+  - `403 EMAIL_NOT_VERIFIED`: Correct password on unverified email; navigates directly to `/verify-email-needed`.
+  - `400 VALIDATION_ERROR`: Malformed inputs or unexpected fields.
+  - `413 VALIDATION_ERROR`: Request body exceeds 100kb.
+  - `429 RATE_LIMITED`: Exceeded 10 requests/15min per IP or 5 requests/15min per email; shows retry delay.
+  - `503 INTERNAL`: Redis offline (fail-closed); service temporarily unavailable with retry.
+  - `500 INTERNAL`: Unhandled server exception.
+
+### 1.4 Check-Your-Email Screen (`/check-email`)
+- **Route Name**: `/check-email`
+- **Purpose**: Confirm link dispatch after sign-up, magic link request, or password reset request. Offers "Open email app", "Resend link", and "Use different email".
+- **Resend Rule**: Resend never calls `signup`, because the mobile app does not keep passwords in memory or storage. Resend uses:
+  - For `signup` and `verify` contexts: `POST /api/v1/auth/magic-link` with `{ email }`.
+  - For `reset` context: `POST /api/v1/auth/password-reset/request` with `{ email }`.
+- **States**:
+  - *Loading*: "Resend link" button disabled with spinner.
+  - *Error*: Banner alert if resend fails (e.g. rate limit).
+  - *Success*: Toast confirming "New link sent to {email}".
+- **API Contract Error Codes**: `400 VALIDATION_ERROR`, `413 VALIDATION_ERROR`, `429 RATE_LIMITED`, `503 INTERNAL`, `500 INTERNAL`.
+
+### 1.5 Verify-Email-Needed Screen (`/verify-email-needed`)
+- **Route Name**: `/verify-email-needed`
+- **Purpose**: Shown when sign-in returns `403 EMAIL_NOT_VERIFIED`.
+- **Design**: Composed using `AuthLayout` with an informative warning `Alert`: *"Please verify your email before logging in"*, displaying the prefilled email, an "Email me a sign-in link" button, and a "Back to log in" button (Decision: Option A).
+- **API Call**: `POST /api/v1/auth/magic-link` with body `{ email }`.
+- **States**:
+  - *Loading*: Button disabled with loading indicator.
+  - *Error*: Banner alert if rate-limited or unavailable.
+  - *Success*: Navigates to `/check-email?email=...&context=magic`.
+- **API Contract Error Codes**: `400 VALIDATION_ERROR`, `413 VALIDATION_ERROR`, `429 RATE_LIMITED`, `503 INTERNAL`, `500 INTERNAL`.
+
+### 1.6 Magic Link / Verification Deep-Link Screen (`/magic`)
+- **Route Name**: `/magic` (replaces temporary diagnostic screen)
+- **Purpose**: Custom scheme deep-link target (`rota://magic?token=...`). Consumes one-time `MAGIC` (15m) or `VERIFY_EMAIL` (24h) token, marks email verified, establishes session, and logs the user in.
+- **Signed-In Guard**: If opened while already signed in, the link is **not** redeemed. The app navigates to `/home` and leaves the token unused. It never switches accounts silently.
+- **Tokenless Fallback**: Tokenless `rota://login` (via `/l/magic` per Decision 0022) navigates directly to `/login`.
+- **API Call**: `POST /api/v1/auth/magic-link/verify` with body `{ token, deviceId? }`.
+- **States**:
+  - *Loading*: Full-screen `CircularProgress` with "Signing you in…".
+  - *Error*: `EmptyState` with `icon="link_off"` and title "This link is no longer valid", plus action buttons "Send a new link" and "Back to log in".
+  - *Success*: Saves tokens and user object in `expo-secure-store`; navigates to `/home`.
+- **API Contract Error Codes**:
+  - `410 TOKEN_USED`: Expired, unknown, or previously consumed token ("This link is no longer valid").
+  - `400 VALIDATION_ERROR`: Missing or malformed token string.
+  - `413 VALIDATION_ERROR`: Payload exceeds 100kb.
+  - `429 RATE_LIMITED`: Global IP rate limit exceeded (300 req/min).
+  - `500 INTERNAL`: Unhandled server exception.
+
+### 1.7 Password Reset Request Screen (`/forgot-password`)
+- **Route Name**: `/forgot-password`
+- **Purpose**: Request an emailed password reset link.
+- **API Call**: `POST /api/v1/auth/password-reset/request` with body `{ email }`.
+- **States**:
+  - *Loading*: Button disabled with loading indicator.
+  - *Error*: Banner alert if rate-limited or server unavailable.
+  - *Success*: Navigates to `/check-email?email=...&context=reset`.
+- **API Contract Error Codes**: `400 VALIDATION_ERROR`, `413 VALIDATION_ERROR`, `429 RATE_LIMITED`, `503 INTERNAL`, `500 INTERNAL`.
+
+### 1.8 Password Reset Confirm Deep-Link Screen (`/reset`)
+- **Route Name**: `/reset` (replaces temporary diagnostic screen)
+- **Purpose**: Custom scheme deep-link target (`rota://reset?token=...`). Allows the user to enter and confirm a new password.
+- **API Call**: `POST /api/v1/auth/password-reset/confirm` with body `{ token, password }` (per `docs/API-CONTRACT.md` Section 5.9; note field name is `password`, not `newPassword`).
+- **States**:
+  - *Loading*: "Save password" button disabled with spinner.
+  - *Error*: Displays "This link is no longer valid" on token invalidity (`410 TOKEN_USED`), or shows field error if passwords do not match or are < 10 characters.
+  - *Success*: User is **not** logged in (sessions revoked); wipes any local tokens, clears query caches, and navigates to `/login` with success banner: "Password updated. Log in with your new password."
+- **API Contract Error Codes**:
+  - `410 TOKEN_USED`: Expired or reused reset token ("This link is no longer valid").
+  - `400 VALIDATION_ERROR`: Password < 10 or > 128 characters, or missing/invalid token.
+  - `413 VALIDATION_ERROR`: Payload exceeds 100kb.
+  - `429 RATE_LIMITED`: Rate limit exceeded.
+  - `500 INTERNAL`: Unhandled server exception.
+
+### 1.9 Signed-In Placeholder Screen with Logout (`/home`)
+- **Route Name**: `/home`
+- **Purpose**: Milestone 1 authenticated home placeholder confirming session validity (Decision: Option A). Displays authenticated User ID nanoid, email address, active session status badge, and provides "Log out" (current device) and "Log out of all devices" actions.
+- **API Calls**:
+  - `POST /api/v1/auth/logout` with body `{}` and header `Authorization: Bearer <accessToken>`.
+  - `POST /api/v1/auth/logout-all` with body `{}` and header `Authorization: Bearer <accessToken>`.
+- **States**:
+  - *Loading*: Button disabled with loading spinner while logout is in flight.
+  - *Error*: If server returns an error, the app still clears local secure storage and TanStack query cache, and redirects to `/welcome`.
+  - *Success*: Tokens deleted, query caches purged, memory state cleared, navigates to `/welcome`.
+- **API Contract Error Codes**:
+  - `401 UNAUTHENTICATED`: Token expired or revoked; purges local tokens and redirects to sign-in.
+  - `429 RATE_LIMITED`: Rate limited.
+  - `500 INTERNAL`: Server error.
+
+---
+
+## 2. Design System Alignment & User Decisions
+
+### 2.1 Design Tokens Ported
+- Colors: `tokens/colors.css` (full light and dark palettes, brand cyan `#0EACCC`, AX-01 and AX-02 exceptions preserved).
+- Typography: 15 roles, Plus Jakarta Sans bundled `.ttf` files.
+- Spacing, Shape, Elevation, Motion from design system tokens.
+
+### 2.2 User Decisions Recorded
+1. **Password Checklist**: **Option A** — An active checklist item directly beneath the password field: `[✓] At least 10 characters` that dynamically turns green once 10 characters are entered (PRD FR-AUTH-01).
+2. **Verify-Email-Needed Screen**: **Option A** — Compose using `AuthLayout` with an informative warning `Alert`: *"Please verify your email before logging in"*, displaying the prefilled email, an "Email me a sign-in link" button, and "Back to log in" button.
+3. **Signed-In Milestone 1 Placeholder**: **Option A** — Dedicated `/home` screen displaying User ID nanoid, email address, session status badge, and "Log out" / "Log out of all devices" buttons.
+4. **Tokenless Magic Link Mapping**: **Option A** — Map `rota://login` directly to `/login` (per Decision 0022).
+
+---
+
+## 3. Sub-Phase Structure
+
+```mermaid
+flowchart TD
+    A["Sub-Phase 10a-1:<br/>Theme & Base Components"] --> B["Sub-Phase 10a-2:<br/>Auth Storage, QueryClient & API Client"]
+    B --> C["Sub-Phase 10b:<br/>Primary Auth Screens"]
+    C --> D["Sub-Phase 10c:<br/>Deep Links & Token Redemption"]
+    D -.-> E["Phase 11:<br/>Full Test Matrix & Milestone 1 Evidence"]
+```
+
+### Sub-Phase 10a-1: Theme & Base Components (Current)
+- Port design system tokens to React Native: `app/src/theme/tokens.ts`, `colors.ts`, `typography.ts`, `spacing.ts`, `shape.ts`, `elevation.ts`, `theme.ts`, `useTheme.ts`.
+- Port base components:
+  - `app/src/components/core/Icon.tsx` (Material Symbols Outlined, glyph-to-codepoint map, bundled `.ttf`).
+  - `app/src/components/actions/Button.tsx` (filled, tonal, elevated, outlined, text; AX-01 preserved).
+  - `app/src/components/inputs/TextField.tsx` (outlined, filled, password show/hide toggle; AX-02 preserved).
+  - `app/src/components/navigation/TopAppBar.tsx` (small, nav icon, actions).
+  - `app/src/components/feedback/Alert.tsx` (success, warning, error, info tones).
+  - `app/src/components/feedback/EmptyState.tsx` (neutral, primary, error tones with icon, title, copy, actions).
+  - `app/src/components/feedback/CircularProgress.tsx` (indeterminate and determinate spinner).
+- Bundle fonts: Plus Jakarta Sans (Regular 400, SemiBold 600) and Material Symbols Outlined `.ttf` files in `app/assets/fonts/`. No network fonts.
+- Component showcase route behind `isSpikesEnabled()` (accessible for testing, removed before production build).
+- Tests: Theme token verification test and component render tests.
+- *Strict constraint*: Do not install `expo-secure-store` or `zustand` in 10a-1.
+
+### Sub-Phase 10a-2: Auth Storage, QueryClient & API Client
+- Install pre-approved libraries: `expo-secure-store` and `zustand`.
+- Setup central `QueryClient` (`app/src/lib/queryClient.ts`) with clear helper (`clearQueryClient()`).
+- Build `app/src/lib/secureStore.ts`: token and user storage in encrypted vault; no `AsyncStorage` for tokens.
+- Build `app/src/lib/apiClient.ts`:
+  - Request envelope `{ data }` / `{ error: { code, message } }`.
+  - `X-Request-Id` reflection and propagation.
+  - Single-flight refresh mutex with queuing.
+  - Refresh exclusion on auth routes (login, refresh, magic verify).
+  - Complete cache clearance (`clearQueryClient()` + `secureStore.clear()`) on `TOKEN_REUSED`, refresh failure, or logout.
+- Build `app/src/lib/authStore.ts` (Zustand auth session state).
+- Tests: `secureStore.test.ts`, `apiClient.test.ts`, `authStore.test.ts`.
+
+### Sub-Phase 10b: Primary Auth Screens
+- Implement screens:
+  - `app/src/app/welcome.tsx`
+  - `app/src/app/signup.tsx` (with password checklist Option A)
+  - `app/src/app/login.tsx` (replaces diagnostic screen; includes "Email me a link" action)
+  - `app/src/app/check-email.tsx` (resend calls `magic-link` or `password-reset/request`, never `signup`)
+  - `app/src/app/verify-email-needed.tsx` (Option A layout)
+  - `app/src/app/forgot-password.tsx`
+  - `app/src/app/home.tsx` (Option A signed-in placeholder with logout and logout-all)
+- Navigation stack update in `app/src/app/_layout.tsx` and auth gate in `app/src/app/index.tsx`.
+- Tests: Render and interaction tests for each screen.
+
+### Sub-Phase 10c: Deep Links & Live Token Redemption
+- Live token redemption replacing diagnostic screens:
+  - `app/src/app/magic.tsx`: Redeems token via `POST /api/v1/auth/magic-link/verify`. If already signed in, leaves token unused and stays on `/home`. Tokenless opens `/login`.
+  - `app/src/app/reset.tsx`: Redeems token and sets new password via `POST /api/v1/auth/password-reset/confirm` sending `{ token, password }`. Wipes local sessions, clears query cache, and redirects to `/login`.
+- Deep linking integration (`expo-linking` handler for `rota://magic` and `rota://reset`).
+- Tests: Deep link parsing, token redemption mock, cold-start handling.
+
+---
+
+## 4. Security & Architecture Checklist
+
+| Rule | Implementation Mechanism | Verification |
+|---|---|---|
+| **Tokens strictly in `expo-secure-store`** | `secureStore.ts` uses `SecureStore.setItemAsync` for `accessToken`, `refreshToken`, and user object. | Grep across `/app` asserts 0 occurrences of `AsyncStorage` referencing tokens (Rule N-10, PRD FR-AUTH-02). |
+| **Purge on `TOKEN_REUSED` & Logout** | On `TOKEN_REUSED`, refresh failure, logout, or logout-all: `secureStore.clear()`, `authStore.reset()`, and `queryClient.clear()` + persisted query cache purge. | Unit tests in `apiClient.test.ts` and `homeLogout.test.tsx`. |
+| **No refresh after 401 on auth routes** | `apiClient.ts` blocks refresh when a 401 originates from `/auth/login`, `/auth/refresh`, or `/auth/magic-link/verify`. | Unit test asserts refresh handler is never invoked for auth endpoints. |
+| **Single-flight refresh mutex** | A shared `refreshPromise` serializes refresh requests. Concurrent 401s queue behind the same in-flight refresh. | Concurrency unit test asserts exactly one `POST /auth/refresh` is dispatched. |
+| **No token leaks in logs** | Sensitive headers (`Authorization`), token query params, and body passwords are scrubbed before logging. | Logger unit test verifies redaction. |
+| **Approved dependencies only** | Only pre-approved packages from AGENTS.md §5.1 are installed. No unapproved packages (e.g. Sentry RN, `@expo-google-fonts/*`). | Verified in `package.json` review. |
