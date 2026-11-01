@@ -8,6 +8,9 @@ export default function HomeScreen() {
       <Text style={styles.title}>Rota</Text>
       {isSpikesEnabled() && (
         <>
+          <Link href={'/showcase' as any} style={styles.link}>
+            Component showcase (10a-1)
+          </Link>
           <Link href="/spike-push" style={styles.link}>
             Push spike
           </Link>

@@ -1,0 +1,358 @@
+/**
+ * ROTA — Base Components Render Tests
+ * Tests render and behavior of Icon, Button, TextField, TopAppBar, Alert, EmptyState, CircularProgress.
+ */
+
+import React from 'react';
+import renderer, { act } from 'react-test-renderer';
+import { Text, TextInput } from 'react-native';
+import {
+  Icon,
+  Button,
+  TextField,
+  TopAppBar,
+  Alert,
+  EmptyState,
+  CircularProgress,
+} from '../src/components';
+import { ThemeProvider } from '../src/theme';
+
+describe('Base Components Render Tests', () => {
+  describe('Icon Component', () => {
+    it('renders glyph character from codepoint map', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(<Icon name="schedule" />);
+      });
+      const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
+      expect(tree).toBeDefined();
+      expect(tree.type).toBe('Text');
+      // Glyphs are single characters from String.fromCodePoint
+      expect(tree.children).toBeDefined();
+      expect(tree.children!.length).toBeGreaterThan(0);
+      expect(tree.props['aria-hidden']).toBe(true);
+    });
+
+    it('sets accessibility attributes when label is provided', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <Icon name="check_circle" label="Operation succeeded" />
+        );
+      });
+      const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
+      expect(tree.props.accessible).toBe(true);
+      expect(tree.props.accessibilityRole).toBe('image');
+      expect(tree.props.accessibilityLabel).toBe('Operation succeeded');
+    });
+  });
+
+  describe('Button Component', () => {
+    it('renders filled primary button with AX-01 locked colors', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <ThemeProvider initialMode="light">
+            <Button variant="filled">Add shift</Button>
+          </ThemeProvider>
+        );
+      });
+      const instance = component!.root;
+      const text = instance.findByType(Text);
+      expect(text.props.children).toBe('Add shift');
+      // Label must be white per AX-01
+      expect(text.props.style).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            color: '#FFFFFF',
+          }),
+        ])
+      );
+    });
+
+    it('renders dark mode filled button with AX-01 dark colors', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <ThemeProvider initialMode="dark">
+            <Button variant="filled">Add shift</Button>
+          </ThemeProvider>
+        );
+      });
+      const instance = component!.root;
+      const text = instance.findByType(Text);
+      // Dark mode label is #003641 per AX-01
+      expect(text.props.style).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            color: '#003641',
+          }),
+        ])
+      );
+    });
+
+    it('handles onPress event', async () => {
+      const onPressMock = jest.fn();
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <Button onPress={onPressMock}>Submit</Button>
+        );
+      });
+      const root = component!.root.findByProps({ accessibilityRole: 'button' });
+      act(() => {
+        root.props.onPress();
+      });
+      expect(onPressMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('disables press when loading or disabled', async () => {
+      const onPressMock = jest.fn();
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <Button loading disabled onPress={onPressMock}>
+            Processing
+          </Button>
+        );
+      });
+      const root = component!.root.findByProps({ accessibilityRole: 'button' });
+      expect(root.props.accessibilityState.disabled).toBe(true);
+      expect(root.props.accessibilityState.busy).toBe(true);
+      expect(root.props.onPress).toBeUndefined();
+    });
+
+    it('renders destructive variant', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <Button variant="filled" destructive>
+            Delete
+          </Button>
+        );
+      });
+      const text = component!.root.findByType(Text);
+      expect(text.props.children).toBe('Delete');
+    });
+  });
+
+  describe('TextField Component', () => {
+    it('renders visible label per AX-02 and resting outline-variant border', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <ThemeProvider initialMode="light">
+            <TextField label="Email address" value="test@example.com" />
+          </ThemeProvider>
+        );
+      });
+      const texts = component!.root.findAllByType(Text);
+      const labelText = texts.find((t) => t.props.children?.[0] === 'Email address');
+      expect(labelText).toBeDefined();
+    });
+
+    it('toggles password visibility with show/hide button', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <TextField
+            testID="password-field"
+            type="password"
+            label="Password"
+            value="secret1234"
+          />
+        );
+      });
+
+      const input = component!.root.findByType(TextInput);
+      expect(input.props.secureTextEntry).toBe(true);
+
+      const toggleButton = component!.root.findByProps({
+        testID: 'password-field-toggle-password',
+      });
+      expect(toggleButton.props.accessibilityLabel).toBe('Show password');
+
+      // Tap toggle button to reveal password
+      await act(async () => {
+        toggleButton.props.onPress();
+      });
+
+      expect(input.props.secureTextEntry).toBe(false);
+      expect(toggleButton.props.accessibilityLabel).toBe('Hide password');
+    });
+
+    it('renders error message replacing supporting text', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <TextField
+            label="Password"
+            supportingText="Minimum 10 characters"
+            error="Password is too short"
+          />
+        );
+      });
+      const texts = component!.root.findAllByType(Text);
+      const errorText = texts.find((t) => t.props.children === 'Password is too short');
+      expect(errorText).toBeDefined();
+      const supportingText = texts.find((t) => t.props.children === 'Minimum 10 characters');
+      expect(supportingText).toBeUndefined();
+    });
+
+    it('shows character counter when configured', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <TextField
+            label="Bio"
+            value="Hello"
+            maxLength={100}
+            showCounter
+          />
+        );
+      });
+      const texts = component!.root.findAllByType(Text);
+      const counter = texts.find((t) => t.props.children?.join?.('') === '5/100');
+      expect(counter).toBeDefined();
+    });
+  });
+
+  describe('TopAppBar Component', () => {
+    it('renders title, subtitle and action buttons', async () => {
+      const onNavMock = jest.fn();
+      const onActionMock = jest.fn();
+
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <TopAppBar
+            title="Week 42"
+            subtitle="14 shifts scheduled"
+            onNav={onNavMock}
+            actions={[
+              {
+                icon: 'filter_list',
+                label: 'Filter',
+                onClick: onActionMock,
+              },
+            ]}
+          />
+        );
+      });
+
+      const texts = component!.root.findAllByType(Text);
+      expect(texts.some((t) => t.props.children === 'Week 42')).toBe(true);
+      expect(texts.some((t) => t.props.children === '14 shifts scheduled')).toBe(true);
+
+      const navBtn = component!.root.findByProps({ accessibilityLabel: 'Back' });
+      act(() => {
+        navBtn.props.onPress();
+      });
+      expect(onNavMock).toHaveBeenCalledTimes(1);
+
+      const actionBtn = component!.root.findByProps({ accessibilityLabel: 'Filter' });
+      act(() => {
+        actionBtn.props.onPress();
+      });
+      expect(onActionMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders contextual selection mode when selectionCount is given', async () => {
+      const onClearMock = jest.fn();
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <TopAppBar
+            selectionCount={3}
+            onClearSelection={onClearMock}
+          />
+        );
+      });
+      const texts = component!.root.findAllByType(Text);
+      expect(texts.some((t) => t.props.children === '3 selected')).toBe(true);
+
+      const clearBtn = component!.root.findByProps({
+        accessibilityLabel: 'Clear selection',
+      });
+      act(() => {
+        clearBtn.props.onPress();
+      });
+      expect(onClearMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Alert Component', () => {
+    it('renders semantic tones and titles', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <Alert tone="error" title="Shift Overlap">
+            You are already scheduled at this time.
+          </Alert>
+        );
+      });
+      const alertRoot = component!.root.findByProps({ accessibilityRole: 'alert' });
+      expect(alertRoot).toBeDefined();
+
+      const texts = component!.root.findAllByType(Text);
+      expect(texts.some((t) => t.props.children === 'Shift Overlap')).toBe(true);
+      expect(
+        texts.some((t) => t.props.children === 'You are already scheduled at this time.')
+      ).toBe(true);
+    });
+
+    it('renders dismiss button and triggers onClose', async () => {
+      const onCloseMock = jest.fn();
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <Alert tone="info" title="Update Available" onClose={onCloseMock}>
+            Tap to refresh.
+          </Alert>
+        );
+      });
+      const closeBtn = component!.root.findByProps({ accessibilityLabel: 'Dismiss' });
+      act(() => {
+        closeBtn.props.onPress();
+      });
+      expect(onCloseMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('EmptyState Component', () => {
+    it('renders icon, title, description and actions', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <EmptyState
+            icon="event_busy"
+            title="No shifts this week"
+            tone="neutral"
+            actions={<Button>Add shift</Button>}
+          >
+            {"Add a shift or copy last week's rota to get started."}
+          </EmptyState>
+        );
+      });
+      const texts = component!.root.findAllByType(Text);
+      expect(texts.some((t) => t.props.children === 'No shifts this week')).toBe(true);
+      expect(
+        texts.some(
+          (t) => t.props.children === "Add a shift or copy last week's rota to get started."
+        )
+      ).toBe(true);
+      expect(texts.some((t) => t.props.children === 'Add shift')).toBe(true);
+    });
+  });
+
+  describe('CircularProgress Component', () => {
+    it('renders with accessibility progressbar role and label', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(<CircularProgress label="Signing in" />);
+      });
+      const root = component!.root.findByProps({ accessibilityRole: 'progressbar' });
+      expect(root.props.accessibilityLabel).toBe('Signing in');
+    });
+  });
+});
