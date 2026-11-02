@@ -5,10 +5,11 @@
  */
 
 import React, { useState } from 'react';
-import { ScrollView, View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { isSpikesEnabled } from '../config/env';
 import { useTheme } from '../theme';
+import { Screen } from '../components/layout/Screen';
 import { Icon } from '../components/core/Icon';
 import { Button } from '../components/actions/Button';
 import { TextField } from '../components/inputs/TextField';
@@ -42,328 +43,313 @@ export default function ComponentShowcaseScreen() {
   };
 
   return (
-    <View
-      style={[
-        styles.screen,
-        { backgroundColor: theme.colors.background },
+    <Screen
+      topAppBar={
+        <TopAppBar
+          title="Component Showcase"
+          subtitle={`Theme: ${mode} (${isDark ? 'Dark' : 'Light'})`}
+          onNav={() => router.back()}
+          actions={[
+            {
+              icon: isDark ? 'light_mode' : 'dark_mode',
+              label: 'Toggle theme',
+              onPress: toggleThemeMode,
+            },
+          ]}
+        />
+      }
+      scrollable
+      baseBottomPadding={40}
+      contentContainerStyle={[
+        styles.content,
+        { padding: theme.spacing.screenPadding },
       ]}
     >
-      <TopAppBar
-        title="Component Showcase"
-        subtitle={`Theme: ${mode} (${isDark ? 'Dark' : 'Light'})`}
-        onNav={() => router.back()}
-        actions={[
-          {
-            icon: isDark ? 'light_mode' : 'dark_mode',
-            label: 'Toggle theme',
-            onPress: toggleThemeMode,
-          },
-        ]}
-      />
-
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { padding: theme.spacing.screenPadding },
-        ]}
-      >
-        {/* Theme mode switcher banner */}
-        <View style={styles.section}>
-          <Text
-            style={[
-              styles.sectionTitle,
-              {
-                fontFamily: theme.typography.titleLarge.fontFamily,
-                fontSize: theme.typography.titleLarge.fontSize,
-                color: theme.colors.onBackground,
-              },
-            ]}
-          >
-            Theme Mode
-          </Text>
-          <View style={styles.row}>
-            <Button
-              variant={mode === 'light' ? 'filled' : 'outlined'}
-              size="small"
-              onPress={() => setMode('light')}
-            >
-              Light
-            </Button>
-            <Button
-              variant={mode === 'dark' ? 'filled' : 'outlined'}
-              size="small"
-              onPress={() => setMode('dark')}
-            >
-              Dark
-            </Button>
-            <Button
-              variant={mode === 'system' ? 'filled' : 'outlined'}
-              size="small"
-              onPress={() => setMode('system')}
-            >
-              System ({isDark ? 'Dark' : 'Light'})
-            </Button>
-          </View>
-        </View>
-
-        {/* Brand and Exceptions Callout */}
-        <View style={styles.section}>
-          <Alert
-            tone="info"
-            title="Design System & Exceptions Active"
-          >
-            Preserves AX-01 (filled cyan button with white text) and AX-02 (resting outline-variant borders with visible labels).
-          </Alert>
-        </View>
-
-        {/* Buttons Section */}
-        <View style={styles.section}>
-          <Text
-            style={[
-              styles.sectionTitle,
-              {
-                fontFamily: theme.typography.titleLarge.fontFamily,
-                fontSize: theme.typography.titleLarge.fontSize,
-                color: theme.colors.onBackground,
-              },
-            ]}
-          >
-            Buttons (M3 Variants)
-          </Text>
-
-          <View style={styles.buttonGroup}>
-            <Button variant="filled" leadingIcon="add">
-              Filled Primary (AX-01)
-            </Button>
-
-            <Button variant="tonal" leadingIcon="schedule">
-              Tonal Button
-            </Button>
-
-            <Button variant="outlined" leadingIcon="refresh">
-              Outlined Button
-            </Button>
-
-            <Button variant="elevated" leadingIcon="group">
-              Elevated Button
-            </Button>
-
-            <Button variant="text" leadingIcon="mail">
-              Text Button
-            </Button>
-
-            <Button variant="filled" destructive leadingIcon="delete">
-              Destructive Filled
-            </Button>
-
-            <Button variant="filled" loading>
-              Loading State
-            </Button>
-
-            <Button variant="filled" disabled leadingIcon="lock">
-              Disabled State
-            </Button>
-
-            <Button variant="filled" size="large" fullWidth leadingIcon="check_circle">
-              Large 48dp CTA Button
-            </Button>
-          </View>
-        </View>
-
-        {/* Text Fields Section */}
-        <View style={styles.section}>
-          <Text
-            style={[
-              styles.sectionTitle,
-              {
-                fontFamily: theme.typography.titleLarge.fontFamily,
-                fontSize: theme.typography.titleLarge.fontSize,
-                color: theme.colors.onBackground,
-              },
-            ]}
-          >
-            Text Fields (AX-02)
-          </Text>
-
-          <TextField
-            label="Email address"
-            type="email"
-            leadingIcon="mail"
-            value={email}
-            onChangeText={setEmail}
-            placeholder="you@example.com"
-            supportingText="We'll send your magic sign-in link here"
-            required
-          />
-
-          <TextField
-            label="Password"
-            type="password"
-            leadingIcon="lock"
-            value={password}
-            onChangeText={setPassword}
-            placeholder="At least 10 characters"
-            supportingText="Policy: minimum 10 characters"
-            error={hasError ? 'Password must be at least 10 characters' : undefined}
-            maxLength={32}
-            showCounter
-          />
-
+      {/* Theme mode switcher banner */}
+      <View style={styles.section}>
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              fontFamily: theme.typography.titleLarge.fontFamily,
+              fontSize: theme.typography.titleLarge.fontSize,
+              color: theme.colors.onBackground,
+            },
+          ]}
+        >
+          Theme Mode
+        </Text>
+        <View style={styles.row}>
           <Button
-            variant="text"
+            variant={mode === 'light' ? 'filled' : 'outlined'}
             size="small"
-            onPress={() => setHasError((prev) => !prev)}
+            onPress={() => setMode('light')}
           >
-            Toggle Password Error State
+            Light
+          </Button>
+          <Button
+            variant={mode === 'dark' ? 'filled' : 'outlined'}
+            size="small"
+            onPress={() => setMode('dark')}
+          >
+            Dark
+          </Button>
+          <Button
+            variant={mode === 'system' ? 'filled' : 'outlined'}
+            size="small"
+            onPress={() => setMode('system')}
+          >
+            System ({isDark ? 'Dark' : 'Light'})
+          </Button>
+        </View>
+      </View>
+
+      {/* Brand and Exceptions Callout */}
+      <View style={styles.section}>
+        <Alert
+          tone="info"
+          title="Design System & Exceptions Active"
+        >
+          Preserves AX-01 (filled cyan button with white text) and AX-02 (resting outline-variant borders with visible labels).
+        </Alert>
+      </View>
+
+      {/* Buttons Section */}
+      <View style={styles.section}>
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              fontFamily: theme.typography.titleLarge.fontFamily,
+              fontSize: theme.typography.titleLarge.fontSize,
+              color: theme.colors.onBackground,
+            },
+          ]}
+        >
+          Buttons (M3 Variants)
+        </Text>
+
+        <View style={styles.buttonGroup}>
+          <Button variant="filled" leadingIcon="add">
+            Filled Primary (AX-01)
           </Button>
 
-          <TextField
-            label="Read-only team time zone"
-            value="Europe/London (UTC+01:00)"
-            leadingIcon="schedule"
-            readOnly
-            supportingText="Configured by team owner"
-          />
+          <Button variant="tonal" leadingIcon="schedule">
+            Tonal Button
+          </Button>
+
+          <Button variant="outlined" leadingIcon="refresh">
+            Outlined Button
+          </Button>
+
+          <Button variant="elevated" leadingIcon="group">
+            Elevated Button
+          </Button>
+
+          <Button variant="text" leadingIcon="close">
+            Text Button
+          </Button>
+
+          <Button variant="filled" destructive leadingIcon="delete">
+            Destructive Action
+          </Button>
+
+          <Button variant="filled" loading>
+            Loading State
+          </Button>
+
+          <Button variant="filled" disabled>
+            Disabled Button
+          </Button>
         </View>
+      </View>
 
-        {/* Alerts Section */}
-        <View style={styles.section}>
-          <Text
-            style={[
-              styles.sectionTitle,
-              {
-                fontFamily: theme.typography.titleLarge.fontFamily,
-                fontSize: theme.typography.titleLarge.fontSize,
-                color: theme.colors.onBackground,
-              },
-            ]}
+      {/* TextFields Section */}
+      <View style={styles.section}>
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              fontFamily: theme.typography.titleLarge.fontFamily,
+              fontSize: theme.typography.titleLarge.fontSize,
+              color: theme.colors.onBackground,
+            },
+          ]}
+        >
+          Text Fields (AX-02 Compliant)
+        </Text>
+
+        <TextField
+          label="Email address"
+          placeholder="name@company.com"
+          value={email}
+          onChangeText={setEmail}
+          leadingIcon="mail"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          supportingText="We will send your verification link here"
+        />
+
+        <TextField
+          label="Password (min 10 characters)"
+          placeholder="Enter secure password"
+          value={password}
+          onChangeText={setPassword}
+          leadingIcon="lock"
+          type="password"
+          supportingText="At least 10 characters"
+          error={hasError ? 'Password must be at least 10 characters' : undefined}
+        />
+
+        <Button
+          variant="outlined"
+          size="small"
+          onPress={() => setHasError((prev) => !prev)}
+        >
+          Toggle Password Error State
+        </Button>
+
+        <TextField
+          label="Read-only team time zone"
+          value="Europe/London"
+          leadingIcon="schedule"
+          readOnly
+          supportingText="Configured by team owner"
+        />
+      </View>
+
+      {/* Alerts Section */}
+      <View style={styles.section}>
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              fontFamily: theme.typography.titleLarge.fontFamily,
+              fontSize: theme.typography.titleLarge.fontSize,
+              color: theme.colors.onBackground,
+            },
+          ]}
+        >
+          Alerts & Feedback
+        </Text>
+
+        {showAlert && (
+          <Alert
+            tone="warning"
+            title="Email Verification Needed"
+            onClose={() => setShowAlert(false)}
           >
-            Alerts
-          </Text>
-
-          {showAlert && (
-            <Alert
-              tone="warning"
-              title="Unverified Email"
-              action="Resend link"
-              onAction={() => alert('Resend link requested')}
-              onClose={() => setShowAlert(false)}
-            >
-              Please verify your email address to access your team rota.
-            </Alert>
-          )}
-
-          <Alert tone="success" title="Schedule Published">
-            All team members have been notified of their upcoming shifts.
+            Please verify your email address to access your team rota.
           </Alert>
+        )}
 
-          <Alert tone="error" title="Shift Overlap Detected">
-            Angel is already assigned to a shift during this window (09:00–17:00).
-          </Alert>
+        <Alert tone="success" title="Schedule Published">
+          All team members have been notified of their upcoming shifts.
+        </Alert>
 
-          <Alert tone="info" title="Offline Mode Active">
-            Viewing cached rota data. Changes will sync when reconnected.
-          </Alert>
+        <Alert tone="error" title="Shift Overlap Detected">
+          Angel is already assigned to a shift during this window (09:00–17:00).
+        </Alert>
+
+        <Alert tone="info" title="Offline Mode Active">
+          Viewing cached rota data. Changes will sync when reconnected.
+        </Alert>
+      </View>
+
+      {/* Empty States Section */}
+      <View style={styles.section}>
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              fontFamily: theme.typography.titleLarge.fontFamily,
+              fontSize: theme.typography.titleLarge.fontSize,
+              color: theme.colors.onBackground,
+            },
+          ]}
+        >
+          Empty States
+        </Text>
+
+        <EmptyState
+          icon="event_busy"
+          title="No shifts this week"
+          tone="neutral"
+          actions={
+            <Button leadingIcon="add">
+              Add shift
+            </Button>
+          }
+        >
+          {"Add a shift or copy last week's rota to get started."}
+        </EmptyState>
+
+        <EmptyState
+          icon="mark_email_read"
+          title="Check your email"
+          tone="primary"
+          compact
+          actions={
+            <Button variant="outlined" leadingIcon="refresh">
+              Resend link
+            </Button>
+          }
+        >
+          We sent a verification link to your inbox.
+        </EmptyState>
+
+        <EmptyState
+          icon="link_off"
+          title="This link is no longer valid"
+          tone="error"
+          compact
+          actions={
+            <Button leadingIcon="mail">
+              Send a new link
+            </Button>
+          }
+        >
+          This link is no longer valid.
+        </EmptyState>
+      </View>
+
+      {/* Progress & Icons */}
+      <View style={styles.section}>
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              fontFamily: theme.typography.titleLarge.fontFamily,
+              fontSize: theme.typography.titleLarge.fontSize,
+              color: theme.colors.onBackground,
+            },
+          ]}
+        >
+          Circular Progress & Icons
+        </Text>
+
+        <View style={styles.row}>
+          <CircularProgress size={24} />
+          <CircularProgress size={40} />
+          <CircularProgress size={48} color={theme.colors.secondary} />
         </View>
 
-        {/* Empty States Section */}
-        <View style={styles.section}>
-          <Text
-            style={[
-              styles.sectionTitle,
-              {
-                fontFamily: theme.typography.titleLarge.fontFamily,
-                fontSize: theme.typography.titleLarge.fontSize,
-                color: theme.colors.onBackground,
-              },
-            ]}
-          >
-            Empty States
-          </Text>
-
-          <EmptyState
-            icon="event_busy"
-            title="No shifts this week"
-            tone="neutral"
-            actions={
-              <Button leadingIcon="add">
-                Add shift
-              </Button>
-            }
-          >
-            {"Add a shift or copy last week's rota to get started."}
-          </EmptyState>
-
-          <EmptyState
-            icon="mark_email_read"
-            title="Check your email"
-            tone="primary"
-            compact
-            actions={
-              <Button variant="outlined" leadingIcon="refresh">
-                Resend link
-              </Button>
-            }
-          >
-            We sent a verification link to your inbox.
-          </EmptyState>
-
-          <EmptyState
-            icon="link_off"
-            title="This link has expired"
-            tone="error"
-            compact
-            actions={
-              <Button leadingIcon="mail">
-                Send a new link
-              </Button>
-            }
-          >
-            One-time tokens expire after 15 minutes.
-          </EmptyState>
+        <View style={[styles.row, { marginTop: 16 }]}>
+          <Icon name="calendar_month" size={24} />
+          <Icon name="schedule" size={24} />
+          <Icon name="swap_horiz" size={24} />
+          <Icon name="group" size={24} />
+          <Icon name="payments" size={24} />
+          <Icon name="check_circle" size={24} color={theme.colors.success} />
+          <Icon name="warning" size={24} color={theme.colors.warning} />
+          <Icon name="error" size={24} color={theme.colors.error} />
         </View>
-
-        {/* Progress & Icons */}
-        <View style={styles.section}>
-          <Text
-            style={[
-              styles.sectionTitle,
-              {
-                fontFamily: theme.typography.titleLarge.fontFamily,
-                fontSize: theme.typography.titleLarge.fontSize,
-                color: theme.colors.onBackground,
-              },
-            ]}
-          >
-            Circular Progress & Icons
-          </Text>
-
-          <View style={styles.row}>
-            <CircularProgress size={24} />
-            <CircularProgress size={40} />
-            <CircularProgress size={48} color={theme.colors.secondary} />
-          </View>
-
-          <View style={[styles.row, { marginTop: 16 }]}>
-            <Icon name="calendar_month" size={24} />
-            <Icon name="schedule" size={24} />
-            <Icon name="swap_horiz" size={24} />
-            <Icon name="group" size={24} />
-            <Icon name="payments" size={24} />
-            <Icon name="check_circle" size={24} color={theme.colors.success} />
-            <Icon name="warning" size={24} color={theme.colors.warning} />
-            <Icon name="error" size={24} color={theme.colors.error} />
-          </View>
-        </View>
-      </ScrollView>
-    </View>
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
   content: {
     paddingBottom: 40,
   },

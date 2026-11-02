@@ -3,6 +3,7 @@ import { Stack, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { isSpikesEnabled } from '../config/env';
 import { ThemeProvider } from '../theme';
 
@@ -61,16 +62,18 @@ export default function RootLayout() {
   }
 
   return (
-    <ThemeProvider>
-      <Stack>
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="showcase" options={{ headerShown: false }} />
-        <Stack.Screen name="spike-push" options={{ title: 'Spike S2: Push' }} />
-        <Stack.Screen name="spike-s3" options={{ title: 'Spike S3: Deep Link' }} />
-        <Stack.Screen name="login" options={{ title: 'Login' }} />
-        <Stack.Screen name="magic" options={{ title: 'Magic Link' }} />
-        <Stack.Screen name="reset" options={{ title: 'Password Reset' }} />
-      </Stack>
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <Stack>
+          <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="showcase" options={{ headerShown: false }} />
+          <Stack.Screen name="spike-push" options={{ title: 'Spike S2: Push' }} />
+          <Stack.Screen name="spike-s3" options={{ title: 'Spike S3: Deep Link' }} />
+          <Stack.Screen name="login" options={{ title: 'Login' }} />
+          <Stack.Screen name="magic" options={{ title: 'Magic Link' }} />
+          <Stack.Screen name="reset" options={{ title: 'Password Reset' }} />
+        </Stack>
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }

@@ -2,10 +2,12 @@
  * ROTA — useTheme Hook & Context
  * Provides access to the active design system theme (light / dark).
  * Follows system preference by default, with optional explicit mode override.
+ * Automatically synchronizes Android root window background with theme background.
  */
 
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
+import * as SystemUI from 'expo-system-ui';
 import { Theme, lightTheme, darkTheme } from './theme';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -35,6 +37,13 @@ export function ThemeProvider({ children, initialMode = 'system' }: ThemeProvide
   }, [mode, systemScheme]);
 
   const theme = useMemo(() => (isDark ? darkTheme : lightTheme), [isDark]);
+
+  useEffect(() => {
+    // Keep root window background in sync with theme so navigation bar area matches theme
+    SystemUI.setBackgroundColorAsync(theme.colors.background).catch(() => {
+      // Ignore errors in non-native or testing environments
+    });
+  }, [theme.colors.background]);
 
   const value = useMemo(
     () => ({

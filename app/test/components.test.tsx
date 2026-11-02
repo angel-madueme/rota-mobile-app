@@ -1,11 +1,12 @@
 /**
  * ROTA — Base Components Render Tests
- * Tests render and behavior of Icon, Button, TextField, TopAppBar, Alert, EmptyState, CircularProgress.
+ * Tests render and behavior of Icon, Button, TextField, TopAppBar, Alert, EmptyState, CircularProgress, Screen.
  */
 
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Text, TextInput } from 'react-native';
+import { Text, TextInput, ScrollView } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import {
   Icon,
   Button,
@@ -14,6 +15,7 @@ import {
   Alert,
   EmptyState,
   CircularProgress,
+  Screen,
 } from '../src/components';
 import { ThemeProvider } from '../src/theme';
 
@@ -279,6 +281,30 @@ describe('Base Components Render Tests', () => {
       });
       expect(onClearMock).toHaveBeenCalledTimes(1);
     });
+
+    it('applies top safe-area inset as extra top padding while preserving 64dp bar height', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <SafeAreaInsetsContext.Provider
+            value={{ top: 28, bottom: 0, left: 0, right: 0 }}
+          >
+            <TopAppBar title="Safe Area Header" />
+          </SafeAreaInsetsContext.Provider>
+        );
+      });
+
+      const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
+      // Container height = 64 (topAppBarHeight) + 28 (top safe area inset) = 92
+      expect(tree.props.style).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            height: 92,
+            paddingTop: 28,
+          }),
+        ])
+      );
+    });
   });
 
   describe('Alert Component', () => {
@@ -301,17 +327,23 @@ describe('Base Components Render Tests', () => {
       ).toBe(true);
     });
 
-    it('renders dismiss button and triggers onClose', async () => {
+    it('supports dismissible alerts with close button', async () => {
       const onCloseMock = jest.fn();
       let component: renderer.ReactTestRenderer | undefined;
       await act(async () => {
         component = renderer.create(
-          <Alert tone="info" title="Update Available" onClose={onCloseMock}>
-            Tap to refresh.
+          <Alert
+            tone="info"
+            title="Update available"
+            onClose={onCloseMock}
+          >
+            A new version of Rota is ready.
           </Alert>
         );
       });
-      const closeBtn = component!.root.findByProps({ accessibilityLabel: 'Dismiss' });
+      const closeBtn = component!.root.findByProps({
+        accessibilityLabel: 'Dismiss',
+      });
       act(() => {
         closeBtn.props.onPress();
       });
@@ -353,6 +385,46 @@ describe('Base Components Render Tests', () => {
       });
       const root = component!.root.findByProps({ accessibilityRole: 'progressbar' });
       expect(root.props.accessibilityLabel).toBe('Signing in');
+    });
+  });
+
+  describe('Screen Component', () => {
+    it('applies theme background and bottom safe-area inset on scrollable content', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <SafeAreaInsetsContext.Provider
+            value={{ top: 24, bottom: 34, left: 0, right: 0 }}
+          >
+            <Screen
+              scrollable
+              baseBottomPadding={24}
+              contentContainerStyle={{ padding: 16 }}
+            >
+              <Text>Screen Body</Text>
+            </Screen>
+          </SafeAreaInsetsContext.Provider>
+        );
+      });
+
+      const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
+      expect(tree.props.style).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            backgroundColor: '#F7FBFC',
+          }),
+        ])
+      );
+
+      const scrollView = component!.root.findByType(ScrollView);
+      // Base bottom padding (24) + bottom inset (34) = 58
+      expect(scrollView.props.contentContainerStyle).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            paddingBottom: 58,
+          }),
+        ])
+      );
     });
   });
 });

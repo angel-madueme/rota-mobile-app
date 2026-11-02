@@ -2,6 +2,7 @@
  * ROTA — TopAppBar Component
  * M3 top app bar (small · center · medium · large) incl. contextual-selection mode.
  * Matches docs/design-system/components/navigation/TopAppBar.d.ts.
+ * Handles top safe-area inset as extra top padding, maintaining 64dp bar height.
  */
 
 import React from 'react';
@@ -14,6 +15,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { Icon } from '../core/Icon';
+import { useScreenInsets } from '../layout/Screen';
 import { useTheme } from '../../theme';
 
 export interface TopAppBarAction {
@@ -36,6 +38,11 @@ export interface TopAppBarProps {
   onClearSelection?: () => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  /**
+   * Whether to include the top safe-area inset as extra top padding.
+   * Defaults to true so the 64dp bar content sits below the status bar.
+   */
+  includeTopInset?: boolean;
 }
 
 export function TopAppBar({
@@ -51,8 +58,11 @@ export function TopAppBar({
   onClearSelection,
   style,
   testID,
+  includeTopInset = true,
 }: TopAppBarProps): React.ReactElement | null {
   const { theme } = useTheme();
+  const insets = useScreenInsets();
+  const topInset = includeTopInset ? (insets.top ?? 0) : 0;
   const isSelectionMode = typeof selectionCount === 'number' && selectionCount > 0;
 
   const backgroundColor = isSelectionMode
@@ -68,14 +78,15 @@ export function TopAppBar({
       style={[
         styles.container,
         {
-          height: theme.components.topAppBarHeight, // 64dp
+          height: theme.components.topAppBarHeight + topInset, // 64dp bar + top inset
+          paddingTop: topInset,
           backgroundColor,
           elevation: scrolled ? theme.elevation.level1 : theme.elevation.level0,
         },
         style,
       ]}
     >
-      <View style={styles.row}>
+      <View style={[styles.row, { height: theme.components.topAppBarHeight }]}>
         {/* Nav button or Clear Selection button */}
         {isSelectionMode ? (
           <Pressable
