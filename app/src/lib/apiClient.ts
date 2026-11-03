@@ -58,6 +58,7 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
   params?: Record<string, string | number | boolean | undefined>;
   skipAuth?: boolean;
   requestId?: string;
+  timeoutMs?: number;
   _retryCount?: number;
 }
 
@@ -168,16 +169,28 @@ export async function apiRequest<T = unknown>(
     }
   }
 
+  const timeoutMs = options.timeoutMs ?? 60000;
+  const abortController = new AbortController();
+  const timer = setTimeout(() => {
+    abortController.abort(new Error('Request timed out'));
+  }, timeoutMs);
+  if (typeof timer.unref === 'function') {
+    timer.unref();
+  }
+
   let response: Response;
   try {
     response = await fetch(fullUrl, {
       ...options,
+      signal: options.signal || abortController.signal,
       headers,
       body: bodyPayload,
     });
   } catch (netError) {
     // Network errors must NOT terminate session (Rule: app must work offline)
     throw netError;
+  } finally {
+    clearTimeout(timer);
   }
 
   const responseRequestId = response.headers.get('X-Request-Id') || requestId;
