@@ -231,6 +231,86 @@ describe('apiClient Module', () => {
     expect(queryClient.getQueryData(['test_key'])).toBeUndefined();
   });
 
+  it('a plain 401 UNAUTHENTICATED on refresh wipes secure store, auth state and query cache', async () => {
+    await secureStore.setRefreshToken('expired_refresh_token');
+    await secureStore.setUser({ id: 'u1', email: 'u1@test.com' });
+    queryClient.setQueryData(['cached_shifts'], { shifts: ['s1'] });
+
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes('/auth/refresh')) {
+        return {
+          ok: false,
+          status: 401,
+          headers: new Headers({ 'Content-Type': 'application/json' }),
+          json: async () => ({ error: { code: 'UNAUTHENTICATED', message: 'Session expired or revoked' } }),
+        };
+      }
+      return {
+        ok: false,
+        status: 401,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ error: { code: 'UNAUTHENTICATED', message: 'Access token expired' } }),
+      };
+    });
+
+    await expect(apiClient.get('/api/v1/shifts')).rejects.toMatchObject({
+      status: 401,
+      code: 'UNAUTHENTICATED',
+    });
+
+    expect(await secureStore.getRefreshToken()).toBeNull();
+    expect(await secureStore.getUser()).toBeNull();
+    expect(sessionTerminated).toBe(true);
+    expect(queryClient.getQueryData(['cached_shifts'])).toBeUndefined();
+  });
+
+  it('a 429, 500 and 503 on refresh each leave everything intact', async () => {
+    const errorStatuses = [
+      { status: 429, code: 'RATE_LIMITED', message: 'Too many requests' },
+      { status: 500, code: 'INTERNAL', message: 'Internal server error' },
+      { status: 503, code: 'INTERNAL', message: 'Service temporarily unavailable' },
+    ];
+
+    for (const { status, code, message } of errorStatuses) {
+      await secureStore.setRefreshToken('valid_offline_refresh_token');
+      await secureStore.setUser({ id: 'u_offline', email: 'offline@example.com' });
+      queryClient.setQueryData(['cached_shifts'], { shifts: ['s1', 's2'] });
+      sessionTerminated = false;
+      invalidateInFlightRefresh();
+
+      mockFetch.mockImplementation(async (url: string) => {
+        if (url.includes('/auth/refresh')) {
+          return {
+            ok: false,
+            status,
+            headers: new Headers({
+              'Content-Type': 'application/json',
+              ...(status === 429 ? { 'Retry-After': '30' } : {}),
+            }),
+            json: async () => ({ error: { code, message } }),
+          };
+        }
+        return {
+          ok: false,
+          status: 401,
+          headers: new Headers({ 'Content-Type': 'application/json' }),
+          json: async () => ({ error: { code: 'UNAUTHENTICATED', message: 'Access token expired' } }),
+        };
+      });
+
+      await expect(apiClient.get('/api/v1/shifts')).rejects.toMatchObject({
+        status,
+        code,
+      });
+
+      // Secure storage, query cache, and auth session must stay completely intact
+      expect(await secureStore.getRefreshToken()).toBe('valid_offline_refresh_token');
+      expect(await secureStore.getUser()).toEqual({ id: 'u_offline', email: 'offline@example.com' });
+      expect(queryClient.getQueryData(['cached_shifts'])).toEqual({ shifts: ['s1', 's2'] });
+      expect(sessionTerminated).toBe(false);
+    }
+  });
+
   it('a network error on refresh does NOT wipe secure store or query cache', async () => {
     await secureStore.setRefreshToken('my_offline_refresh_token');
     await secureStore.setUser({ id: 'u1', email: 'u1@test.com' });

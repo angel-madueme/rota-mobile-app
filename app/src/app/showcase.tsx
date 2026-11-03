@@ -17,6 +17,7 @@ import { TopAppBar } from '../components/navigation/TopAppBar';
 import { Alert } from '../components/feedback/Alert';
 import { EmptyState } from '../components/feedback/EmptyState';
 import { CircularProgress } from '../components/feedback/CircularProgress';
+import * as SecureStore from 'expo-secure-store';
 
 export default function ComponentShowcaseScreen() {
   const router = useRouter();
@@ -27,6 +28,30 @@ export default function ComponentShowcaseScreen() {
   const [password, setPassword] = useState('');
   const [hasError, setHasError] = useState(false);
   const [showAlert, setShowAlert] = useState(true);
+  const [secureStoreResult, setSecureStoreResult] = useState<string | null>(null);
+  const [secureStoreTesting, setSecureStoreTesting] = useState(false);
+
+  const runSecureStoreTest = async () => {
+    setSecureStoreTesting(true);
+    setSecureStoreResult(null);
+    try {
+      const testKey = '__spike_native_test__';
+      const testVal = 'spike_test_value_' + Date.now();
+      await SecureStore.setItemAsync(testKey, testVal);
+      const readVal = await SecureStore.getItemAsync(testKey);
+      await SecureStore.deleteItemAsync(testKey);
+      const postDeleteVal = await SecureStore.getItemAsync(testKey);
+      if (readVal === testVal && postDeleteVal === null) {
+        setSecureStoreResult('pass');
+      } else {
+        setSecureStoreResult(`fail (mismatch: read=${readVal}, afterDelete=${postDeleteVal})`);
+      }
+    } catch (err) {
+      setSecureStoreResult(`fail (${err instanceof Error ? err.message : String(err)})`);
+    } finally {
+      setSecureStoreTesting(false);
+    }
+  };
 
   if (!isSpikesEnabled()) {
     return null;
@@ -311,6 +336,44 @@ export default function ComponentShowcaseScreen() {
         >
           This link is no longer valid.
         </EmptyState>
+      </View>
+
+      {/* Secure store native module verification (10b-1 Step 0b) */}
+      <View style={styles.section}>
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              fontFamily: theme.typography.titleLarge.fontFamily,
+              fontSize: theme.typography.titleLarge.fontSize,
+              color: theme.colors.onBackground,
+            },
+          ]}
+        >
+          Secure Store Native Test
+        </Text>
+        <View style={styles.row}>
+          <Button
+            size="medium"
+            loading={secureStoreTesting}
+            leadingIcon="lock"
+            onPress={runSecureStoreTest}
+          >
+            Secure store test
+          </Button>
+        </View>
+        {secureStoreResult && (
+          <View style={{ marginTop: 12 }}>
+            <Alert
+              tone={secureStoreResult === 'pass' ? 'success' : 'error'}
+              title={`Secure store test: ${secureStoreResult}`}
+            >
+              {secureStoreResult === 'pass'
+                ? 'expo-secure-store successfully wrote, read, and deleted an item in Android Keystore.'
+                : `Error during secure store native execution: ${secureStoreResult}`}
+            </Alert>
+          </View>
+        )}
       </View>
 
       {/* Progress & Icons */}
