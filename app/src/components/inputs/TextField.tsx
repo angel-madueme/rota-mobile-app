@@ -10,6 +10,7 @@ import {
   View,
   Text,
   TextInput,
+  TextInputProps,
   Pressable,
   StyleSheet,
   StyleProp,
@@ -32,6 +33,8 @@ export interface TextFieldProps {
   inputMode?: InputModeOptions;
   keyboardType?: KeyboardTypeOptions;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  autoComplete?: TextInputProps['autoComplete'];
+  textContentType?: TextInputProps['textContentType'];
   secureTextEntry?: boolean;
   leadingIcon?: string;
   trailingIcon?: string;
@@ -40,7 +43,7 @@ export interface TextFieldProps {
   prefix?: string;
   suffix?: string;
   supportingText?: string;
-  error?: boolean | string;
+  error?: boolean | string | null;
   maxLength?: number;
   showCounter?: boolean;
   required?: boolean;
@@ -67,6 +70,8 @@ export function TextField({
   inputMode,
   keyboardType,
   autoCapitalize,
+  autoComplete,
+  textContentType,
   secureTextEntry,
   leadingIcon,
   trailingIcon,
@@ -217,7 +222,11 @@ export function TextField({
           maxLength={maxLength}
           inputMode={inputMode}
           keyboardType={resolvedKeyboardType}
-          autoCapitalize={autoCapitalize ?? (type === 'email' ? 'none' : undefined)}
+          autoCapitalize={autoCapitalize ?? (type === 'email' || isPassword ? 'none' : undefined)}
+          autoComplete={autoComplete ?? (type === 'email' ? 'email' : isPassword ? 'current-password' : undefined)}
+          textContentType={textContentType ?? (type === 'email' ? 'emailAddress' : isPassword ? 'password' : undefined)}
+          aria-invalid={isError}
+          accessibilityLabel={label}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           style={[
@@ -287,6 +296,9 @@ export function TextField({
       {(errorMessage || supportingText || (maxLength && showCounter)) && (
         <View style={styles.footerRow}>
           <Text
+            accessibilityRole={isError ? 'alert' : undefined}
+            accessibilityLiveRegion={isError ? 'polite' : undefined}
+            aria-live={isError ? 'polite' : undefined}
             style={[
               styles.supportingText,
               {

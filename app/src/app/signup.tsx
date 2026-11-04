@@ -26,6 +26,8 @@ export default function SignUpScreen() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
 
   const wakingServer = useServerWakeNotice(loading);
@@ -148,11 +150,15 @@ export default function SignUpScreen() {
           leadingIcon="mail"
           keyboardType="email-address"
           autoCapitalize="none"
+          autoComplete="email"
+          textContentType="emailAddress"
           value={email}
           onChangeText={(val) => {
             setEmail(val);
             if (errorMsg) setErrorMsg(null);
+            if (emailError) setEmailError(null);
           }}
+          error={emailError}
           disabled={loading}
         />
 
@@ -161,11 +167,15 @@ export default function SignUpScreen() {
           label="Password"
           type="password"
           leadingIcon="lock"
+          autoComplete="new-password"
+          textContentType="newPassword"
           value={password}
           onChangeText={(val) => {
             setPassword(val);
             if (errorMsg) setErrorMsg(null);
+            if (passwordError) setPasswordError(null);
           }}
+          error={passwordError}
           disabled={loading}
         />
 
