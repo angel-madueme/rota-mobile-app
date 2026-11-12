@@ -17,6 +17,7 @@ import { Alert } from '../components/feedback/Alert';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
+import { isSpikesEnabled } from '../config/env';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -87,11 +88,20 @@ export default function LoginScreen() {
           setErrorMsg(`Too many requests. Please wait ${waitTime} seconds before trying again.`);
         } else if (err.status === 503) {
           setErrorMsg('Service temporarily unavailable. Please try again.');
+        } else if (err.status === 500) {
+          setErrorMsg('An unexpected error occurred. Please try again later.');
         } else {
           setErrorMsg(err.message || 'An unexpected error occurred. Please try again.');
         }
       } else {
-        setErrorMsg('Unable to connect to server. Please check your internet connection.');
+        const isTimeout =
+          err instanceof Error &&
+          (err.name === 'AbortError' || err.message.toLowerCase().includes('time'));
+        if (isTimeout) {
+          setErrorMsg('Request timed out. Please check your connection and try again.');
+        } else {
+          setErrorMsg('Unable to connect to server. Please check your internet connection.');
+        }
       }
     } finally {
       setLoading(false);
@@ -122,11 +132,20 @@ export default function LoginScreen() {
           setErrorMsg(`Too many requests. Please wait ${waitTime} seconds before trying again.`);
         } else if (err.status === 503) {
           setErrorMsg('Service temporarily unavailable. Please try again.');
+        } else if (err.status === 500) {
+          setErrorMsg('An unexpected error occurred. Please try again later.');
         } else {
           setErrorMsg(err.message || 'Failed to send magic link. Please try again.');
         }
       } else {
-        setErrorMsg('Unable to connect to server. Please check your internet connection.');
+        const isTimeout =
+          err instanceof Error &&
+          (err.name === 'AbortError' || err.message.toLowerCase().includes('time'));
+        if (isTimeout) {
+          setErrorMsg('Request timed out. Please check your connection and try again.');
+        } else {
+          setErrorMsg('Unable to connect to server. Please check your internet connection.');
+        }
       }
     } finally {
       setLoading(false);
@@ -257,6 +276,7 @@ export default function LoginScreen() {
         <Button
           testID="login-toggle-mode-button"
           variant="text"
+          size="large"
           fullWidth
           disabled={loading}
           onPress={() => {
@@ -272,12 +292,25 @@ export default function LoginScreen() {
         <Button
           testID="login-signup-button"
           variant="outlined"
+          size="large"
           fullWidth
           disabled={loading}
           onPress={() => router.push('/signup')}
         >
           Create an account
         </Button>
+
+        {isSpikesEnabled() && (
+          <Button
+            testID="login-showcase-button"
+            variant="text"
+            size="large"
+            fullWidth
+            onPress={() => router.push('/showcase')}
+          >
+            Component showcase
+          </Button>
+        )}
       </View>
     </Screen>
   );

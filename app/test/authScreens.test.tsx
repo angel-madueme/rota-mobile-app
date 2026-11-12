@@ -59,6 +59,10 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
   let mockFetch: jest.Mock;
   let activeComponent: renderer.ReactTestRenderer | undefined;
 
+  beforeAll(() => {
+    process.env.EXPO_PUBLIC_API_URL = 'https://api.rota.test';
+  });
+
   beforeEach(async () => {
     jest.clearAllMocks();
     mockSecureStorage.clear();
@@ -370,6 +374,81 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
       expect(json).toContain('45 seconds');
       expect(json).toContain('Try again in 45s');
     });
+
+    it('renders Component showcase link on /login when isSpikesEnabled is true', async () => {
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const showcaseBtn = activeComponent!.root.findByProps({ testID: 'login-showcase-button' });
+      expect(showcaseBtn).toBeDefined();
+
+      await act(async () => {
+        showcaseBtn.props.onPress();
+      });
+      expect(mockRouter.push).toHaveBeenCalledWith('/showcase');
+    });
+
+    it('handles 500/503/network/timeout failures in magic link mode: stays on /login and shows error alert', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ error: { code: 'INTERNAL', message: 'Internal server error' } }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const toggleBtn = activeComponent!.root.findByProps({ testID: 'login-toggle-mode-button' });
+      await act(async () => {
+        toggleBtn.props.onPress();
+      });
+
+      const emailInput = activeComponent!.root.findByProps({ testID: 'login-email-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'login-submit-button' });
+
+      await act(async () => {
+        emailInput.props.onChangeText('magic@example.com');
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      let alert = activeComponent!.root.findByProps({ testID: 'login-error-alert' });
+      expect(alert.props.title).toContain('An unexpected error occurred. Please try again later.');
+
+      // Network error
+      mockFetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      alert = activeComponent!.root.findByProps({ testID: 'login-error-alert' });
+      expect(alert.props.title).toContain('Unable to connect to server');
+
+      // Timeout error
+      const timeoutErr = new Error('Request timed out');
+      timeoutErr.name = 'AbortError';
+      mockFetch.mockRejectedValueOnce(timeoutErr);
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      alert = activeComponent!.root.findByProps({ testID: 'login-error-alert' });
+      expect(alert.props.title).toContain('Request timed out');
+    });
   });
 
   describe('3. SignUpScreen (/signup)', () => {
@@ -448,6 +527,60 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
         pathname: '/check-email',
         params: { email: 'newuser@example.com', context: 'signup' },
       });
+    });
+
+    it('handles 500/503/network/timeout failures on signup: stays on /signup and shows Alert', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ error: { code: 'INTERNAL', message: 'Internal server error' } }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <SignUpScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const emailInput = activeComponent!.root.findByProps({ testID: 'signup-email-input' });
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'signup-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'signup-submit-button' });
+
+      await act(async () => {
+        emailInput.props.onChangeText('newuser@example.com');
+        passwordInput.props.onChangeText('ValidSecret123');
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('An unexpected error occurred. Please try again later.');
+
+      // Network error
+      mockFetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Unable to connect to server');
+
+      // Timeout error
+      const timeoutErr = new Error('Request timed out');
+      timeoutErr.name = 'AbortError';
+      mockFetch.mockRejectedValueOnce(timeoutErr);
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Request timed out');
     });
   });
 
@@ -540,6 +673,58 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
       const jsonAfter = JSON.stringify(activeComponent!.toJSON());
       expect(jsonAfter).toContain('A new link has been sent to resend@example.com.');
     });
+
+    it('handles 500/503/network/timeout errors on resend: displays error feedback and never starts cooldown', async () => {
+      mockSearchParams = { email: 'resend@example.com', context: 'signup' };
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ error: { code: 'INTERNAL', message: 'Internal server error' } }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CheckEmailScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const resendBtn = activeComponent!.root.findByProps({ testID: 'check-email-resend-button' });
+      await act(async () => {
+        resendBtn.props.onPress();
+      });
+
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('An unexpected error occurred. Please try again later.');
+      expect(json).not.toContain('Resend link in');
+      expect(resendBtn.props.disabled).toBe(false);
+
+      // Network error
+      mockFetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+      await act(async () => {
+        resendBtn.props.onPress();
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Unable to connect to server');
+      expect(json).not.toContain('Resend link in');
+      expect(resendBtn.props.disabled).toBe(false);
+
+      // Timeout error
+      const timeoutErr = new Error('Request timed out');
+      timeoutErr.name = 'AbortError';
+      mockFetch.mockRejectedValueOnce(timeoutErr);
+      await act(async () => {
+        resendBtn.props.onPress();
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Request timed out');
+      expect(json).not.toContain('Resend link in');
+      expect(resendBtn.props.disabled).toBe(false);
+    });
   });
 
   describe('5. VerifyEmailNeededScreen (/verify-email-needed)', () => {
@@ -597,6 +782,53 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
         pathname: '/check-email',
         params: { email: 'unverified@example.com', context: 'verify' },
       });
+    });
+
+    it('handles 500/503/network/timeout failures: shows Alert and stays on /verify-email-needed', async () => {
+      mockSearchParams = { email: 'unverified@example.com' };
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ error: { code: 'INTERNAL', message: 'Internal server error' } }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <VerifyEmailNeededScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const sendBtn = activeComponent!.root.findByProps({ testID: 'verify-email-magic-button' });
+      await act(async () => {
+        sendBtn.props.onPress();
+      });
+
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('An unexpected error occurred. Please try again later.');
+
+      // Network error
+      mockFetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+      await act(async () => {
+        sendBtn.props.onPress();
+      });
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Unable to connect to server');
+
+      // Timeout error
+      const timeoutErr = new Error('Request timed out');
+      timeoutErr.name = 'AbortError';
+      mockFetch.mockRejectedValueOnce(timeoutErr);
+      await act(async () => {
+        sendBtn.props.onPress();
+      });
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Request timed out');
     });
   });
 

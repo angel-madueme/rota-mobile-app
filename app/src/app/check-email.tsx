@@ -83,6 +83,11 @@ export default function CheckEmailScreen() {
             tone: 'error',
             message: 'Service temporarily unavailable. Please try again later.',
           });
+        } else if (err.status === 500) {
+          setFeedback({
+            tone: 'error',
+            message: 'An unexpected error occurred. Please try again later.',
+          });
         } else {
           setFeedback({
             tone: 'error',
@@ -90,10 +95,20 @@ export default function CheckEmailScreen() {
           });
         }
       } else {
-        setFeedback({
-          tone: 'error',
-          message: 'Unable to connect to server. Please check your internet connection.',
-        });
+        const isTimeout =
+          err instanceof Error &&
+          (err.name === 'AbortError' || err.message.toLowerCase().includes('time'));
+        if (isTimeout) {
+          setFeedback({
+            tone: 'error',
+            message: 'Request timed out. Please check your connection and try again.',
+          });
+        } else {
+          setFeedback({
+            tone: 'error',
+            message: 'Unable to connect to server. Please check your internet connection.',
+          });
+        }
       }
     } finally {
       setResending(false);
@@ -166,6 +181,7 @@ export default function CheckEmailScreen() {
 
             <Button
               testID="check-email-resend-button"
+              size="large"
               variant="outlined"
               fullWidth
               leadingIcon="refresh"
@@ -178,6 +194,7 @@ export default function CheckEmailScreen() {
 
             <Button
               testID="check-email-login-button"
+              size="large"
               variant="text"
               fullWidth
               onPress={() => router.replace('/login')}

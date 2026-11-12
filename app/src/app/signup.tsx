@@ -69,13 +69,22 @@ export default function SignUpScreen() {
           setErrorMsg(`Too many requests. Please wait ${waitTime} seconds before trying again.`);
         } else if (err.status === 503) {
           setErrorMsg('Service temporarily unavailable. Please try again.');
+        } else if (err.status === 500) {
+          setErrorMsg('An unexpected error occurred. Please try again later.');
         } else if (err.status === 400) {
           setErrorMsg(err.message || 'Please check your email and password format.');
         } else {
           setErrorMsg(err.message || 'An unexpected error occurred. Please try again.');
         }
       } else {
-        setErrorMsg('Unable to connect to server. Please check your internet connection.');
+        const isTimeout =
+          err instanceof Error &&
+          (err.name === 'AbortError' || err.message.toLowerCase().includes('time'));
+        if (isTimeout) {
+          setErrorMsg('Request timed out. Please check your connection and try again.');
+        } else {
+          setErrorMsg('Unable to connect to server. Please check your internet connection.');
+        }
       }
     } finally {
       setLoading(false);
@@ -218,6 +227,7 @@ export default function SignUpScreen() {
 
         <Button
           testID="signup-login-button"
+          size="large"
           variant="text"
           fullWidth
           disabled={loading}
