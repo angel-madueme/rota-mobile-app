@@ -3,6 +3,7 @@
  */
 
 export * from './core/Icon';
+export * from './core/iconMap';
 export * from './actions/Button';
 export * from './inputs/TextField';
 export * from './navigation/TopAppBar';

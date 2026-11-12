@@ -1,29 +1,31 @@
 /**
  * ROTA — Icon Component
- * Material Symbols Outlined glyph wrapper for React Native.
+ * Lucide SVG icon wrapper for React Native.
  * Matches docs/design-system/components/core/Icon.d.ts.
  */
 
 import React from 'react';
-import { Text, StyleSheet, StyleProp, TextStyle } from 'react-native';
-import { GLYPH_MAP } from './glyphMap';
+import { View, StyleSheet, StyleProp, ViewStyle, TextStyle } from 'react-native';
+import { iconMap } from './iconMap';
 import { useTheme } from '../../theme';
 
 export interface IconProps {
   name: string;
   size?: number;
+  strokeWidth?: number;
   fill?: boolean;
   weight?: number;
   grade?: number;
   color?: string;
   label?: string;
-  style?: StyleProp<TextStyle>;
+  style?: StyleProp<ViewStyle | TextStyle>;
   testID?: string;
 }
 
 export function Icon({
   name,
   size,
+  strokeWidth,
   color,
   label,
   style,
@@ -32,38 +34,46 @@ export function Icon({
   const { theme } = useTheme();
   const iconSize = size ?? theme.spacing.iconSize;
   const iconColor = color ?? theme.colors.onSurface;
+  const iconStroke = strokeWidth ?? theme.components.iconStrokeWidth;
 
-  const glyph = GLYPH_MAP[name] ?? '?';
+  const Component = iconMap[name];
+
+  if (!Component) {
+    if (__DEV__) {
+      console.warn(`[Icon] Unknown icon name: "${name}"`);
+    }
+    return null;
+  }
 
   return (
-    <Text
+    <View
       testID={testID}
       accessible={Boolean(label)}
       accessibilityRole={label ? 'image' : undefined}
       accessibilityLabel={label}
       aria-hidden={!label}
       style={[
-        styles.icon,
+        styles.container,
         {
-          fontSize: iconSize,
-          lineHeight: iconSize,
-          color: iconColor,
           width: iconSize,
           height: iconSize,
         },
-        style,
+        style as StyleProp<ViewStyle>,
       ]}
     >
-      {glyph}
-    </Text>
+      <Component
+        size={iconSize}
+        color={iconColor}
+        strokeWidth={iconStroke}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  icon: {
-    fontFamily: 'MaterialSymbolsOutlined',
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    includeFontPadding: false,
+  container: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
   },
 });
