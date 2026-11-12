@@ -16,6 +16,7 @@ const baseComponentTokens = {
   buttonRadius: shape.full,
 
   iconButtonSize: 40,
+  iconStrokeWidth: 2,
 
   fabSizeSmall: 40,
   fabSize: 56,
