@@ -31,6 +31,10 @@ describe('apiClient Module', () => {
   let inMemoryAccessToken: string | null = null;
   let sessionTerminated = false;
 
+  beforeAll(() => {
+    process.env.EXPO_PUBLIC_API_URL = 'https://api.rota.test';
+  });
+
   beforeEach(() => {
     mockSecureStorage.clear();
     queryClient.clear();

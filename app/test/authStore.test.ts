@@ -22,6 +22,10 @@ jest.mock('expo-secure-store', () => ({
 describe('authStore Module', () => {
   let mockFetch: jest.Mock;
 
+  beforeAll(() => {
+    process.env.EXPO_PUBLIC_API_URL = 'https://api.rota.test';
+  });
+
   beforeEach(async () => {
     mockSecureStorage.clear();
     queryClient.clear();
