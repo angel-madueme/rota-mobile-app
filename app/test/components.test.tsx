@@ -9,6 +9,7 @@ import { Text, TextInput, ScrollView } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import {
   Icon,
+  iconMap,
   Button,
   TextField,
   TopAppBar,
@@ -21,15 +22,15 @@ import { ThemeProvider } from '../src/theme';
 
 describe('Base Components Render Tests', () => {
   describe('Icon Component', () => {
-    it('renders glyph character from codepoint map', async () => {
+    it('renders Lucide SVG icon inside container View', async () => {
       let component: renderer.ReactTestRenderer | undefined;
       await act(async () => {
         component = renderer.create(<Icon name="schedule" />);
       });
       const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
       expect(tree).toBeDefined();
-      expect(tree.type).toBe('Text');
-      // Glyphs are single characters from String.fromCodePoint
+      expect(tree.type).toBe('View');
+      // Icon wraps Lucide SVG in container View
       expect(tree.children).toBeDefined();
       expect(tree.children!.length).toBeGreaterThan(0);
       expect(tree.props['aria-hidden']).toBe(true);
@@ -46,6 +47,37 @@ describe('Base Components Render Tests', () => {
       expect(tree.props.accessible).toBe(true);
       expect(tree.props.accessibilityRole).toBe('image');
       expect(tree.props.accessibilityLabel).toBe('Operation succeeded');
+      expect(tree.props['aria-hidden']).toBe(false);
+    });
+
+    it('renders every icon in iconMap without throwing', async () => {
+      const iconNames = Object.keys(iconMap);
+      expect(iconNames.length).toBeGreaterThan(20);
+      for (const name of iconNames) {
+        let component: renderer.ReactTestRenderer | undefined;
+        await act(async () => {
+          component = renderer.create(<Icon name={name} size={24} />);
+        });
+        const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
+        expect(tree).toBeDefined();
+        expect(tree.type).toBe('View');
+      }
+    });
+
+    it('passes custom size, color and strokeWidth', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <Icon name="mail" size={32} color="#0EACCC" strokeWidth={3} />
+        );
+      });
+      const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
+      expect(tree).toBeDefined();
+      expect(tree.props.style).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ width: 32, height: 32 }),
+        ])
+      );
     });
   });
 
