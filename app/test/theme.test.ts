@@ -197,6 +197,9 @@ describe('Theme Design System Tokens Parity', () => {
     it('matches component sizing tokens', () => {
       expect(componentTokens.buttonHeight).toBe(parseInt(componentsCss['--rota-button-height'], 10));
       expect(componentTokens.buttonHeightCta).toBe(parseInt(componentsCss['--rota-button-height-cta'], 10));
+      expect(componentsCss['--rota-button-height-form']).toBe('var(--rota-textfield-height)');
+      expect(componentTokens.buttonHeightForm).toBe(componentTokens.textfieldHeight);
+      expect(componentTokens.buttonHeightForm).toBe(56);
       expect(componentTokens.textfieldHeight).toBe(parseInt(componentsCss['--rota-textfield-height'], 10));
       expect(componentTokens.topAppBarHeight).toBe(parseInt(componentsCss['--rota-top-app-bar-height'], 10));
       expect(componentTokens.topAppBarHeightMedium).toBe(parseInt(componentsCss['--rota-top-app-bar-height-medium'], 10));

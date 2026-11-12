@@ -136,6 +136,45 @@ describe('Base Components Render Tests', () => {
       const text = component!.root.findByType(Text);
       expect(text.props.children).toBe('Delete');
     });
+
+    it('renders size="large" with 56dp height matching textfieldHeight across filled and outlined', async () => {
+      let filledComp: renderer.ReactTestRenderer | undefined;
+      let outlinedComp: renderer.ReactTestRenderer | undefined;
+
+      await act(async () => {
+        filledComp = renderer.create(
+          <ThemeProvider initialMode="light">
+            <Button variant="filled" size="large">Submit</Button>
+          </ThemeProvider>
+        );
+        outlinedComp = renderer.create(
+          <ThemeProvider initialMode="light">
+            <Button variant="outlined" size="large">Cancel</Button>
+          </ThemeProvider>
+        );
+      });
+
+      const filledPressable = filledComp!.root.findByProps({ accessibilityRole: 'button' });
+      const outlinedPressable = outlinedComp!.root.findByProps({ accessibilityRole: 'button' });
+
+      const resolveStyle = (p: any) => (typeof p.props.style === 'function' ? p.props.style({ pressed: false }) : p.props.style);
+      expect(resolveStyle(filledPressable)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            height: 56,
+            borderWidth: 1,
+          }),
+        ])
+      );
+      expect(resolveStyle(outlinedPressable)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            height: 56,
+            borderWidth: 1,
+          }),
+        ])
+      );
+    });
   });
 
   describe('TextField Component', () => {

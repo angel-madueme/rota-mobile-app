@@ -2,6 +2,7 @@
 :root {
   --rota-button-height: 40px;
   --rota-button-height-cta: 48px;          /* * full-width mobile CTA */
+  --rota-button-height-form: var(--rota-textfield-height); /* * form and auth screen full-width buttons */
   --rota-button-padding-x: 24px;
   --rota-button-padding-x-icon: 16px;
   --rota-button-icon-size: 18px;

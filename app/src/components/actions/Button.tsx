@@ -114,7 +114,7 @@ export function Button({
     paddingHorizontal = theme.spacing.space16;
     textStyle = theme.typography.labelMedium;
   } else if (size === 'large') {
-    height = theme.components.buttonHeightCta; // 48
+    height = theme.components.buttonHeightForm; // 56dp (matches textfieldHeight exception)
     hitSlop = { top: 0, bottom: 0, left: 0, right: 0 };
     paddingHorizontal = theme.components.buttonPaddingX;
     textStyle = theme.typography.labelLarge;
@@ -141,7 +141,7 @@ export function Button({
           backgroundColor:
             pressed && pressedBg && isInteractive ? pressedBg : containerBg,
           borderColor: borderColor ?? 'transparent',
-          borderWidth: borderColor ? 1 : 0,
+          borderWidth: 1,
           opacity: disabled ? 0.38 : 1,
         },
         variant === 'elevated' && {

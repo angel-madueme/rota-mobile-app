@@ -47,6 +47,7 @@ Angel saw the contrast numbers and chose to keep both. They are decisions, not b
 
 - **AX-01, filled primary button (light mode).** Background `#0EACCC`, label and icon `#FFFFFF` (2.70:1, below WCAG AA). Hover `#009EBC`, pressed `#0090AC`. Dark mode uses `#57D6F7` with a `#003641` label. Do not switch to `--rota-button-filled-bg-accessible`. Do not change the label to a dark color.
 - **AX-02, input field borders.** Text fields, select fields, and search bars use `outline-variant` (`#E2E8F0` light, `#404753` dark). In light mode that is about 1.2:1. Focus and error switch to the 2dp accessible primary or error border. Do not darken the resting border.
+- **Button height on forms (56dp, decision record 0024).** Full-width buttons on form and auth screens use `size="large"` matching `--rota-button-height-form: var(--rota-textfield-height);` (56dp). Small (36dp) and medium (40dp) stay for inline buttons. Outlined buttons sit in the same 56dp outer container box as filled buttons.
 
 Rules around the exceptions:
 

@@ -6,7 +6,7 @@
 
 import { shape } from './shape';
 
-export const componentTokens = {
+const baseComponentTokens = {
   buttonHeight: 40,
   buttonHeightCta: 48,
   buttonPaddingX: 24,
@@ -70,6 +70,11 @@ export const componentTokens = {
   switchTrackHeight: 32,
 
   avatarSize: 40,
+} as const;
+
+export const componentTokens = {
+  ...baseComponentTokens,
+  buttonHeightForm: baseComponentTokens.textfieldHeight,
 } as const;
 
 export type ComponentTokens = typeof componentTokens;

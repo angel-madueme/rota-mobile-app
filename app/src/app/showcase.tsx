@@ -135,11 +135,11 @@ export default function ComponentShowcaseScreen() {
           tone="info"
           title="Design System & Exceptions Active"
         >
-          Preserves AX-01 (filled cyan button with white text) and AX-02 (resting outline-variant borders with visible labels).
+          Preserves AX-01 (filled cyan button with white text), AX-02 (resting outline-variant borders with visible labels), and 56dp form button height exception.
         </Alert>
       </View>
 
-      {/* Buttons Section */}
+      {/* Buttons Section (Standard M3 Variants) */}
       <View style={styles.section}>
         <Text
           style={[
@@ -151,7 +151,7 @@ export default function ComponentShowcaseScreen() {
             },
           ]}
         >
-          Buttons (M3 Variants)
+          Buttons (Standard 40dp Variants)
         </Text>
 
         <View style={styles.buttonGroup}>
@@ -185,6 +185,61 @@ export default function ComponentShowcaseScreen() {
 
           <Button variant="filled" disabled>
             Disabled Button
+          </Button>
+        </View>
+      </View>
+
+      {/* Large Form Buttons Section (56dp Exception) */}
+      <View style={styles.section}>
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              fontFamily: theme.typography.titleLarge.fontFamily,
+              fontSize: theme.typography.titleLarge.fontSize,
+              color: theme.colors.onBackground,
+            },
+          ]}
+        >
+          Form Buttons (56dp Large Exception)
+        </Text>
+        <Text
+          style={[
+            styles.body,
+            {
+              fontFamily: theme.typography.bodySmall.fontFamily,
+              fontSize: theme.typography.bodySmall.fontSize,
+              color: theme.colors.onSurfaceVariant,
+              marginBottom: 12,
+            },
+          ]}
+        >
+          Matches textfieldHeight (56dp) with identical outer box height across all variants.
+        </Text>
+
+        <View style={styles.buttonGroup}>
+          <Button variant="filled" size="large" fullWidth leadingIcon="add">
+            Filled Large (56dp)
+          </Button>
+
+          <Button variant="tonal" size="large" fullWidth leadingIcon="schedule">
+            Tonal Large (56dp)
+          </Button>
+
+          <Button variant="outlined" size="large" fullWidth leadingIcon="refresh">
+            Outlined Large (56dp)
+          </Button>
+
+          <Button variant="elevated" size="large" fullWidth leadingIcon="group">
+            Elevated Large (56dp)
+          </Button>
+
+          <Button variant="text" size="large" fullWidth leadingIcon="close">
+            Text Large (56dp)
+          </Button>
+
+          <Button variant="filled" size="large" destructive fullWidth leadingIcon="delete">
+            Destructive Large (56dp)
           </Button>
         </View>
       </View>
@@ -422,6 +477,9 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontWeight: '600',
     marginBottom: 12,
+    includeFontPadding: false,
+  },
+  body: {
     includeFontPadding: false,
   },
   buttonGroup: {
