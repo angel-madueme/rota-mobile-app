@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.9 (audited against PRD v1.4) |
+| Version | 2.1 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -78,6 +78,7 @@ These apply to every task. Each has an ID so rules files and reviews can point t
 | N-18 | **Spikes first.** Anything marked SPIKE in the PRD is unproven. Do not build on its assumption until the spike is proven or Angel approves the fallback. |
 | N-19 | **Angel writes his own learning log and posts.** Never write `docs/LEARNING-LOG.md` entries, LinkedIn posts, or the demo script as if they were his. |
 | N-20 | **Never silently change a locked decision.** Locked decisions are PRD section 3 (D-01 to D-20). A change needs Angel's approval and a decision record. |
+| N-21 | **Never discard working tree changes or touch learning log.** Never run `git checkout`, `git restore`, `git reset`, `git clean`, or `git stash` without Angel's explicit permission. `docs/LEARNING-LOG.md` belongs exclusively to Angel: never run any git command that modifies, restores, or changes it. |
 
 ---
 
@@ -135,7 +136,7 @@ PRD section 3 has the reasons. Do not reopen any of these without a decision rec
 
 ### 5.1 Stack
 
-**Mobile (`/app`)**: React Native, Expo, Expo Router, TypeScript, TanStack Query (with async persister), Zustand, FlashList, `expo-secure-store`, `expo-notifications`, `expo-web-browser`, `expo-linking`, Sentry for React Native, EAS Build (Android development build).
+**Mobile (`/app`)**: React Native, Expo, Expo Router, TypeScript, TanStack Query (with async persister), Zustand, FlashList, `expo-secure-store`, `expo-notifications`, `expo-web-browser`, `expo-linking`, `react-native-svg`, `lucide-react-native`, Sentry for React Native, EAS Build (Android development build).
 
 **Backend (`/server`)**: Node.js, TypeScript, Express, Prisma (two generated clients: global and shard), PostgreSQL, Redis via `ioredis`, BullMQ, Zod, Pino, Sentry for Node, Nodemailer, Vitest, Supertest, k6.
 
@@ -530,6 +531,7 @@ Detail lives in `.agents/rules/git-and-workflow.md`.
 - **Environment files (`.env`):** Never open, view, cat, or print `server/.env` or any other `.env` file. To check whether a variable is set, use a command that prints only "set" or "not set" (see [.agents/rules/security.md section 9](file:///c:/Users/AngelMadueme/Desktop/Rota-mobile-app/.agents/rules/security.md)).
 - **System and network configuration:** Never edit system config files, WSL settings, or network settings. If a service is down (for example Redis), report it to the owner and stop. Redis tests need an open Ubuntu terminal window with the service started (`sudo service redis-server start`).
 - **Background processes:** Do not leave background tasks or processes running after the work ends. Cancel anything you started (see [.agents/rules/git-and-workflow.md section 10](file:///c:/Users/AngelMadueme/Desktop/Rota-mobile-app/.agents/rules/git-and-workflow.md)).
+- **Git discard commands and learning log:** Never run `git checkout`, `git restore`, `git reset`, `git clean`, or `git stash` without Angel's explicit permission. If a file looks wrong, report it instead of fixing it. `docs/LEARNING-LOG.md` belongs exclusively to Angel: never run any git command or edit that modifies, restores, or touches it.
 
 ---
 
@@ -702,6 +704,8 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.1 | 2026-11-12 | Added git discard safety rule to Section 3 (N-21) and Section 15.1: never run git checkout, restore, reset, clean, or stash without asking; docs/LEARNING-LOG.md belongs exclusively to Angel. |
+| 2.0 | 2026-11-12 | Replaced Material Symbols Outlined font with Lucide icons (lucide-react-native and react-native-svg) in Section 5.1 (decision record 0025). |
 | 1.9 | 2026-10-25 | Audited against PRD v1.4. Confirmed sign-up rate limit and token expiration handling. |
 | 1.8 | 2026-10-21 | Added agent safety rules in Section 15.1 (forbidden .env inspection, system/WSL configuration lock, and mandatory background task cleanup) linked with security.md and git-and-workflow.md. |
 

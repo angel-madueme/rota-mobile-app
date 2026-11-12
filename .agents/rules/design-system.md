@@ -124,14 +124,14 @@ Rota works offline (FR-OFF-01), so nothing visual may load from the internet. Th
 - Give each weight its own font family name and map type roles to those names. Do not rely on `fontWeight` with a custom font on Android.
 - `expo-font` is pre-approved (AGENTS.md section 5.3). Getting the files from Google Fonts needs no package. Any package such as `@expo-google-fonts/plus-jakarta-sans` needs approval first.
 
-**Material Symbols Outlined**
+**Lucide Icons (SVG)**
 
-- The design uses the FILL axis (filled means selected or active). React Native cannot use variable font axes.
-- In the theme task, run a short spike: bundle a Material Symbols Outlined font file and a filled one, plus a name to codepoint map, behind one `Icon` component with the same props as the design system's. Check it on the development build on Angel's phone. Report the file sizes.
-- If that fails or is too heavy, stop and propose the fallback in a decision record: `@expo/vector-icons` (it comes with the Expo SDK), with the closest glyph names, knowing the filled variants differ. Do not mix two icon sets.
-- Use the glyph names the readme lists under Core glyphs.
+- Material Symbols Outlined font was replaced with Lucide icons (lucide-react-native and react-native-svg; Decision 0025, approved by Angel).
+- Dropped the ~10.74 MB MaterialSymbolsOutlined.ttf font asset and static glyphMap.ts.
+- All icons render as native SVGs wrapped by the <Icon> component, mapped to semantic names via app/src/components/core/iconMap.ts.
+- Uses iconStrokeWidth: 2 (theme component token) for uniform line weight. Legacy Material Symbols names are maintained as aliases in iconMap for backward compatibility.
 
-Write a decision record for the fonts and one for the icons (AGENTS.md section 15).
+Documented in decision record docs/decisions/0025-lucide-icons-replacement.md.
 
 ---
 
