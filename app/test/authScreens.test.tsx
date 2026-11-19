@@ -49,13 +49,23 @@ let mockSearchParams: Record<string, any> = {};
 let mockPathname = '/';
 
 jest.mock('expo-router', () => {
-  const MockStack: any = ({ children }: any) => children;
-  MockStack.Screen = () => null;
+  function MockStack({ children }: any) {
+    return children;
+  }
+  function MockScreen() {
+    return null;
+  }
+  MockStack.Screen = MockScreen;
+
+  function MockLink({ children }: any) {
+    return children;
+  }
+
   return {
     useRouter: () => mockRouter,
     useLocalSearchParams: () => mockSearchParams,
     usePathname: () => mockPathname,
-    Link: ({ children }: any) => children,
+    Link: MockLink,
     Stack: MockStack,
   };
 });
