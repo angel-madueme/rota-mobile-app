@@ -13,6 +13,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import * as Linking from 'expo-linking';
 import { useAuthStore } from '../src/lib/authStore';
+import { usePendingEmailStore, setPendingEmail, clearPendingEmail } from '../src/lib/pendingEmailStore';
 import { ThemeProvider } from '../src/theme';
 
 import IndexScreen from '../src/app/index';
@@ -21,6 +22,8 @@ import SignUpScreen from '../src/app/signup';
 import CheckEmailScreen from '../src/app/check-email';
 import VerifyEmailNeededScreen from '../src/app/verify-email-needed';
 import HomeScreen from '../src/app/home';
+import MagicScreen from '../src/app/magic';
+import ResetScreen from '../src/app/reset';
 
 // In-memory mock storage
 const mockSecureStorage = new Map<string, string>();
@@ -40,7 +43,7 @@ const mockRouter = {
   replace: jest.fn(),
   back: jest.fn(),
 };
-let mockSearchParams: Record<string, string> = {};
+let mockSearchParams: Record<string, any> = {};
 let mockPathname = '/';
 
 jest.mock('expo-router', () => ({
@@ -55,7 +58,7 @@ jest.mock('expo-linking', () => ({
   openURL: jest.fn().mockResolvedValue(true),
 }));
 
-describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
+describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
   let mockFetch: jest.Mock;
   let activeComponent: renderer.ReactTestRenderer | undefined;
 
@@ -68,6 +71,7 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
     mockSecureStorage.clear();
     mockSearchParams = {};
     mockPathname = '/';
+    clearPendingEmail();
     activeComponent = undefined;
 
     mockFetch = jest.fn();
@@ -240,10 +244,8 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
         submitBtn.props.onPress();
       });
 
-      expect(mockRouter.push).toHaveBeenCalledWith({
-        pathname: '/verify-email-needed',
-        params: { email: 'unverified@example.com' },
-      });
+      expect(mockRouter.push).toHaveBeenCalledWith('/verify-email-needed');
+      expect(usePendingEmailStore.getState().email).toBe('unverified@example.com');
     });
 
     it('handles successful password login: stores session and navigates to /home', async () => {
@@ -335,8 +337,71 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
 
       expect(mockRouter.push).toHaveBeenCalledWith({
         pathname: '/check-email',
-        params: { email: 'magic@example.com', context: 'magic' },
+        params: { context: 'magic' },
       });
+      expect(usePendingEmailStore.getState().email).toBe('magic@example.com');
+    });
+
+    it('navigates to /reset when "Forgot password?" is pressed', async () => {
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const forgotBtn = activeComponent!.root.findByProps({ testID: 'login-forgot-password-button' });
+      await act(async () => {
+        forgotBtn.props.onPress();
+      });
+
+      expect(mockRouter.push).toHaveBeenCalledWith('/reset');
+    });
+
+    it('enforces password max length 128: shows inline error and disables submit when length > 128 (Decision A)', async () => {
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const emailInput = activeComponent!.root.findByProps({ testID: 'login-email-input' });
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'login-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'login-submit-button' });
+
+      await act(async () => {
+        emailInput.props.onChangeText('user@example.com');
+        passwordInput.props.onChangeText('a'.repeat(128));
+      });
+
+      expect(submitBtn.props.disabled).toBe(false);
+
+      await act(async () => {
+        passwordInput.props.onChangeText('a'.repeat(129));
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Password cannot exceed 128 characters.');
+      expect(submitBtn.props.disabled).toBe(true);
+    });
+
+    it('renders success notice alert when routed with notice=password_reset', async () => {
+      mockSearchParams = { notice: 'password_reset' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Password updated');
+      expect(json).toContain('Sign in with your new password.');
     });
 
     it('handles 429 RATE_LIMITED: enforces cooldown and disables action', async () => {
@@ -525,8 +590,38 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
 
       expect(mockRouter.push).toHaveBeenCalledWith({
         pathname: '/check-email',
-        params: { email: 'newuser@example.com', context: 'signup' },
+        params: { context: 'signup' },
       });
+      expect(usePendingEmailStore.getState().email).toBe('newuser@example.com');
+    });
+
+    it('enforces password max length 128: shows inline error and disables submit when length > 128 (Decision A)', async () => {
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <SignUpScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const emailInput = activeComponent!.root.findByProps({ testID: 'signup-email-input' });
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'signup-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'signup-submit-button' });
+
+      await act(async () => {
+        emailInput.props.onChangeText('user@example.com');
+        passwordInput.props.onChangeText('a'.repeat(128));
+      });
+
+      expect(submitBtn.props.disabled).toBe(false);
+
+      await act(async () => {
+        passwordInput.props.onChangeText('a'.repeat(129));
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Password cannot exceed 128 characters.');
+      expect(submitBtn.props.disabled).toBe(true);
     });
 
     it('handles 500/503/network/timeout failures on signup: stays on /signup and shows Alert', async () => {
@@ -586,7 +681,8 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
 
   describe('4. CheckEmailScreen (/check-email)', () => {
     it('displays 24-hour expiration copy for signup context', async () => {
-      mockSearchParams = { email: 'signup@example.com', context: 'signup' };
+      setPendingEmail('signup@example.com');
+      mockSearchParams = { context: 'signup' };
 
       await act(async () => {
         activeComponent = renderer.create(
@@ -603,7 +699,8 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
     });
 
     it('displays 15-minute expiration copy for magic context', async () => {
-      mockSearchParams = { email: 'magic@example.com', context: 'magic' };
+      setPendingEmail('magic@example.com');
+      mockSearchParams = { context: 'magic' };
 
       await act(async () => {
         activeComponent = renderer.create(
@@ -619,7 +716,8 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
     });
 
     it('launches device email client on "Open email app"', async () => {
-      mockSearchParams = { email: 'user@example.com', context: 'signup' };
+      setPendingEmail('user@example.com');
+      mockSearchParams = { context: 'signup' };
 
       await act(async () => {
         activeComponent = renderer.create(
@@ -638,7 +736,8 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
     });
 
     it('resends link by calling POST /auth/magic-link (never signup)', async () => {
-      mockSearchParams = { email: 'resend@example.com', context: 'signup' };
+      setPendingEmail('resend@example.com');
+      mockSearchParams = { context: 'signup' };
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -674,8 +773,73 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
       expect(jsonAfter).toContain('A new link has been sent to resend@example.com.');
     });
 
+    it('displays generic copy, hides Resend button, and shows "Back to sign in" when email store is empty (Decision B)', async () => {
+      clearPendingEmail();
+      mockSearchParams = { context: 'signup' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CheckEmailScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('We sent you a link. Open it on this device to continue.');
+      expect(json).toContain('Back to sign in');
+
+      // Resend button must be hidden when store is empty
+      const resendBtns = activeComponent!.root.findAllByProps({ testID: 'check-email-resend-button' });
+      expect(resendBtns.length).toBe(0);
+
+      // Open email app button is still available
+      const openEmailBtn = activeComponent!.root.findByProps({ testID: 'check-email-open-app-button' });
+      expect(openEmailBtn).toBeDefined();
+    });
+
+    it('displays 30-minute copy for reset context and resends via POST /auth/password-reset/request', async () => {
+      setPendingEmail('reset@example.com');
+      mockSearchParams = { context: 'reset' };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          data: { message: 'Check your email' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CheckEmailScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('We sent a password reset link to reset@example.com.');
+      expect(json).toContain('The link works for 30 minutes.');
+
+      const resendBtn = activeComponent!.root.findByProps({ testID: 'check-email-resend-button' });
+      await act(async () => {
+        resendBtn.props.onPress();
+      });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/auth/password-reset/request'),
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ email: 'reset@example.com' }),
+        })
+      );
+    });
+
     it('handles 500/503/network/timeout errors on resend: displays error feedback and never starts cooldown', async () => {
-      mockSearchParams = { email: 'resend@example.com', context: 'signup' };
+      setPendingEmail('resend@example.com');
+      mockSearchParams = { context: 'signup' };
       mockFetch.mockResolvedValueOnce({
         ok: false,
         status: 500,
@@ -780,8 +944,9 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
 
       expect(mockRouter.push).toHaveBeenCalledWith({
         pathname: '/check-email',
-        params: { email: 'unverified@example.com', context: 'verify' },
+        params: { context: 'verify' },
       });
+      expect(usePendingEmailStore.getState().email).toBe('unverified@example.com');
     });
 
     it('handles 500/503/network/timeout failures: shows Alert and stays on /verify-email-needed', async () => {
@@ -910,6 +1075,423 @@ describe('Sub-Phase 10b-1 Auth Screens & Auth Gate', () => {
       expect(useAuthStore.getState().status).toBe('signedOut');
       expect(useAuthStore.getState().user).toBeNull();
       expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+    });
+  });
+
+  describe('7. MagicScreen (/magic)', () => {
+    it('redirects to /login immediately when token is missing, array, or invalid format (Decision 0022 & D)', async () => {
+      // 1. Missing token
+      mockSearchParams = {};
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+
+      // 2. Array token
+      jest.clearAllMocks();
+      mockSearchParams = { token: ['token1', 'token2'] };
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+
+      // 3. Invalid characters
+      jest.clearAllMocks();
+      mockSearchParams = { token: 'invalid!token@123' };
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+    });
+
+    it('strips token from route immediately, redeems via POST /auth/magic-link/verify, and navigates to /home', async () => {
+      mockSearchParams = { token: 'valid-test-token_12345' };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          data: {
+            accessToken: 'mock-access-token',
+            refreshToken: 'mock-refresh-token',
+            user: { id: 'usr_new_999', email: 'magicuser@example.com' },
+          },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // Token stripped from route immediately
+      expect(mockRouter.replace).toHaveBeenCalledWith('/magic');
+
+      // Verify API called
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/auth/magic-link/verify'),
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ token: 'valid-test-token_12345' }),
+        })
+      );
+
+      // Session established and navigated to /home
+      expect(useAuthStore.getState().status).toBe('signedIn');
+      expect(useAuthStore.getState().user).toEqual({ id: 'usr_new_999', email: 'magicuser@example.com' });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home');
+    });
+
+    it('handles 410 TOKEN_USED: renders InvalidLink component with "Back to sign in"', async () => {
+      mockSearchParams = { token: 'expired-or-used-token' };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 410,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          error: { code: 'TOKEN_USED', message: 'This link is no longer valid' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('This link is no longer valid');
+      expect(json).toContain('This sign-in link has expired or has already been used.');
+
+      const loginBtn = activeComponent!.root.findByProps({ testID: 'magic-invalid-link-action-button' });
+      await act(async () => {
+        loginBtn.props.onPress();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+    });
+
+    it('handles server errors: shows error alert and retry button', async () => {
+      mockSearchParams = { token: 'valid-token-for-retry' };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          error: { code: 'INTERNAL', message: 'Service temporarily unavailable' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Service busy');
+      expect(json).toContain('Service temporarily unavailable. Please try again.');
+
+      const retryBtn = activeComponent!.root.findByProps({ testID: 'magic-retry-button' });
+      expect(retryBtn).toBeDefined();
+
+      // Retry succeeding
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          data: {
+            accessToken: 'mock-access-token-retry',
+            refreshToken: 'mock-refresh-token-retry',
+            user: { id: 'usr_retry_1', email: 'retry@example.com' },
+          },
+        }),
+      });
+
+      await act(async () => {
+        retryBtn.props.onPress();
+      });
+
+      expect(useAuthStore.getState().status).toBe('signedIn');
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home');
+    });
+  });
+
+  describe('8. ResetScreen (/reset)', () => {
+    it('renders request reset form when no token param is provided', async () => {
+      mockSearchParams = {};
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Reset your password');
+      expect(json).toContain('Send reset link');
+    });
+
+    it('submits request reset form: calls POST /auth/password-reset/request, stores email in memory, and navigates to /check-email?context=reset', async () => {
+      mockSearchParams = {};
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ data: { message: 'Check your email' } }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const emailInput = activeComponent!.root.findByProps({ testID: 'reset-request-email-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-request-submit-button' });
+
+      await act(async () => {
+        emailInput.props.onChangeText('resetuser@example.com');
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/auth/password-reset/request'),
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ email: 'resetuser@example.com' }),
+        })
+      );
+
+      expect(usePendingEmailStore.getState().email).toBe('resetuser@example.com');
+      expect(mockRouter.push).toHaveBeenCalledWith({
+        pathname: '/check-email',
+        params: { context: 'reset' },
+      });
+    });
+
+    it('renders InvalidLink component when token param is invalid format or array', async () => {
+      mockSearchParams = { token: 'invalid!token@chars' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('This link is no longer valid');
+      expect(json).toContain('The password reset link is invalid or malformed.');
+
+      // Action button switches to request form
+      const requestNewBtn = activeComponent!.root.findByProps({ testID: 'reset-invalid-link-action-button' });
+      await act(async () => {
+        requestNewBtn.props.onPress();
+      });
+
+      const jsonAfter = JSON.stringify(activeComponent!.toJSON());
+      expect(jsonAfter).toContain('Reset your password');
+    });
+
+    it('strips token from route immediately and displays confirm new password form', async () => {
+      mockSearchParams = { token: 'valid-reset-token-abc_123' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // Strips token from route immediately
+      expect(mockRouter.replace).toHaveBeenCalledWith('/reset');
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Choose a new password');
+      expect(json).toContain('Save new password');
+    });
+
+    it('enforces password length 10 to 128 chars and password matching on reset confirm (Decision A)', async () => {
+      mockSearchParams = { token: 'valid-reset-token-abc_123' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'reset-password-input' });
+      const confirmInput = activeComponent!.root.findByProps({ testID: 'reset-confirm-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+
+      // Short password (<10 chars)
+      await act(async () => {
+        passwordInput.props.onChangeText('Short1');
+        confirmInput.props.onChangeText('Short1');
+      });
+      expect(submitBtn.props.disabled).toBe(true);
+
+      // Passwords do not match
+      await act(async () => {
+        passwordInput.props.onChangeText('ValidPassword123');
+        confirmInput.props.onChangeText('DifferentPassword123');
+      });
+      expect(submitBtn.props.disabled).toBe(true);
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Passwords do not match.');
+
+      // Exceeds 128 chars (129 chars)
+      await act(async () => {
+        const longPass = 'p'.repeat(129);
+        passwordInput.props.onChangeText(longPass);
+        confirmInput.props.onChangeText(longPass);
+      });
+      expect(submitBtn.props.disabled).toBe(true);
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Password cannot exceed 128 characters.');
+
+      // Valid 10-128 chars matching password
+      await act(async () => {
+        passwordInput.props.onChangeText('ValidPassword123');
+        confirmInput.props.onChangeText('ValidPassword123');
+      });
+      expect(submitBtn.props.disabled).toBe(false);
+    });
+
+    it('submits confirm form: calls POST /auth/password-reset/confirm with { token, password }, wipes local session, and redirects to /login with notice', async () => {
+      mockSearchParams = { token: 'valid-reset-token-abc_123' };
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ data: { message: 'Password has been reset' } }),
+      });
+
+      // Set pre-existing session in auth store to verify wipe
+      await act(async () => {
+        useAuthStore.setState({
+          status: 'signedIn',
+          user: { id: 'usr_old', email: 'old@example.com' },
+          accessToken: 'old-access-token',
+        });
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'reset-password-input' });
+      const confirmInput = activeComponent!.root.findByProps({ testID: 'reset-confirm-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+
+      await act(async () => {
+        passwordInput.props.onChangeText('NewSecretPassword123');
+        confirmInput.props.onChangeText('NewSecretPassword123');
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/auth/password-reset/confirm'),
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ token: 'valid-reset-token-abc_123', password: 'NewSecretPassword123' }),
+        })
+      );
+
+      // Session wiped locally (PRD & API contract §4.1 Rule 3: reset does not log in)
+      expect(useAuthStore.getState().status).toBe('signedOut');
+      expect(useAuthStore.getState().user).toBeNull();
+      expect(mockRouter.replace).toHaveBeenCalledWith({
+        pathname: '/login',
+        params: { notice: 'password_reset' },
+      });
+    });
+
+    it('handles 410 TOKEN_USED on confirm: renders InvalidLink component with "Request a new reset link"', async () => {
+      mockSearchParams = { token: 'already-used-token' };
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 410,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          error: { code: 'TOKEN_USED', message: 'This link is no longer valid' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'reset-password-input' });
+      const confirmInput = activeComponent!.root.findByProps({ testID: 'reset-confirm-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+
+      await act(async () => {
+        passwordInput.props.onChangeText('NewSecretPassword123');
+        confirmInput.props.onChangeText('NewSecretPassword123');
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('This link is no longer valid');
+      expect(json).toContain('This password reset link has expired or has already been used.');
+
+      // Click "Request a new reset link"
+      const actionBtn = activeComponent!.root.findByProps({ testID: 'reset-invalid-link-action-button' });
+      await act(async () => {
+        actionBtn.props.onPress();
+      });
+
+      const jsonAfter = JSON.stringify(activeComponent!.toJSON());
+      expect(jsonAfter).toContain('Reset your password');
     });
   });
 });

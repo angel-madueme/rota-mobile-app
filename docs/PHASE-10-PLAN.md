@@ -157,6 +157,11 @@ Every screen required for Milestone 1 authentication:
 2. **Verify-Email-Needed Screen**: **Option A** — Compose using `AuthLayout` with an informative warning `Alert`: *"Please verify your email before logging in"*, displaying the prefilled email, an "Email me a sign-in link" button, and "Back to log in" button.
 3. **Signed-In Milestone 1 Placeholder**: **Option A** — Dedicated `/home` screen displaying User ID nanoid, email address, session status badge, and "Log out" / "Log out of all devices" buttons.
 4. **Tokenless Magic Link Mapping**: **Option A** — Map `rota://login` directly to `/login` (per Decision 0022).
+5. **Decision A (Password Length Policy)**: Passwords are 10 to 128 characters on sign-up and reset, and 1 to 128 characters on login (per API contract §4.2, §5.1, §5.2, §5.9). Check the length explicitly and show an inline error if exceeded; never truncate user input silently.
+6. **Decision B (Pending Email In-Memory Store)**: `/check-email` keeps the email address strictly in an in-memory store (`pendingEmailStore`), never in URL query params, never in SecureStore or AsyncStorage, and never in logs. If the store is empty (e.g. app reloaded on that screen), display generic copy "We sent you a link. Open it on this device to continue.", provide a "Back to sign in" button, and hide the Resend button.
+7. **Decision C (Open Email App URL)**: Retain the native launcher `Linking.openURL('mailto:')` without adding external dependencies.
+8. **Decision D (Token Rules for /magic & /reset)**: Read the token from route parameters and validate format against `^[A-Za-z0-9_-]{1,128}$` (reject array params). Remove the token from the route immediately via `router.replace(...)` to prevent token leakage into navigation history, analytics, or logs. On `/magic`, missing or invalid tokens redirect to `/login` (Decision 0022). On `/reset`, invalid tokens display the shared `InvalidLink` component with a "Request a new reset link" button.
+9. **Decision E (Shared InvalidLink Component)**: Build a single reusable `InvalidLink` component for 410 `TOKEN_USED` responses and malformed links on `/magic` and `/reset`, following Material Design 3 error `EmptyState` and 56dp form-height primary action button.
 
 ---
 
@@ -198,24 +203,27 @@ flowchart TD
 - Build `app/src/lib/authStore.ts` (Zustand auth session state).
 - Tests: `secureStore.test.ts`, `apiClient.test.ts`, `authStore.test.ts`.
 
-### Sub-Phase 10b: Primary Auth Screens
-- Implement screens:
-  - `app/src/app/welcome.tsx`
+### Sub-Phase 10b-1: Primary Auth Screens
+- Implemented screens:
   - `app/src/app/signup.tsx` (with password checklist Option A)
-  - `app/src/app/login.tsx` (replaces diagnostic screen; includes "Email me a link" action)
+  - `app/src/app/login.tsx` (supports password login and in-place "Email me a link" mode)
   - `app/src/app/check-email.tsx` (resend calls `magic-link` or `password-reset/request`, never `signup`)
   - `app/src/app/verify-email-needed.tsx` (Option A layout)
-  - `app/src/app/forgot-password.tsx`
   - `app/src/app/home.tsx` (Option A signed-in placeholder with logout and logout-all)
 - Navigation stack update in `app/src/app/_layout.tsx` and auth gate in `app/src/app/index.tsx`.
-- Tests: Render and interaction tests for each screen.
+- Tests: Unit and interaction tests in `app/test/authScreens.test.tsx`.
 
-### Sub-Phase 10c: Deep Links & Live Token Redemption
-- Live token redemption replacing diagnostic screens:
-  - `app/src/app/magic.tsx`: Redeems token via `POST /api/v1/auth/magic-link/verify`. If already signed in, leaves token unused and stays on `/home`. Tokenless opens `/login`.
-  - `app/src/app/reset.tsx`: Redeems token and sets new password via `POST /api/v1/auth/password-reset/confirm` sending `{ token, password }`. Wipes local sessions, clears query cache, and redirects to `/login`.
-- Deep linking integration (`expo-linking` handler for `rota://magic` and `rota://reset`).
-- Tests: Deep link parsing, token redemption mock, cold-start handling.
+### Sub-Phase 10b-2: The Real /magic and /reset Screens
+- Real redemption and reset screens replacing diagnostic placeholders:
+  - `app/src/app/magic.tsx`: Redeems single-use token via `POST /api/v1/auth/magic-link/verify`. Immediately strips token from route param. On user switch, purges `queryClient`. On 410, renders shared `InvalidLink`.
+  - `app/src/app/reset.tsx`: Two modes:
+    1. Request reset form (no token): calls `POST /api/v1/auth/password-reset/request`, sets in-memory pending email, navigates to `/check-email?context=reset`.
+    2. Confirm new password form (with token): validates 10–128 character policy (Decision A), strips token from route immediately (Decision D), calls `POST /api/v1/auth/password-reset/confirm` with `{ token, password }`, wipes local session/cache on success without network logout, and navigates to `/login` with success banner. On 410, renders shared `InvalidLink`.
+- Shared `InvalidLink` component (`app/src/components/auth/InvalidLink.tsx`): Material Design 3 error `EmptyState` with 56dp action button.
+- In-memory store (`app/src/lib/pendingEmailStore.ts`): Holds email for cross-screen transitions without URL exposure or persistent storage (Decision B).
+- Password length enforcement: 10 to 128 characters on sign-up/reset, 1 to 128 on login; inline error without silent truncation (Decision A).
+- "Forgot password?" link on `/login` navigating to `/reset`.
+- Tests: Comprehensive unit tests in `app/test/authScreens.test.tsx`.
 
 ---
 
