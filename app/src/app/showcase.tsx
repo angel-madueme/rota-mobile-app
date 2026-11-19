@@ -19,6 +19,38 @@ import { EmptyState } from '../components/feedback/EmptyState';
 import { CircularProgress } from '../components/feedback/CircularProgress';
 import * as SecureStore from 'expo-secure-store';
 
+const SHOWCASE_ICONS = [
+  'mail',
+  'lock',
+  'eye',
+  'eye-off',
+  'plus',
+  'clock',
+  'refresh',
+  'users',
+  'trash',
+  'x',
+  'check-circle',
+  'circle',
+  'alert-triangle',
+  'alert-circle',
+  'info',
+  'calendar',
+  'swap',
+  'banknote',
+  'unlink',
+  'mail-check',
+  'arrow-left',
+  'moon',
+  'sun',
+  'log-out',
+  'laptop',
+  'calendar-x',
+  'filter',
+] as const;
+
+const ICON_SIZES = [16, 20, 24, 32] as const;
+
 export default function ComponentShowcaseScreen() {
   const router = useRouter();
   const { theme, isDark, mode, setMode } = useTheme();
@@ -26,7 +58,6 @@ export default function ComponentShowcaseScreen() {
   // Component local interactive state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [hasError, setHasError] = useState(false);
   const [showAlert, setShowAlert] = useState(true);
   const [secureStoreResult, setSecureStoreResult] = useState<string | null>(null);
   const [secureStoreTesting, setSecureStoreTesting] = useState(false);
@@ -151,95 +182,82 @@ export default function ComponentShowcaseScreen() {
             },
           ]}
         >
-          Buttons (Standard 40dp Variants)
+          Buttons (Variants & Sizes)
         </Text>
-
         <View style={styles.buttonGroup}>
           <Button variant="filled" leadingIcon="add">
             Filled Primary (AX-01)
           </Button>
-
           <Button variant="tonal" leadingIcon="schedule">
-            Tonal Button
+            Tonal
           </Button>
-
           <Button variant="outlined" leadingIcon="refresh">
-            Outlined Button
+            Outlined
           </Button>
-
           <Button variant="elevated" leadingIcon="group">
-            Elevated Button
+            Elevated
           </Button>
-
           <Button variant="text" leadingIcon="close">
             Text Button
           </Button>
-
           <Button variant="filled" destructive leadingIcon="delete">
-            Destructive Action
+            Destructive
           </Button>
-
           <Button variant="filled" loading>
-            Loading State
-          </Button>
-
-          <Button variant="filled" disabled>
-            Disabled Button
+            Loading state
           </Button>
         </View>
-      </View>
 
-      {/* Large Form Buttons Section (56dp Exception) */}
-      <View style={styles.section}>
         <Text
           style={[
             styles.sectionTitle,
             {
-              fontFamily: theme.typography.titleLarge.fontFamily,
-              fontSize: theme.typography.titleLarge.fontSize,
+              fontFamily: theme.typography.titleMedium.fontFamily,
+              fontSize: theme.typography.titleMedium.fontSize,
               color: theme.colors.onBackground,
+              marginTop: 16,
             },
           ]}
         >
-          Form Buttons (56dp Large Exception)
+          Button Sizes
         </Text>
+        <View style={styles.row}>
+          <Button size="small">Small (32dp)</Button>
+          <Button size="medium">Medium (40dp)</Button>
+          <Button size="large">Large (48dp)</Button>
+        </View>
+
         <Text
           style={[
-            styles.body,
+            styles.sectionTitle,
             {
-              fontFamily: theme.typography.bodySmall.fontFamily,
-              fontSize: theme.typography.bodySmall.fontSize,
-              color: theme.colors.onSurfaceVariant,
-              marginBottom: 12,
+              fontFamily: theme.typography.titleMedium.fontFamily,
+              fontSize: theme.typography.titleMedium.fontSize,
+              color: theme.colors.onBackground,
+              marginTop: 16,
             },
           ]}
         >
-          Matches textfieldHeight (56dp) with identical outer box height across all variants.
+          Form Height Buttons (56dp Exception, Full-Width)
         </Text>
-
         <View style={styles.buttonGroup}>
           <Button variant="filled" size="large" fullWidth leadingIcon="add">
-            Filled Large (56dp)
+            Filled Form Button (56dp)
           </Button>
-
           <Button variant="tonal" size="large" fullWidth leadingIcon="schedule">
-            Tonal Large (56dp)
+            Tonal Form Button (56dp)
           </Button>
-
           <Button variant="outlined" size="large" fullWidth leadingIcon="refresh">
-            Outlined Large (56dp)
+            Outlined Form Button (56dp)
           </Button>
-
           <Button variant="elevated" size="large" fullWidth leadingIcon="group">
-            Elevated Large (56dp)
+            Elevated Form Button (56dp)
           </Button>
-
           <Button variant="text" size="large" fullWidth leadingIcon="close">
-            Text Large (56dp)
+            Text Form Button (56dp)
           </Button>
-
           <Button variant="filled" size="large" destructive fullWidth leadingIcon="delete">
-            Destructive Large (56dp)
+            Destructive Form Button (56dp)
           </Button>
         </View>
       </View>
@@ -256,7 +274,7 @@ export default function ComponentShowcaseScreen() {
             },
           ]}
         >
-          Text Fields (AX-02 Compliant)
+          Text Fields
         </Text>
 
         <TextField
@@ -265,40 +283,37 @@ export default function ComponentShowcaseScreen() {
           value={email}
           onChangeText={setEmail}
           leadingIcon="mail"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          supportingText="We will send your verification link here"
+          supportingText="We'll send your invite here."
         />
 
         <TextField
-          label="Password (min 10 characters)"
-          placeholder="Enter secure password"
+          label="Password"
+          placeholder="••••••••"
+          type="password"
           value={password}
           onChangeText={setPassword}
           leadingIcon="lock"
-          type="password"
-          supportingText="At least 10 characters"
-          error={hasError ? 'Password must be at least 10 characters' : undefined}
+          supportingText="Must be at least 8 characters."
         />
 
-        <Button
-          variant="outlined"
-          size="small"
-          onPress={() => setHasError((prev) => !prev)}
-        >
-          Toggle Password Error State
-        </Button>
+        <TextField
+          label="Field with error (AX-02)"
+          placeholder="Error demonstration"
+          error="This value is required and must match team rules."
+          defaultValue="invalid value"
+        />
 
         <TextField
-          label="Read-only team time zone"
-          value="Europe/London"
+          label="Shift Notes"
+          placeholder="Enter shift handoff notes..."
+          multiline
+          rows={3}
+          maxLength={150}
           leadingIcon="schedule"
-          readOnly
-          supportingText="Configured by team owner"
         />
       </View>
 
-      {/* Alerts Section */}
+      {/* Feedback Alerts Section */}
       <View style={styles.section}>
         <Text
           style={[
@@ -310,13 +325,15 @@ export default function ComponentShowcaseScreen() {
             },
           ]}
         >
-          Alerts & Feedback
+          Feedback Alerts
         </Text>
 
         {showAlert && (
           <Alert
             tone="warning"
-            title="Email Verification Needed"
+            title="Verification Needed"
+            action="Resend"
+            onAction={() => alert('Resend link triggered')}
             onClose={() => setShowAlert(false)}
           >
             Please verify your email address to access your team rota.
@@ -463,6 +480,88 @@ export default function ComponentShowcaseScreen() {
           <Icon name="error" size={24} color={theme.colors.error} />
         </View>
       </View>
+
+      {/* Icon Grid Section (Visual Verification of Bounding Boxes at 16, 20, 24, 32dp) */}
+      <View style={styles.section}>
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              fontFamily: theme.typography.titleLarge.fontFamily,
+              fontSize: theme.typography.titleLarge.fontSize,
+              color: theme.colors.onBackground,
+            },
+          ]}
+        >
+          Icon Grid
+        </Text>
+        <Text
+          style={[
+            styles.body,
+            {
+              fontFamily: theme.typography.bodyMedium.fontFamily,
+              color: theme.colors.onSurfaceVariant,
+              marginBottom: 16,
+            },
+          ]}
+        >
+          Visual bounding-box verification for all icons at 16, 20, 24, and 32dp with visible 1dp outline boxes.
+        </Text>
+
+        {SHOWCASE_ICONS.map((iconName) => (
+          <View
+            key={iconName}
+            style={[
+              styles.iconGridRow,
+              {
+                borderBottomColor: theme.colors.outlineVariant,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.iconGridName,
+                {
+                  fontFamily: theme.typography.labelMedium.fontFamily,
+                  color: theme.colors.onSurface,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {iconName}
+            </Text>
+            <View style={styles.iconSizesContainer}>
+              {ICON_SIZES.map((size) => (
+                <View key={size} style={styles.iconCell}>
+                  <View
+                    style={[
+                      styles.iconOutlineBox,
+                      {
+                        width: size + 2,
+                        height: size + 2,
+                        borderColor: theme.colors.outline,
+                      },
+                    ]}
+                  >
+                    <Icon name={iconName} size={size} color={theme.colors.onSurface} />
+                  </View>
+                  <Text
+                    style={[
+                      styles.iconSizeLabel,
+                      {
+                        fontFamily: theme.typography.labelSmall.fontFamily,
+                        color: theme.colors.onSurfaceVariant,
+                      },
+                    ]}
+                  >
+                    {size}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        ))}
+      </View>
     </Screen>
   );
 }
@@ -491,5 +590,36 @@ const styles = StyleSheet.create({
     gap: 8,
     alignItems: 'center',
     flexWrap: 'wrap',
+  },
+  iconGridRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
+  iconGridName: {
+    width: 110,
+    includeFontPadding: false,
+  },
+  iconSizesContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 12,
+  },
+  iconCell: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconOutlineBox: {
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  iconSizeLabel: {
+    fontSize: 10,
+    marginTop: 2,
+    includeFontPadding: false,
   },
 });

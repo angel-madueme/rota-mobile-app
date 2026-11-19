@@ -26,13 +26,13 @@ export default function RootLayout() {
     bootstrap();
   }, [bootstrap]);
 
-  // Bundle Plus Jakarta Sans and Material Symbols Outlined TrueType fonts inside the app
+  // Bundle Plus Jakarta Sans TrueType fonts inside the app
   const [fontsLoaded, fontError] = useFonts({
     'PlusJakartaSans-Regular': require('../../assets/fonts/PlusJakartaSans-Regular.ttf'),
     'PlusJakartaSans-Medium': require('../../assets/fonts/PlusJakartaSans-Medium.ttf'),
     'PlusJakartaSans-SemiBold': require('../../assets/fonts/PlusJakartaSans-SemiBold.ttf'),
     'PlusJakartaSans-Bold': require('../../assets/fonts/PlusJakartaSans-Bold.ttf'),
-    MaterialSymbolsOutlined: require('../../assets/fonts/MaterialSymbolsOutlined.ttf'),
+
   });
 
   // Keep native splash screen visible until both fonts are loaded and auth status is resolved (no screen flash)

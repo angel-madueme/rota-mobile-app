@@ -89,7 +89,7 @@ Neutrals: text `#0F172A`, secondary text `#64748B`, border `#E2E8F0`, background
 - **Dark mode:** tone 80 accents on tone 6 surfaces (`#111418`), and containers get lighter as they rise. Outlined cards use `--rota-card-surface` `#191C20` so they lift off the background. Filled buttons switch to primary T80 `#57D6F7` with a dark primary T20 label `#003641` (9.7:1); light mode keeps brand cyan + white.
 
 ## Iconography
-- **Material Symbols Outlined** variable font from Google Fonts (`FILL`, `wght`, `GRAD`, `opsz` axes), wrapped by `<Icon>`. Nothing is hand-drawn and nothing is SVG-authored.
+- **Lucide Icons (SVG)** via `lucide-react-native` and `react-native-svg`, wrapped by `<Icon>` (Decision 0025, replacing previous Material Symbols Outlined font). Uses native SVG vector components with tree-shaken imports.
 - Sizes: 24dp default, 18dp inside buttons and chips, 16dp inside badges and meta rows, 20dp in sync strips, 36–40dp for empty-state and FAB-large glyphs.
 - Outlined means rest. **Filled (`FILL 1`) means selected or active**: nav destinations, toggled icon buttons, status icons inside badges and alerts.
 - Weight 400 is the default; check and remove glyphs inside checkboxes use 700. `opsz` follows the rendered size.
