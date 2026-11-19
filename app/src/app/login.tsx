@@ -1,13 +1,15 @@
 /**
- * ROTA — Login Screen (Sub-Phase 10b-1)
+ * ROTA — Login Screen (Sub-Phase 10b-1 & 10b-2)
  * Supports password authentication and in-place "Email me a link" mode.
  * Enforces API-CONTRACT §4.2 error handling matrix, Render cold-start notices,
- * and rate-limit cooldown countdown.
+ * rate-limit cooldown countdown, and Decision A password length rules (1-128 chars).
+ * Stores email strictly in pendingEmailStore (Decision B) without exposing in URL params.
+ * Includes "Forgot password?" navigation to /reset.
  */
 
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../theme';
 import { Screen } from '../components/layout/Screen';
 import { TopAppBar } from '../components/navigation/TopAppBar';
@@ -16,12 +18,14 @@ import { Button } from '../components/actions/Button';
 import { Alert } from '../components/feedback/Alert';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
+import { setPendingEmail } from '../lib/pendingEmailStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
 import { isSpikesEnabled } from '../config/env';
 
 export default function LoginScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const params = useLocalSearchParams<{ notice?: string }>();
   const setSession = useAuthStore((s) => s.setSession);
 
   // Form state
@@ -48,7 +52,12 @@ export default function LoginScreen() {
   const emailValid = /^\S+@\S+\.\S+$/.test(email.trim());
 
   const handlePasswordLogin = async () => {
-    if (!email.trim() || !password || loading || cooldown > 0) return;
+    if (!email.trim() || !password || password.length > 128 || loading || cooldown > 0) {
+      if (password.length > 128) {
+        setPasswordError('Password cannot exceed 128 characters.');
+      }
+      return;
+    }
 
     setLoading(true);
     setErrorMsg(null);
@@ -77,11 +86,9 @@ export default function LoginScreen() {
           setPassword('');
           setErrorMsg('Email or password is incorrect');
         } else if (err.status === 403 && err.code === 'EMAIL_NOT_VERIFIED') {
-          // Navigate to verify-email-needed with prefilled email
-          router.push({
-            pathname: '/verify-email-needed',
-            params: { email: email.trim().toLowerCase() },
-          });
+          // Decision B: Store email in memory store only; navigate without email param
+          setPendingEmail(email.trim().toLowerCase());
+          router.push('/verify-email-needed');
         } else if (err.status === 429) {
           const waitTime = err.retryAfter ?? 60;
           setCooldown(waitTime);
@@ -114,15 +121,18 @@ export default function LoginScreen() {
     setLoading(true);
     setErrorMsg(null);
 
+    const emailToSubmit = email.trim().toLowerCase();
+
     try {
       await apiClient.post('/api/v1/auth/magic-link', {
-        email: email.trim().toLowerCase(),
+        email: emailToSubmit,
       });
 
-      // Neutral success response whether account exists or not (FR-AUTH-07)
+      // Decision B: In-memory store only; navigate to /check-email without email in URL params
+      setPendingEmail(emailToSubmit);
       router.push({
         pathname: '/check-email',
-        params: { email: email.trim().toLowerCase(), context: 'magic' },
+        params: { context: 'magic' },
       });
     } catch (err: unknown) {
       if (err instanceof ApiError) {
@@ -154,7 +164,7 @@ export default function LoginScreen() {
 
   const isSubmitDisabled = isMagicMode
     ? !emailValid || loading || cooldown > 0
-    : !email.trim() || !password || loading || cooldown > 0;
+    : !emailValid || !password || password.length > 128 || loading || cooldown > 0;
 
   return (
     <Screen
@@ -176,7 +186,7 @@ export default function LoginScreen() {
             },
           ]}
         >
-          {isMagicMode ? 'Sign in with link' : 'Log in'}
+          {isMagicMode ? 'Sign in with link' : 'Welcome back'}
         </Text>
         <Text
           style={[
@@ -199,6 +209,19 @@ export default function LoginScreen() {
         <View style={styles.alertWrapper}>
           <Alert tone="info" title="Waking the server up">
             This can take up to a minute on free/dormant backend instances.
+          </Alert>
+        </View>
+      )}
+
+      {/* Notice alert (e.g. redirected from successful password reset) */}
+      {params.notice === 'password_reset' && (
+        <View style={styles.alertWrapper}>
+          <Alert
+            testID="login-notice-alert"
+            tone="success"
+            title="Password updated"
+          >
+            Sign in with your new password.
           </Alert>
         </View>
       )}
@@ -237,22 +260,41 @@ export default function LoginScreen() {
         />
 
         {!isMagicMode && (
-          <TextField
-            testID="login-password-input"
-            label="Password"
-            type="password"
-            leadingIcon="lock"
-            autoComplete="current-password"
-            textContentType="password"
-            value={password}
-            onChangeText={(val) => {
-              setPassword(val);
-              if (errorMsg) setErrorMsg(null);
-              if (passwordError) setPasswordError(null);
-            }}
-            error={passwordError}
-            disabled={loading}
-          />
+          <>
+            <TextField
+              testID="login-password-input"
+              label="Password"
+              type="password"
+              leadingIcon="lock"
+              autoComplete="current-password"
+              textContentType="password"
+              value={password}
+              onChangeText={(val) => {
+                setPassword(val);
+                if (errorMsg) setErrorMsg(null);
+                // Decision A: Validate max 128 characters without silent truncation
+                if (val.length > 128) {
+                  setPasswordError('Password cannot exceed 128 characters.');
+                } else {
+                  setPasswordError(null);
+                }
+              }}
+              error={passwordError}
+              disabled={loading}
+            />
+
+            <View style={styles.forgotPasswordContainer}>
+              <Button
+                testID="login-forgot-password-button"
+                variant="text"
+                size="small"
+                disabled={loading}
+                onPress={() => router.push('/reset')}
+              >
+                Forgot password?
+              </Button>
+            </View>
+          </>
         )}
       </View>
 
@@ -282,6 +324,7 @@ export default function LoginScreen() {
           onPress={() => {
             setIsMagicMode(!isMagicMode);
             setErrorMsg(null);
+            setPasswordError(null);
           }}
         >
           {isMagicMode ? 'Sign in with password instead' : 'Email me a link instead'}
@@ -338,6 +381,10 @@ const styles = StyleSheet.create({
   form: {
     gap: 16,
     marginBottom: 24,
+  },
+  forgotPasswordContainer: {
+    alignItems: 'flex-end',
+    marginTop: -8,
   },
   actions: {
     gap: 12,

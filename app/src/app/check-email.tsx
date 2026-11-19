@@ -1,8 +1,10 @@
 /**
- * ROTA — Check Email Screen (Sub-Phase 10b-1)
- * Used by signup, verify-email-needed, and magic-link flows.
- * Provides dynamic expiration copy, native email app launcher, and rate-limited resend.
- * Resend strictly dispatches POST /api/v1/auth/magic-link, never /signup (Plan Correction 2).
+ * ROTA — Check Email Screen (Sub-Phase 10b-1 & 10b-2)
+ * Used by signup, verify-email-needed, magic-link, and password-reset flows.
+ * Email is read strictly from in-memory pendingEmailStore (Decision B). Never in URL, never in SecureStore.
+ * If store is empty, shows generic copy and hides Resend button.
+ * Resend dispatches POST /api/v1/auth/password-reset/request for reset context,
+ * and POST /api/v1/auth/magic-link for other contexts (never /signup).
  */
 
 import React, { useState, useEffect } from 'react';
@@ -16,14 +18,16 @@ import { Button } from '../components/actions/Button';
 import { Alert } from '../components/feedback/Alert';
 import { EmptyState } from '../components/feedback/EmptyState';
 import { apiClient, ApiError } from '../lib/apiClient';
+import { usePendingEmailStore } from '../lib/pendingEmailStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
 
 export default function CheckEmailScreen() {
   const router = useRouter();
   const { theme } = useTheme();
-  const params = useLocalSearchParams<{ email?: string; context?: string }>();
+  const params = useLocalSearchParams<{ context?: string }>();
 
-  const email = (params.email || '').trim();
+  // Decision B: In-memory store only. Never in URL params, never in SecureStore.
+  const email = usePendingEmailStore((s) => s.email);
   const context = params.context || 'signup';
 
   const [resending, setResending] = useState(false);
@@ -59,10 +63,17 @@ export default function CheckEmailScreen() {
     setFeedback(null);
 
     try {
-      // Plan Correction 2: Resend NEVER calls signup; always calls POST /auth/magic-link
-      await apiClient.post('/api/v1/auth/magic-link', {
-        email: email.toLowerCase(),
-      });
+      if (context === 'reset') {
+        // Password reset link resend
+        await apiClient.post('/api/v1/auth/password-reset/request', {
+          email: email.toLowerCase(),
+        });
+      } else {
+        // Signup, verify, and magic contexts: always dispatch magic-link (never /signup)
+        await apiClient.post('/api/v1/auth/magic-link', {
+          email: email.toLowerCase(),
+        });
+      }
 
       setCooldown(60);
       setFeedback({
@@ -115,23 +126,25 @@ export default function CheckEmailScreen() {
     }
   };
 
-  // Dynamic context copy per API-CONTRACT and PRD specs:
+  // Dynamic context copy per API-CONTRACT, PRD specs, and Decision B:
+  // - Empty store (e.g. app restarted on screen): generic copy
   // - Signup: 24h verification link (FR-AUTH-07)
   // - Magic link: 15m sign-in link (FR-AUTH-01)
   // - Verify needed: 24h verification link (FR-AUTH-07)
-  let descriptionText = `We sent a link to ${email || 'your email address'}.`;
-  if (context === 'signup') {
-    descriptionText = `We sent a verification link to ${
-      email || 'your email'
-    }. Tap it on this phone to verify your account and get started. The link expires in 24 hours.`;
-  } else if (context === 'magic') {
-    descriptionText = `We sent a sign-in link to ${
-      email || 'your email'
-    }. Tap it on this phone to log in. The link expires in 15 minutes and works once.`;
-  } else if (context === 'verify') {
-    descriptionText = `We sent a verification link to ${
-      email || 'your email'
-    }. Tap it on this phone to complete email verification. The link expires in 24 hours.`;
+  // - Reset: 30m reset link (FR-AUTH-05)
+  let descriptionText = 'We sent you a link. Open it on this device to continue.';
+  if (email) {
+    if (context === 'signup') {
+      descriptionText = `We sent a verification link to ${email}. Tap it on this phone to verify your account and get started. The link expires in 24 hours.`;
+    } else if (context === 'magic') {
+      descriptionText = `We sent a sign-in link to ${email}. Tap it on this phone to log in. The link expires in 15 minutes and works once.`;
+    } else if (context === 'verify') {
+      descriptionText = `We sent a verification link to ${email}. Tap it on this phone to complete email verification. The link expires in 24 hours.`;
+    } else if (context === 'reset') {
+      descriptionText = `We sent a password reset link to ${email}. The link works for 30 minutes. If you don't see it, check your spam folder.`;
+    } else {
+      descriptionText = `We sent a link to ${email}.`;
+    }
   }
 
   return (
@@ -179,18 +192,21 @@ export default function CheckEmailScreen() {
               Open email app
             </Button>
 
-            <Button
-              testID="check-email-resend-button"
-              size="large"
-              variant="outlined"
-              fullWidth
-              leadingIcon="refresh"
-              loading={resending}
-              disabled={resending || cooldown > 0}
-              onPress={handleResend}
-            >
-              {cooldown > 0 ? `Resend link in ${cooldown}s` : 'Resend link'}
-            </Button>
+            {/* Decision B: If store is empty, hide Resend button */}
+            {Boolean(email) && (
+              <Button
+                testID="check-email-resend-button"
+                size="large"
+                variant="outlined"
+                fullWidth
+                leadingIcon="refresh"
+                loading={resending}
+                disabled={resending || cooldown > 0}
+                onPress={handleResend}
+              >
+                {cooldown > 0 ? `Resend link in ${cooldown}s` : 'Resend link'}
+              </Button>
+            )}
 
             <Button
               testID="check-email-login-button"
@@ -199,7 +215,7 @@ export default function CheckEmailScreen() {
               fullWidth
               onPress={() => router.replace('/login')}
             >
-              Back to log in
+              Back to sign in
             </Button>
           </View>
         }
