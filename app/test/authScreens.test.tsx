@@ -24,6 +24,8 @@ import VerifyEmailNeededScreen from '../src/app/verify-email-needed';
 import HomeScreen from '../src/app/home';
 import MagicScreen from '../src/app/magic';
 import ResetScreen from '../src/app/reset';
+import RootLayout from '../src/app/_layout';
+import * as queryClientModule from '../src/lib/queryClient';
 
 // In-memory mock storage
 const mockSecureStorage = new Map<string, string>();
@@ -46,11 +48,32 @@ const mockRouter = {
 let mockSearchParams: Record<string, any> = {};
 let mockPathname = '/';
 
-jest.mock('expo-router', () => ({
-  useRouter: () => mockRouter,
-  useLocalSearchParams: () => mockSearchParams,
-  usePathname: () => mockPathname,
-  Link: ({ children }: any) => children,
+jest.mock('expo-router', () => {
+  const MockStack: any = ({ children }: any) => children;
+  MockStack.Screen = () => null;
+  return {
+    useRouter: () => mockRouter,
+    useLocalSearchParams: () => mockSearchParams,
+    usePathname: () => mockPathname,
+    Link: ({ children }: any) => children,
+    Stack: MockStack,
+  };
+});
+
+// Mock expo-font
+jest.mock('expo-font', () => ({
+  useFonts: () => [true, null],
+}));
+
+// Mock expo-splash-screen
+jest.mock('expo-splash-screen', () => ({
+  preventAutoHideAsync: jest.fn().mockResolvedValue(true),
+  hideAsync: jest.fn().mockResolvedValue(true),
+}));
+
+// Mock expo-notifications
+jest.mock('expo-notifications', () => ({
+  getLastNotificationResponseAsync: jest.fn().mockResolvedValue(null),
 }));
 
 // Mock expo-linking
@@ -147,6 +170,62 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
 
+      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+    });
+
+    it('allows /magic and /reset when signed out and signed in (gate reachability)', async () => {
+      // 1. Signed out on /magic
+      await act(async () => {
+        useAuthStore.setState({ status: 'signedOut', user: null, accessToken: null });
+      });
+      mockPathname = '/magic';
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        activeComponent = renderer.create(<RootLayout />);
+      });
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/login');
+
+      // 2. Signed out on /reset
+      mockPathname = '/reset';
+      mockRouter.replace.mockClear();
+      await act(async () => {
+        activeComponent?.update(<RootLayout />);
+      });
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/login');
+
+      // 3. Signed in on /magic
+      await act(async () => {
+        useAuthStore.setState({
+          status: 'signedIn',
+          user: { id: 'usr_signed_in', email: 'signedin@example.com' },
+          accessToken: 'valid-access-token',
+        });
+      });
+      mockPathname = '/magic';
+      mockRouter.replace.mockClear();
+      await act(async () => {
+        activeComponent?.update(<RootLayout />);
+      });
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/login');
+
+      // 4. Signed in on /reset
+      mockPathname = '/reset';
+      mockRouter.replace.mockClear();
+      await act(async () => {
+        activeComponent?.update(<RootLayout />);
+      });
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/login');
+
+      // 5. Contrasting check: signed out on protected route /home redirects to /login
+      await act(async () => {
+        useAuthStore.setState({ status: 'signedOut', user: null, accessToken: null });
+      });
+      mockPathname = '/home';
+      mockRouter.replace.mockClear();
+      await act(async () => {
+        activeComponent?.update(<RootLayout />);
+      });
       expect(mockRouter.replace).toHaveBeenCalledWith('/login');
     });
   });
@@ -1237,6 +1316,196 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(useAuthStore.getState().status).toBe('signedIn');
       expect(mockRouter.replace).toHaveBeenCalledWith('/home');
     });
+
+    it('calls verify exactly once, even after a re-render and after router.replace removes the token', async () => {
+      mockSearchParams = { token: 'valid-test-token-once-only' };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          data: {
+            accessToken: 'mock-access-token-once',
+            refreshToken: 'mock-refresh-token-once',
+            user: { id: 'usr_once', email: 'once@example.com' },
+          },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // Token stripped from route params
+      mockSearchParams = {};
+      await act(async () => {
+        activeComponent?.update(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockRouter.replace).toHaveBeenCalledWith('/magic');
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home');
+    });
+
+    it('clears the query cache before setSession when a different signed-in user exists', async () => {
+      mockSearchParams = { token: 'valid-test-token-diff-user' };
+
+      await act(async () => {
+        useAuthStore.setState({
+          status: 'signedIn',
+          user: { id: 'old_signed_in_user', email: 'old@example.com' },
+          accessToken: 'old-access-token',
+        });
+      });
+
+      const clearQuerySpy = jest.spyOn(queryClientModule, 'clearQueryClient');
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          data: {
+            accessToken: 'new-access-token',
+            refreshToken: 'new-refresh-token',
+            user: { id: 'new_different_user', email: 'new@example.com' },
+          },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(clearQuerySpy).toHaveBeenCalledTimes(1);
+      expect(useAuthStore.getState().user?.id).toBe('new_different_user');
+      clearQuerySpy.mockRestore();
+    });
+
+    it('handles 429 RATE_LIMITED: displays rate limit alert with retry action', async () => {
+      mockSearchParams = { token: 'valid-test-token-429' };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Content-Type': 'application/json', 'retry-after': '60' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Too many requests');
+      expect(json).toContain('Please wait 60 seconds before trying again.');
+      expect(activeComponent!.root.findByProps({ testID: 'magic-retry-button' })).toBeDefined();
+    });
+
+    it('handles 500 server error: displays server error alert with retry action', async () => {
+      mockSearchParams = { token: 'valid-test-token-500' };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          error: { code: 'INTERNAL', message: 'Internal server error' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Server error');
+      expect(json).toContain('An unexpected server error occurred. Please try again.');
+      expect(activeComponent!.root.findByProps({ testID: 'magic-retry-button' })).toBeDefined();
+    });
+
+    it('handles network failure: displays connection failed alert with retry action', async () => {
+      mockSearchParams = { token: 'valid-test-token-network' };
+
+      mockFetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Connection failed');
+      expect(json).toContain('Unable to connect to server. Please check your internet connection.');
+      expect(activeComponent!.root.findByProps({ testID: 'magic-retry-button' })).toBeDefined();
+    });
+
+    it('never outputs the token to logger or console during redemption (Decision D)', async () => {
+      const secretToken = 'secret-token-never-logged-xyz987';
+      mockSearchParams = { token: secretToken };
+
+      const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          data: {
+            accessToken: 'mock-access',
+            refreshToken: 'mock-refresh',
+            user: { id: 'usr_secret', email: 'secret@example.com' },
+          },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const allMessages = [...logSpy.mock.calls.flat(), ...warnSpy.mock.calls.flat(), ...errorSpy.mock.calls.flat()].map(
+        (arg) => (typeof arg === 'string' ? arg : JSON.stringify(arg))
+      );
+
+      const hasLeakedToken = allMessages.some((m) => m && m.includes(secretToken));
+      expect(hasLeakedToken).toBe(false);
+
+      logSpy.mockRestore();
+      warnSpy.mockRestore();
+      errorSpy.mockRestore();
+    });
   });
 
   describe('8. ResetScreen (/reset)', () => {
@@ -1492,6 +1761,238 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       const jsonAfter = JSON.stringify(activeComponent!.toJSON());
       expect(jsonAfter).toContain('Reset your password');
+    });
+
+    it('handles 400 on confirm: retains the confirm form and typed password values', async () => {
+      mockSearchParams = { token: 'valid-reset-token-abc_123' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'reset-password-input' });
+      const confirmInput = activeComponent!.root.findByProps({ testID: 'reset-confirm-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+
+      await act(async () => {
+        passwordInput.props.onChangeText('PasswordKept123');
+        confirmInput.props.onChangeText('PasswordKept123');
+      });
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          error: { code: 'VALIDATION_ERROR', message: 'Password is too common or disallowed.' },
+        }),
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      // Retains confirm form, shows error message, and retains input text
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Choose a new password');
+      expect(json).toContain('Password is too common or disallowed.');
+      expect(passwordInput.props.value).toBe('PasswordKept123');
+      expect(confirmInput.props.value).toBe('PasswordKept123');
+    });
+
+    it('handles 429 RATE_LIMITED on confirm: displays rate limit alert and starts countdown', async () => {
+      mockSearchParams = { token: 'valid-reset-token-abc_123' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'reset-password-input' });
+      const confirmInput = activeComponent!.root.findByProps({ testID: 'reset-confirm-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+
+      await act(async () => {
+        passwordInput.props.onChangeText('ValidPassword123');
+        confirmInput.props.onChangeText('ValidPassword123');
+      });
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Content-Type': 'application/json', 'retry-after': '60' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: 'Rate limit exceeded' },
+        }),
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Too many attempts. Please wait a moment before trying again.');
+    });
+
+    it('handles 503 on confirm: displays server wake/busy alert', async () => {
+      mockSearchParams = { token: 'valid-reset-token-abc_123' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'reset-password-input' });
+      const confirmInput = activeComponent!.root.findByProps({ testID: 'reset-confirm-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+
+      await act(async () => {
+        passwordInput.props.onChangeText('ValidPassword123');
+        confirmInput.props.onChangeText('ValidPassword123');
+      });
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          error: { code: 'INTERNAL', message: 'Service Unavailable' },
+        }),
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Service temporarily unavailable. Please try again.');
+    });
+
+    it('handles 500 server error on confirm: displays server error alert', async () => {
+      mockSearchParams = { token: 'valid-reset-token-abc_123' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'reset-password-input' });
+      const confirmInput = activeComponent!.root.findByProps({ testID: 'reset-confirm-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+
+      await act(async () => {
+        passwordInput.props.onChangeText('ValidPassword123');
+        confirmInput.props.onChangeText('ValidPassword123');
+      });
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          error: { code: 'INTERNAL', message: 'Internal server error occurred' },
+        }),
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('An unexpected error occurred. Please try again.');
+    });
+
+    it('handles network failure on confirm: displays connection error alert', async () => {
+      mockSearchParams = { token: 'valid-reset-token-abc_123' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'reset-password-input' });
+      const confirmInput = activeComponent!.root.findByProps({ testID: 'reset-confirm-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+
+      await act(async () => {
+        passwordInput.props.onChangeText('ValidPassword123');
+        confirmInput.props.onChangeText('ValidPassword123');
+      });
+
+      mockFetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Unable to connect to server. Please check your internet connection.');
+    });
+
+    it('prevents double submission: sends exactly one request when submit is pressed rapidly', async () => {
+      mockSearchParams = { token: 'valid-reset-token-abc_123' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'reset-password-input' });
+      const confirmInput = activeComponent!.root.findByProps({ testID: 'reset-confirm-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+
+      await act(async () => {
+        passwordInput.props.onChangeText('ValidPassword123');
+        confirmInput.props.onChangeText('ValidPassword123');
+      });
+
+      let resolvePromise: (value: any) => void;
+      const pendingPromise = new Promise((resolve) => {
+        resolvePromise = resolve;
+      });
+
+      mockFetch.mockReturnValueOnce(pendingPromise);
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      // Press again while the request is in flight
+      const submitBtnInFlight = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+      expect(submitBtnInFlight.props.disabled).toBe(true);
+      await act(async () => {
+        submitBtnInFlight.props.onPress();
+      });
+
+      await act(async () => {
+        resolvePromise!({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'Content-Type': 'application/json' }),
+          json: async () => ({ data: { message: 'Password has been reset' } }),
+        });
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
     });
   });
 });
