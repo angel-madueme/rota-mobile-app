@@ -8,6 +8,7 @@
 import { create } from 'zustand';
 import { AuthUser, secureStore } from './secureStore';
 import { clearQueryClient } from './queryClient';
+import { clearPendingEmail } from './pendingEmailStore';
 import {
   apiClient,
   invalidateInFlightRefresh,
@@ -144,6 +145,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     invalidateInFlightRefresh();
     await secureStore.clear();
     clearQueryClient();
+    clearPendingEmail();
     set({
       status: 'signedOut',
       user: null,
