@@ -4,10 +4,10 @@
 |---|---|
 | Version | 1.7 (audited against Spikes S1–S4, M0 deploy results, preview build retest, and decision records 0001–0023, see Appendix C) |
 | Owner | Angel |
-| Project | Final Graduation Task, Part 2, Mobile Task A |
+| Project | Rota mobile app |
 | Repo | `rota-mobile-app` (monorepo) |
 
-| Source of truth | The Final Graduation Task brief. Every requirement in it has an ID in Appendix A. |
+| Source of truth | The project brief. Every requirement in it has an ID in Appendix A. |
 | Status | Ready to build from |
 
 ---
@@ -19,8 +19,8 @@ This PRD is the single source of truth for the coding agent. If the agent is uns
 Rules for reading:
 
 - Every requirement has an ID like `FR-AUTH-03`. IDs never change.
-- `Brief:` tags point to the graduation brief item the requirement satisfies. Appendix A maps every brief item to PRD IDs.
-- Priority is **M** (Must, required to pass) unless marked **S** (Should) or **X** (Out of scope). All Stretch items in the brief are X.
+- `Brief:` tags point to the project brief item the requirement satisfies. Appendix A maps every brief item to PRD IDs.
+- Priority is **M** (Must, core requirement for the first release) unless marked **S** (Should) or **X** (Out of scope). All Stretch items in the brief are X.
 - Anything marked **LOCKED** is a decision. Do not reopen it without Angel.
 - Anything marked **SPIKE** is an unverified assumption about a third-party service. Prove it in Milestone 0 before building on it.
 - The design system lives in `docs/design-system/`. This PRD never defines colors, type, or spacing. It points to the design system.
@@ -31,7 +31,7 @@ Rules for reading:
 
 **Rota** is a shift scheduling app for small teams such as restaurants, clinics, and retail stores. An owner creates a team, invites staff, and publishes shifts. Staff see their shifts, request swaps, and get notified about changes. Businesses pay a monthly subscription priced by plan and by seat.
 
-**What Rota must prove (to an employer):** the app handles authentication, money, notifications, and data that stays correct. The screens matter, but the grading focus is whether the hard parts are provable and explainable.
+**What Rota must prove (to an employer):** the app handles authentication, money, notifications, and data that stays correct. The screens matter, but the main focus is whether the hard parts are provable and explainable.
 
 **Primary platform:** Android (React Native with Expo). iOS is out of scope.
 
@@ -59,16 +59,16 @@ Every user can also manage their own account and settings and see their own devi
 
 ## 3. Locked decisions
 
-D-04 to D-18 were settled with Angel before drafting. D-19 and D-20 came out of the audit and stand as defaults until Angel or the facilitator says otherwise. Reopening any decision needs a new decision record in `docs/decisions/`.
+D-04 to D-18 were settled with Angel before drafting. D-19 and D-20 came out of the audit and stand as defaults until Angel decides otherwise. Reopening any decision needs a new decision record in `docs/decisions/`.
 
 | ID | Decision | Why |
 |---|---|---|
-| D-04 | **Monorepo** named `rota-mobile-app` with `/app`, `/server`, `/docs`, `/load-tests`. | One README, one link for the submission, one place for the agent to read. |
+| D-04 | **Monorepo** named `rota-mobile-app` with `/app`, `/server`, `/docs`, `/load-tests`. | One README, one link for the repository, one place for the agent to read. |
 | D-05 | **Backend stack:** Node.js, TypeScript, Express, Prisma, PostgreSQL. Not SQLite. | The task needs pooling, replicas, `EXPLAIN ANALYZE`, two databases, and safe concurrent writes. Local PostgreSQL for development and tests. The hosted provider is Neon PostgreSQL (serverless Postgres 18 in AWS Frankfurt), hosting three databases (`rota_global`, `rota_shard_0`, `rota_shard_1`) on one project via CREATE DATABASE, with pooled URLs for the app and direct URLs for migrations (decision records 0001, 0019). |
 | D-06 | **Email:** Nodemailer over SMTP. Not Resend. | Resend only delivered to Angel's own address in his tests. Render free web services block outbound SMTP ports 25, 465 and 587. Hosted email needs an SMTP provider reachable on a port Render allows, or another route, decided at Milestone 1 (decision record 0018). |
 | D-07 | **Payments:** Flutterwave in test mode, amounts in **USD cents**. | Flutterwave handles USD better than Paystack. Angel already built a Flutterwave flow. **SPIKE S1** confirms USD works in test mode. |
 | D-08 | **Sign-in:** email and password, plus **magic link**. No Google sign-in. | Magic links reuse the email and deep-link plumbing that invites and reset already need. |
-| D-09 | **Seats:** "Up to N" on a plan means N **included** seats. Extra seats cost extra on Team and Business only. Starter is a hard cap of 5. | Matches the plan table and the brief's own interview question. Confirm with the facilitator if possible. |
+| D-09 | **Seats:** "Up to N" on a plan means N **included** seats. Extra seats cost extra on Team and Business only. Starter is a hard cap of 5. | Matches the plan table and the brief's own interview question. |
 | D-10 | **Sharding:** a global database holds identity and billing. Two shard databases hold team operations data, routed by a hash of `team_id`. | Billing and seat limits stay atomic. Shard data (shifts, swaps, activity) is the high-volume part. |
 | D-11 | **Redis** is a hosted instance (Railway or Render Key Value), not Upstash. | BullMQ polls constantly and burns through free-tier command limits on pay-per-command hosts. Note: Render Key Value has no disk persistence (in-memory only, noeviction policy); queued BullMQ jobs are lost across service restarts. Acceptable for M0 cache, but persistent Redis must be evaluated before Milestone 4 (decision record 0018). |
 | D-12 | **All brief Stretch items are out of scope.** | Ship the required work first. |
@@ -79,7 +79,7 @@ D-04 to D-18 were settled with Angel before drafting. D-19 and D-20 came out of 
 | D-17 | **A new team must complete its first checkout before the team is active.** | The ledger only ever records real money. No unpaid active teams. |
 | D-18 | **Language setting exists and syncs, but only English is supported in this version.** | The brief requires the setting. Full localization is out of scope. |
 | D-19 | **Price-direction rule.** A change that raises the monthly price takes effect now and is prorated. A change that keeps or lowers the monthly price takes effect at the end of the period, with no charge and no refund. This covers plan changes and seat changes alike, and it looks at the real price, not the plan name. | With this price table, Team costs more than Business from 39 seats up. A plan "upgrade" can lower the price and a "downgrade" can raise it. A naive formula gives a negative charge. |
-| D-20 | **Every active member counts as a seat, the Owner included.** Pending invites count too. | Matches "cannot invite a sixth person" on a 5-seat plan. Confirm with the facilitator (Q-09). |
+| D-20 | **Every active member counts as a seat, the Owner included.** Pending invites count too. | Matches "cannot invite a sixth person" on a 5-seat plan. |
 
 ---
 
@@ -95,7 +95,7 @@ D-04 to D-18 were settled with Angel before drafting. D-19 and D-20 came out of 
 - Invoices, PDF receipts, tax handling, multi-currency.
 - Localization beyond English.
 - Anything marked Stretch in the brief.
-- Parts 1, 3, and 4 of the graduation brief. They are not engineering work in this repo.
+- Non-engineering work, such as social posts and the demo. It is not done in this repo.
 
 ---
 
@@ -181,7 +181,7 @@ rota-mobile-app/
 
 | ID | Item | Default if unanswered | Owner |
 |---|---|---|---|
-| Q-01 | Does "up to N seats" mean included seats, with extras billed beyond? | Yes (D-09). | Facilitator |
+| Q-01 | Does "up to N seats" mean included seats, with extras billed beyond? | Yes (D-09). | Angel |
 | Q-02 | Max total seats on any plan. The brief sets no upper cap. | 200 (placeholder constant). | Angel |
 | Q-03 | Does Flutterwave test mode accept USD with the test cards? | **RESOLVED (PASS).** Both USD 20.00 and USD 1.00 test card payments succeeded in test mode and verified as `successful` (decision record 0015). | Angel |
 | Q-04 | Can Flutterwave charge a saved card token in test mode for renewals? | **RESOLVED (PASS WITH CONDITION).** Card tokens can be charged, but subsequent charges initiate in status `pending` under 3DS (`auth_model: VBVSECURECODE`) and require customer authentication via `meta.authorization.redirect`. Unattended automatic renewals require `NOAUTH` permission enabled by Flutterwave support (decision record 0015). | Angel |
@@ -189,7 +189,7 @@ rota-mobile-app/
 | Q-06 | What counts as "urgent" for quiet hours? | A change to a shift that starts within the next 12 hours. | Angel |
 | Q-07 | Can a user belong to several teams? | Data model supports it. UI shows one active team with a simple switcher in Settings. | Angel |
 | Q-08 | What is the smallest card charge Flutterwave accepts? Prorated amounts can be a few cents. | **RESOLVED.** 100 cents ($1.00) completed and verified in test mode. (Test mode accepts sub-dollar amounts, but live rail minimum is not proven). The 100-cent ($1.00) minimum charge is locked as Rota's platform rule; smaller amounts carry forward (decision record 0015). | Angel |
-| Q-09 | Does the Owner count as a seat? | Yes (D-20). One constant, `OWNER_COUNTS_AS_SEAT`, flips it. | Facilitator |
+| Q-09 | Does the Owner count as a seat? | Yes (D-20). One constant, `OWNER_COUNTS_AS_SEAT`, flips it. | Angel |
 | Q-10 | Hosted email delivery on Render: outbound SMTP ports 25, 465, and 587 are blocked on free instances. Which SMTP provider reachable on an allowed port (or alternative route) should be selected at Milestone 1? | Pick an SMTP provider reachable on a port Render allows, keeping D-06 (decision record 0018). | Angel |
 | Q-11 | Why did a push not arrive on the S2 test device after the app was swiped away (battery settings or the dev client is unproven)? | **RESOLVED (PASS).** Retested on standalone preview build APK (`69083566-1307-4d95-902e-7e262a1fa2d8`). Swiped-away push arrived and tap routed to push screen under both Unrestricted and default Optimized battery modes (decision record 0023). The original S2 failure was not reproduced on a standalone build, so the dev client is the likely cause, but this was not isolated. | Angel |
 | Q-12 | When should a Neon read-only compute (read replica) be created to verify real read routing for DATABASE_READ_URL, SHARD_0_READ_URL, and SHARD_1_READ_URL before Milestone 6? | Create a Neon read replica before Milestone 6 and put its pooled address in the three READ variables (Neon free plan allows up to 3 per project, counting toward compute hours). | Angel |
@@ -1077,7 +1077,7 @@ Each milestone ends with a **Definition of Done**. Work in thin vertical slices.
 
 ## Appendix A: Traceability matrix (brief to PRD)
 
-Every item from Mobile Task A in the graduation brief, mapped to the PRD requirement that covers it.
+Every item from the project brief, mapped to the PRD requirement that covers it.
 
 | Brief ID | Brief item | PRD requirement |
 |---|---|---|
@@ -1241,8 +1241,8 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 
 | Item | Who | Default if no answer |
 |---|---|---|
-| Q-01: "up to N seats" means included seats | Facilitator | Yes |
-| Q-09: Owner counts as a seat | Facilitator | Yes |
+| Q-01: "up to N seats" means included seats | Angel | Yes |
+| Q-09: Owner counts as a seat | Angel | Yes |
 | Q-02: platform cap on total seats | Angel | 200 |
 | Q-06: what counts as urgent for quiet hours | Angel | Shift starting within 12 hours |
 
@@ -1257,6 +1257,7 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.8 | 2026-11-19 | Remove class and deadline framing from the prose. Facilitator questions Q-01 and Q-09 are owned by Angel. No requirement IDs or Brief tags changed. |
 | 1.2 | 2026-10-18 | Adopt provider-neutral PostgreSQL (native local PostgreSQL for dev/test, hosted provider chosen at deploy, decision record 0001). Record seven PRD gap decisions: email verification route (/l/magic, decision 0002), push ticket ids column in notification_deliveries (decision 0003), 2-minute timeout for stuck idempotency rows (decision 0004), 30-day refresh token lifetime (decision 0005), offline settings edits permitted (decision 0006), payment attempt statuses INITIATED/SUCCEEDED/FAILED/EXPIRED (decision 0007), and grace period notification schedule at day 0/1/2 (decision 0008). |
 | 1.3 | 2026-10-24 | Record Spike S1–S4 results and Milestone 0 hosted deploy outcomes: select Neon PostgreSQL as hosted provider across 3 databases (0019); record Render free SMTP port blocks on D-06 and R-08 with Q-10; note Render Key Value in-memory limitation on D-11; document Render free web service sleep (15m), wake (~1m), worker suspension, and shared hours (0018); add verify:dist and client copy to backend build (0018); resolve Q-03 (USD pass), Q-04 (token charge pass with 3DS condition), and Q-08 (100c platform rule) (0015); add open questions Q-11 (swiped-away push) and Q-12 (Neon read replica before M6); update FR-LINK-01 landing notice delay (0017); update FR-PUSH-03 with 15-minute receipt window (0016); update FR-BILL-05 with verif-hash constant-time verification, mandatory verify re-check, and tokenized charge required params (0015); update FR-BILL-08 with async 3DS renewal flow (0015); add mobile patient loading guidance (0018); update Section 15.1 env vars with FLUTTERWAVE_PUBLIC_KEY, FLUTTERWAVE_WEBHOOK_SECRET_HASH, and production JWT secret check (0015, 0018); add FR-ENG-08 migration runner rule; update M0 Definition of Done; establish milestone gates for M0–M6; update risks R-01, R-04, and R-08. |
 | 1.4 | 2026-10-24 | Add acceptance criteria to FR-AUTH-01 and FR-AUTH-05: expired or unknown one-time tokens return 410 TOKEN_USED with "This link is no longer valid"; record decision 0020 on EAS preview build timing before Phase 9; add sign-up rate limit row to Section 12.5 and FR-AUTH-06 (20/hr per IP, 5/hr per email, decision 0021). |

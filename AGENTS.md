@@ -47,7 +47,7 @@ Rota is a shift scheduling app for small teams such as restaurants, clinics, and
 - **Roles:** Owner, Manager, Staff (PRD section 2).
 - **Platform:** Android only. React Native with Expo. No iOS work.
 - **Backend:** Node.js, Express, Prisma, PostgreSQL, Redis, BullMQ.
-- **Why it exists:** it is a graduation project that must **prove** authentication, money, notifications, and data correctness. Every hard part needs a test, a log, or a report as evidence. Code that works but cannot be proven is not done.
+- **Why it exists:** it is a production-grade project that must **prove** authentication, money, notifications, and data correctness. Every hard part needs a test, a log, or a report as evidence. Code that works but cannot be proven is not done.
 - **Builder context:** Angel is learning mobile for the first time and must be able to explain every line. Write clear code, short functions, and comments that explain **why**.
 
 ---
@@ -685,7 +685,7 @@ A spike ends with a short written report in `docs/decisions/` with what you trie
 
 ## 21. Open questions
 
-Two questions are with Angel's facilitator. Until answered, use the locked default in the PRD.
+Two questions are still open. Until Angel decides otherwise, use the locked default in the PRD.
 
 | ID | Question | Current default |
 |---|---|---|
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.2 | 2026-11-19 | Remove class and deadline framing from the prose (lines 50 and 688). Facilitator questions Q-01 and Q-09 are owned by Angel. No requirement IDs or Brief tags changed. |
 | 2.1 | 2026-11-12 | Added git discard safety rule to Section 3 (N-21) and Section 15.1: never run git checkout, restore, reset, clean, or stash without asking; docs/LEARNING-LOG.md belongs exclusively to Angel. |
 | 2.0 | 2026-11-12 | Replaced Material Symbols Outlined font with Lucide icons (lucide-react-native and react-native-svg) in Section 5.1 (decision record 0025). |
 | 1.9 | 2026-10-25 | Audited against PRD v1.4. Confirmed sign-up rate limit and token expiration handling. |
