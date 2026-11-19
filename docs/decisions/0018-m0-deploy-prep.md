@@ -29,7 +29,7 @@ Source: Official Render Documentation (`https://render.com/docs/free`, verified 
    - *Impact on Project*: In Milestone 1, sending email verification, magic links, invites, and password resets directly from the web service using Nodemailer over standard SMTP (decision D-06) will fail if running on Render free tier. Mitigation for Milestone 1 will require an API-based transport (e.g. HTTP API), custom ports if offered, running dispatch externally, or upgrading the service tier.
 2. **Postgres 30-Day Expiry**:
    - Free PostgreSQL instances expire 30 days after creation.
-   - *Impact on Project*: Completely sufficient for Milestone 0 deployment proof and initial testing, but the database will expire before final graduation submission unless upgraded or recreated.
+   - *Impact on Project*: Completely sufficient for Milestone 0 deployment proof and initial testing, but the database will expire before production launch unless upgraded or recreated.
 3. **Key Value Lacks Persistence**:
    - Render Key Value is non-persistent (data is lost on restart or eviction).
    - *Impact on Project*: Acceptable for Milestone 0 and caching/rate limiting, but for BullMQ jobs introduced in Milestone 4 (scheduled renewals, webhook retries), unpersisted Redis risks losing queued jobs across restarts. A persistent Redis provider (e.g., Railway, per decision D-11) should be evaluated when Milestone 4 is reached.

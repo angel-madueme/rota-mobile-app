@@ -72,6 +72,6 @@ No onboarding battery prompt is added, because swiped-away push delivery worked 
 ## Follow-ups and Consequences
 
 1. **Phase 10 Replacement**: The temporary diagnostic screens are strictly diagnostic and will be replaced with full UI authentication screens in Phase 10.
-2. **Preview Flag Cleanliness**: `EXPO_PUBLIC_ENABLE_SPIKES` was added to `eas.json` under `preview` only; it must never be set in any production profile or in the final submission build used for the evaluation demo.
+2. **Preview Flag Cleanliness**: `EXPO_PUBLIC_ENABLE_SPIKES` was added to `eas.json` under `preview` only; it must never be set in any production profile or in any production or demo build.
 3. **Environment Hygiene**: The old development client build was uninstalled from the phone.
 4. **PRD Alignment**: PRD open question Q-11 and the Milestone 0 follow-up gates are marked resolved in PRD v1.7.
