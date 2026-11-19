@@ -12,7 +12,7 @@
  *    - On 410 TOKEN_USED, renders shared InvalidLink component.
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../theme';
@@ -25,15 +25,20 @@ import { Icon } from '../components/core/Icon';
 import { InvalidLink } from '../components/auth/InvalidLink';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
-import { setPendingEmail } from '../lib/pendingEmailStore';
+import { setPendingEmail, clearPendingEmail } from '../lib/pendingEmailStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
+import {
+  setResetAttemptToken,
+  clearResetAttempt,
+  getResetAttemptToken,
+} from '../lib/resetAttemptStore';
 
 export default function ResetScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const params = useLocalSearchParams<{ token?: string | string[] }>();
 
-  // Determine initial state from params.token synchronously
+  // Determine initial state from params.token synchronously or from in-memory store
   const [tokenInvalid, setTokenInvalid] = useState(() => {
     const raw = params.token;
     if (raw === undefined || raw === null || raw === '') return false;
@@ -43,6 +48,10 @@ export default function ResetScreen() {
   const [mode, setMode] = useState<'request' | 'confirm'>(() => {
     const raw = params.token;
     if (raw && typeof raw === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.trim())) {
+      setResetAttemptToken(raw.trim());
+      return 'confirm';
+    }
+    if (getResetAttemptToken()) {
       return 'confirm';
     }
     return 'request';
@@ -64,9 +73,6 @@ export default function ResetScreen() {
   const [passwordFieldError, setPasswordFieldError] = useState<string | null>(null);
   const [confirmFieldError, setConfirmFieldError] = useState<string | null>(null);
 
-  const tokenRef = useRef<string | null>(null);
-  const hasInitializedRef = useRef(false);
-
   const wakingServer = useServerWakeNotice(requestLoading || confirmLoading);
 
   // Rate-limit cooldown countdown
@@ -78,15 +84,15 @@ export default function ResetScreen() {
     return () => clearTimeout(timer);
   }, [requestCooldown]);
 
-  // Strip valid token from route on initial mount (Decision D)
+  // Capture valid token in in-memory store and strip param without remount (Decision D)
   useEffect(() => {
-    if (hasInitializedRef.current) return;
-    hasInitializedRef.current = true;
-
     const raw = params.token;
     if (raw && typeof raw === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.trim())) {
-      tokenRef.current = raw.trim();
-      router.replace('/reset');
+      const clean = raw.trim();
+      setResetAttemptToken(clean);
+      if (typeof router.setParams === 'function') {
+        router.setParams({ token: undefined });
+      }
     }
   }, [params.token, router]);
 
@@ -145,7 +151,16 @@ export default function ResetScreen() {
 
   // --- Handlers: Confirm New Password Flow ---
   const handleConfirmSubmit = async () => {
-    if (!tokenRef.current || !isPasswordLengthValid || !doPasswordsMatch || confirmLoading) {
+    const tokenToSubmit =
+      getResetAttemptToken() ||
+      (typeof params.token === 'string' ? params.token.trim() : null);
+
+    if (!tokenToSubmit) {
+      setConfirmError('Reset token is missing or expired. Please request a new link.');
+      return;
+    }
+
+    if (!isPasswordLengthValid || !doPasswordsMatch || confirmLoading) {
       if (password.length > 128) {
         setPasswordFieldError('Password cannot exceed 128 characters.');
       } else if (password.length < 10) {
@@ -165,13 +180,15 @@ export default function ResetScreen() {
     try {
       // API Contract §5.9: POST /api/v1/auth/password-reset/confirm with body { token, password }
       await apiClient.post('/api/v1/auth/password-reset/confirm', {
-        token: tokenRef.current,
+        token: tokenToSubmit,
         password,
       });
 
       // API Contract §4.1 Rule 3: Password reset does NOT log the user in.
       // All existing sessions have been revoked on the server; wipe local tokens and query cache.
       await useAuthStore.getState().clearSessionLocally();
+      clearResetAttempt();
+      clearPendingEmail();
 
       // Navigate to /login with notice
       router.replace({
@@ -213,14 +230,19 @@ export default function ResetScreen() {
   const switchToRequestForm = () => {
     setTokenInvalid(false);
     setTokenUsed(false);
-    tokenRef.current = null;
+    clearResetAttempt();
     setMode('request');
+  };
+
+  const handleNavBack = () => {
+    clearResetAttempt();
+    router.replace('/login');
   };
 
   // State: Token was malformed or expired (410)
   if (tokenInvalid || tokenUsed) {
     return (
-      <Screen topAppBar={<TopAppBar title="Rota" onNav={() => router.replace('/login')} />}>
+      <Screen topAppBar={<TopAppBar title="Rota" onNav={handleNavBack} />}>
         <InvalidLink
           testID="reset-invalid-link"
           title="This link is no longer valid"
@@ -232,7 +254,7 @@ export default function ResetScreen() {
           actionLabel="Request a new reset link"
           onAction={switchToRequestForm}
           secondaryActionLabel="Back to sign in"
-          onSecondaryAction={() => router.replace('/login')}
+          onSecondaryAction={handleNavBack}
         />
       </Screen>
     );
@@ -244,7 +266,7 @@ export default function ResetScreen() {
 
     return (
       <Screen
-        topAppBar={<TopAppBar title="Rota" onNav={() => router.replace('/login')} />}
+        topAppBar={<TopAppBar title="Rota" onNav={handleNavBack} />}
         scrollable
         contentContainerStyle={[
           styles.container,
@@ -336,7 +358,7 @@ export default function ResetScreen() {
             size="large"
             fullWidth
             disabled={requestLoading}
-            onPress={() => router.replace('/login')}
+            onPress={handleNavBack}
           >
             Back to sign in
           </Button>
@@ -355,7 +377,7 @@ export default function ResetScreen() {
 
   return (
     <Screen
-      topAppBar={<TopAppBar title="Rota" onNav={() => router.replace('/login')} />}
+      topAppBar={<TopAppBar title="Rota" onNav={handleNavBack} />}
       scrollable
       contentContainerStyle={[
         styles.container,
@@ -499,7 +521,7 @@ export default function ResetScreen() {
           size="large"
           fullWidth
           disabled={confirmLoading}
-          onPress={() => router.replace('/login')}
+          onPress={handleNavBack}
         >
           Back to sign in
         </Button>

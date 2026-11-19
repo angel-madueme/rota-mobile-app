@@ -13,7 +13,9 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import * as Linking from 'expo-linking';
 import { useAuthStore } from '../src/lib/authStore';
-import { usePendingEmailStore, setPendingEmail, clearPendingEmail } from '../src/lib/pendingEmailStore';
+import { usePendingEmailStore, setPendingEmail, clearPendingEmail, getPendingEmail } from '../src/lib/pendingEmailStore';
+import { clearMagicAttempt } from '../src/lib/magicAttemptStore';
+import { clearResetAttempt } from '../src/lib/resetAttemptStore';
 import { ThemeProvider } from '../src/theme';
 
 import IndexScreen from '../src/app/index';
@@ -44,6 +46,9 @@ const mockRouter = {
   push: jest.fn(),
   replace: jest.fn(),
   back: jest.fn(),
+  setParams: jest.fn((newParams: any) => {
+    Object.assign(mockSearchParams, newParams);
+  }),
 };
 let mockSearchParams: Record<string, any> = {};
 let mockPathname = '/';
@@ -104,14 +109,16 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
     mockSecureStorage.clear();
     mockSearchParams = {};
     mockPathname = '/';
-    clearPendingEmail();
     activeComponent = undefined;
 
     mockFetch = jest.fn();
     global.fetch = mockFetch;
 
-    // Reset auth store inside act
+    // Reset all stores inside act
     await act(async () => {
+      clearPendingEmail();
+      clearMagicAttempt();
+      clearResetAttempt();
       useAuthStore.setState({
         status: 'signedOut',
         user: null,
@@ -1229,8 +1236,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
 
-      // Token stripped from route immediately
-      expect(mockRouter.replace).toHaveBeenCalledWith('/magic');
+      // Token stripped from route immediately via setParams
+      expect(mockRouter.setParams).toHaveBeenCalledWith({ token: undefined });
 
       // Verify API called
       expect(mockFetch).toHaveBeenCalledWith(
@@ -1362,7 +1369,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       });
 
       expect(mockFetch).toHaveBeenCalledTimes(1);
-      expect(mockRouter.replace).toHaveBeenCalledWith('/magic');
+      expect(mockRouter.setParams).toHaveBeenCalledWith({ token: undefined });
       expect(mockRouter.replace).toHaveBeenCalledWith('/home');
     });
 
@@ -1516,6 +1523,255 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       warnSpy.mockRestore();
       errorSpy.mockRestore();
     });
+
+    it('handles remount after router.replace without token: valid token redeems and goes to /home without redirecting to /login', async () => {
+      mockSearchParams = { token: 'valid-remount-token-123' };
+
+      let resolveVerify: (val: any) => void;
+      const verifyPromise = new Promise((resolve) => {
+        resolveVerify = resolve;
+      });
+      mockFetch.mockReturnValueOnce(verifyPromise);
+
+      // 1. Initial mount with token
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // 2. Unmount and mount fresh instance with NO token param (simulating router.replace remount while in flight)
+      await act(async () => {
+        activeComponent?.unmount();
+      });
+      mockSearchParams = {};
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // Must NOT redirect to /login while attempt is active
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/login');
+
+      // 3. Network response completes
+      await act(async () => {
+        resolveVerify!({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'Content-Type': 'application/json' }),
+          json: async () => ({
+            data: {
+              accessToken: 'token-acc',
+              refreshToken: 'token-ref',
+              user: { id: 'usr-remount', email: 'remount@example.com' },
+            },
+          }),
+        });
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home');
+    });
+
+    it('handles remount after router.replace without token: 410 displays invalid-link state and does not redirect to /login', async () => {
+      mockSearchParams = { token: 'used-remount-token-410' };
+
+      let resolveVerify: (val: any) => void;
+      const verifyPromise = new Promise((resolve) => {
+        resolveVerify = resolve;
+      });
+      mockFetch.mockReturnValueOnce(verifyPromise);
+
+      // 1. Initial mount with token
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // 2. Unmount and mount fresh instance with NO token param
+      await act(async () => {
+        activeComponent?.unmount();
+      });
+      mockSearchParams = {};
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/login');
+
+      // 3. Server responds with 410 TOKEN_USED
+      await act(async () => {
+        resolveVerify!({
+          ok: false,
+          status: 410,
+          headers: new Headers({ 'Content-Type': 'application/json' }),
+          json: async () => ({
+            error: { code: 'TOKEN_USED', message: 'Link already used' },
+          }),
+        });
+      });
+
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/login');
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('This link is no longer valid');
+    });
+
+    it('handles remount after router.replace without token: signed-in user opening 410 link sees invalid-link and session stays untouched', async () => {
+      await act(async () => {
+        useAuthStore.setState({
+          status: 'signedIn',
+          user: { id: 'usr-logged-in', email: 'loggedin@example.com' },
+          accessToken: 'existing-access-token',
+        });
+      });
+
+      mockSearchParams = { token: 'used-token-while-signed-in' };
+
+      let resolveVerify: (val: any) => void;
+      const verifyPromise = new Promise((resolve) => {
+        resolveVerify = resolve;
+      });
+      mockFetch.mockReturnValueOnce(verifyPromise);
+
+      // 1. Initial mount with token
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // 2. Unmount and mount fresh instance with NO token param
+      await act(async () => {
+        activeComponent?.unmount();
+      });
+      mockSearchParams = {};
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/login');
+
+      // 3. Server responds with 410 TOKEN_USED
+      await act(async () => {
+        resolveVerify!({
+          ok: false,
+          status: 410,
+          headers: new Headers({ 'Content-Type': 'application/json' }),
+          json: async () => ({
+            error: { code: 'TOKEN_USED', message: 'Link already used' },
+          }),
+        });
+      });
+
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/login');
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('This link is no longer valid');
+      // Existing session stays untouched
+      expect(useAuthStore.getState().status).toBe('signedIn');
+      expect(useAuthStore.getState().user).toEqual({ id: 'usr-logged-in', email: 'loggedin@example.com' });
+    });
+
+    it('starts a new attempt when a different token arrives later', async () => {
+      mockSearchParams = { token: 'first-token-aaa' };
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 410,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ error: { code: 'TOKEN_USED', message: 'Used' } }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // New token arrives
+      mockSearchParams = { token: 'second-token-bbb' };
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          data: {
+            accessToken: 'token-b',
+            refreshToken: 'refresh-b',
+            user: { id: 'usr-b', email: 'b@example.com' },
+          },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent?.update(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(mockFetch).toHaveBeenLastCalledWith(
+        expect.stringContaining('/api/v1/auth/magic-link/verify'),
+        expect.objectContaining({
+          body: JSON.stringify({ token: 'second-token-bbb' }),
+        })
+      );
+    });
+
+    it('clears pendingEmailStore upon successful magic link redemption', async () => {
+      setPendingEmail('pending@example.com');
+      expect(getPendingEmail()).toBe('pending@example.com');
+
+      mockSearchParams = { token: 'valid-token-clears-email' };
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          data: {
+            accessToken: 'acc',
+            refreshToken: 'ref',
+            user: { id: 'usr-email-clear', email: 'clear@example.com' },
+          },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(getPendingEmail()).toBe('');
+    });
   });
 
   describe('8. ResetScreen (/reset)', () => {
@@ -1614,8 +1870,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
 
-      // Strips token from route immediately
-      expect(mockRouter.replace).toHaveBeenCalledWith('/reset');
+      // Strips token from route immediately via setParams
+      expect(mockRouter.setParams).toHaveBeenCalledWith({ token: undefined });
 
       const json = JSON.stringify(activeComponent!.toJSON());
       expect(json).toContain('Choose a new password');
@@ -2003,6 +2259,124 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       });
 
       expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('handles remount after router.replace without token: displays confirm form, stays on screen, and submits with captured token', async () => {
+      mockSearchParams = { token: 'valid-reset-token-for-remount' };
+
+      // 1. Initial mount with token
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // 2. Unmount and mount fresh instance with NO token param
+      await act(async () => {
+        activeComponent?.unmount();
+      });
+      mockSearchParams = {};
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // Must remain in confirm mode ("Choose a new password"), NOT flip to request mode!
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Choose a new password');
+      expect(json).not.toContain('Reset your password');
+
+      // Submit new password
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'reset-password-input' });
+      const confirmInput = activeComponent!.root.findByProps({ testID: 'reset-confirm-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+
+      await act(async () => {
+        passwordInput.props.onChangeText('BrandNewPassword123');
+        confirmInput.props.onChangeText('BrandNewPassword123');
+      });
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ data: { message: 'Password reset successful' } }),
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/auth/password-reset/confirm'),
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({
+            token: 'valid-reset-token-for-remount',
+            password: 'BrandNewPassword123',
+          }),
+        })
+      );
+    });
+
+    it('starts a new attempt when a different reset token arrives later', async () => {
+      mockSearchParams = { token: 'first-token-111' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // Different token arrives
+      mockSearchParams = { token: 'second-token-222' };
+
+      await act(async () => {
+        activeComponent?.update(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'reset-password-input' });
+      const confirmInput = activeComponent!.root.findByProps({ testID: 'reset-confirm-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+
+      await act(async () => {
+        passwordInput.props.onChangeText('BrandNewPassword123');
+        confirmInput.props.onChangeText('BrandNewPassword123');
+      });
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ data: { message: 'Password reset successful' } }),
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/auth/password-reset/confirm'),
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({
+            token: 'second-token-222',
+            password: 'BrandNewPassword123',
+          }),
+        })
+      );
     });
   });
 });

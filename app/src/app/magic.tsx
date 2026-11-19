@@ -9,7 +9,7 @@
  * - Clears TanStack QueryClient if user switching occurs.
  */
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../theme';
@@ -23,24 +23,19 @@ import { apiClient, ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
 import { clearQueryClient } from '../lib/queryClient';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
+import { useMagicAttemptStore, clearMagicAttempt } from '../lib/magicAttemptStore';
+import { clearPendingEmail } from '../lib/pendingEmailStore';
 
 export default function MagicScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const params = useLocalSearchParams<{ token?: string | string[] }>();
 
-  const [loading, setLoading] = useState(true);
-  const [isTokenUsed, setIsTokenUsed] = useState(false);
-  const [errorState, setErrorState] = useState<{
-    status?: number;
-    title: string;
-    message: string;
-  } | null>(null);
+  const { phase, errorState } = useMagicAttemptStore();
+  const loading = phase === 'redeeming';
+  const isTokenUsed = phase === 'invalid';
 
   const wakingServer = useServerWakeNotice(loading);
-
-  const tokenRef = useRef<string | null>(null);
-  const hasStartedRef = useRef(false);
 
   const redeemToken = useCallback(
     async (tokenToVerify: string) => {
@@ -65,35 +60,37 @@ export default function MagicScreen() {
           user: response.user,
         });
 
+        // Clear attempt and pending email on success
+        clearMagicAttempt();
+        clearPendingEmail();
+
         router.replace('/home');
       } catch (err: unknown) {
-        setLoading(false);
-
         if (err instanceof ApiError) {
           if (err.status === 410) {
             // Token expired or already consumed -> Render shared InvalidLink component
-            setIsTokenUsed(true);
+            useMagicAttemptStore.getState().setInvalid();
           } else if (err.status === 429) {
             const waitTime = err.retryAfter ?? 60;
-            setErrorState({
+            useMagicAttemptStore.getState().setError({
               status: 429,
               title: 'Too many requests',
               message: `Please wait ${waitTime} seconds before trying again.`,
             });
           } else if (err.status === 503) {
-            setErrorState({
+            useMagicAttemptStore.getState().setError({
               status: 503,
               title: 'Service busy',
               message: 'Service temporarily unavailable. Please try again.',
             });
           } else if (err.status === 500) {
-            setErrorState({
+            useMagicAttemptStore.getState().setError({
               status: 500,
               title: 'Server error',
               message: 'An unexpected server error occurred. Please try again.',
             });
           } else {
-            setErrorState({
+            useMagicAttemptStore.getState().setError({
               status: err.status,
               title: 'Unable to sign in',
               message: err.message || 'Verification failed. Please try again.',
@@ -103,7 +100,7 @@ export default function MagicScreen() {
           const isTimeout =
             err instanceof Error &&
             (err.name === 'AbortError' || err.message.toLowerCase().includes('time'));
-          setErrorState({
+          useMagicAttemptStore.getState().setError({
             title: isTimeout ? 'Request timed out' : 'Connection failed',
             message: isTimeout
               ? 'The server took too long to respond. Please check your connection and try again.'
@@ -116,54 +113,72 @@ export default function MagicScreen() {
   );
 
   useEffect(() => {
-    if (hasStartedRef.current) return;
-    hasStartedRef.current = true;
-
     const rawToken = params.token;
+    const hasRouteToken = rawToken !== undefined && rawToken !== null && rawToken !== '';
 
-    // Decision D: Validate token strictly. Array params or non-matching strings are invalid.
-    const isValidToken =
-      typeof rawToken === 'string' &&
-      /^[A-Za-z0-9_-]{1,128}$/.test(rawToken.trim());
+    if (hasRouteToken) {
+      // Validate format strictly (Decision D)
+      const isValidToken =
+        typeof rawToken === 'string' &&
+        /^[A-Za-z0-9_-]{1,128}$/.test(rawToken.trim());
 
-    if (!isValidToken) {
-      // Decision 0022 & Decision D: Tokenless or invalid token redirects to /login immediately
-      router.replace('/login');
+      if (!isValidToken) {
+        clearMagicAttempt();
+        router.replace('/login');
+        return;
+      }
+
+      const cleanToken = (rawToken as string).trim();
+      const currentAttempt = useMagicAttemptStore.getState();
+
+      if (currentAttempt.token !== cleanToken) {
+        // A new or different token arrived -> start a fresh attempt
+        useMagicAttemptStore.getState().startAttempt(cleanToken);
+        if (typeof router.setParams === 'function') {
+          router.setParams({ token: undefined });
+        }
+        void redeemToken(cleanToken);
+      } else {
+        // Same token already in progress -> strip from route params without remount
+        if (typeof router.setParams === 'function') {
+          router.setParams({ token: undefined });
+        }
+      }
       return;
     }
 
-    const cleanToken = (rawToken as string).trim();
-    tokenRef.current = cleanToken;
-
-    // Decision D: Strip token from route immediately to avoid leaking to history/logs/analytics
-    router.replace('/magic');
-
-    // Initiate redemption asynchronously
-    void (async () => {
-      await redeemToken(cleanToken);
-    })();
+    // No token in route params -> check in-memory store for active attempt
+    const currentAttempt = useMagicAttemptStore.getState();
+    if (!currentAttempt.token || currentAttempt.phase === 'idle') {
+      router.replace('/login');
+      return;
+    }
   }, [params.token, redeemToken, router]);
 
   const handleRetry = () => {
-    if (tokenRef.current) {
-      setLoading(true);
-      setErrorState(null);
-      setIsTokenUsed(false);
-      redeemToken(tokenRef.current);
+    const currentAttempt = useMagicAttemptStore.getState();
+    if (currentAttempt.token) {
+      currentAttempt.startAttempt(currentAttempt.token);
+      void redeemToken(currentAttempt.token);
     } else {
       router.replace('/login');
     }
   };
 
+  const handleExit = () => {
+    clearMagicAttempt();
+    router.replace('/login');
+  };
+
   if (isTokenUsed) {
     return (
-      <Screen topAppBar={<TopAppBar title="Rota" onNav={() => router.replace('/login')} />}>
+      <Screen topAppBar={<TopAppBar title="Rota" onNav={handleExit} />}>
         <InvalidLink
           testID="magic-invalid-link"
           title="This link is no longer valid"
           message="This sign-in link has expired or has already been used. Please request a new link to sign in."
           actionLabel="Back to sign in"
-          onAction={() => router.replace('/login')}
+          onAction={handleExit}
         />
       </Screen>
     );
@@ -171,7 +186,7 @@ export default function MagicScreen() {
 
   return (
     <Screen
-      topAppBar={<TopAppBar title="Rota" onNav={() => router.replace('/login')} />}
+      topAppBar={<TopAppBar title="Rota" onNav={handleExit} />}
       contentContainerStyle={[
         styles.container,
         { paddingHorizontal: theme.spacing.screenPadding },
@@ -227,7 +242,7 @@ export default function MagicScreen() {
               variant="text"
               size="large"
               fullWidth
-              onPress={() => router.replace('/login')}
+              onPress={handleExit}
             >
               Back to sign in
             </Button>
