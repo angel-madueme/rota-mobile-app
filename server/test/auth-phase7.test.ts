@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 import { pinoHttp, stdSerializers } from 'pino-http';
@@ -691,5 +691,303 @@ describe('Auth Phase 7: Password Reset Integration Tests (FR-AUTH-05, FR-AUTH-06
     expect(rateLimitedRes.body.error.code).toBe('RATE_LIMITED');
 
     await redis.del(userRateKey);
+  });
+
+  describe('14. POST /api/v1/auth/password-reset/check (Decision 0026)', () => {
+    it('14.1 valid token returns 200 and the token still works afterwards on confirm', async () => {
+      const { user } = await createTestUserWithSessions();
+      const app = createTestApp();
+      const clientIp = '203.0.113.210';
+      const xff = `${clientIp}, 162.158.0.1, 10.0.0.1`;
+
+      logChunks = [];
+
+      await request(app)
+        .post('/api/v1/auth/password-reset/request')
+        .set('X-Forwarded-For', xff)
+        .send({ email: user.email });
+
+      const rawToken = emailQueue.capturedJobs[0].token;
+
+      // 1. Check validity: 200 { data: { valid: true } }
+      const checkRes = await request(app)
+        .post('/api/v1/auth/password-reset/check')
+        .set('X-Forwarded-For', xff)
+        .send({ token: rawToken });
+
+      expect(checkRes.status).toBe(200);
+      expect(checkRes.body).toEqual({
+        data: {
+          valid: true,
+        },
+      });
+      expect(checkRes.headers['cache-control']).toBe('no-store');
+      expect((checkRes.body.data as Record<string, unknown>).user).toBeUndefined();
+      expect((checkRes.body.data as Record<string, unknown>).email).toBeUndefined();
+
+      // Check does not log the secret token
+      const fullLogs = logChunks.join('\n');
+      expect(fullLogs).not.toContain(rawToken);
+
+      // 2. Token must still be valid and consumable on confirm
+      const confirmRes = await request(app)
+        .post('/api/v1/auth/password-reset/confirm')
+        .set('X-Forwarded-For', xff)
+        .send({ token: rawToken, password: 'ValidNewPassword123!' });
+
+      expect(confirmRes.status).toBe(200);
+      expect(confirmRes.body.data.message).toBe('Password has been reset');
+    });
+
+    it('14.2 used token returns 410', async () => {
+      const { user } = await createTestUserWithSessions();
+      const app = createTestApp();
+      const clientIp = '203.0.113.211';
+      const xff = `${clientIp}, 162.158.0.1, 10.0.0.1`;
+
+      await request(app)
+        .post('/api/v1/auth/password-reset/request')
+        .set('X-Forwarded-For', xff)
+        .send({ email: user.email });
+
+      const rawToken = emailQueue.capturedJobs[0].token;
+
+      // Consume the token via confirm
+      await request(app)
+        .post('/api/v1/auth/password-reset/confirm')
+        .set('X-Forwarded-For', xff)
+        .send({ token: rawToken, password: 'FirstChangePassword123!' });
+
+      // Checking the used token returns 410
+      const checkRes = await request(app)
+        .post('/api/v1/auth/password-reset/check')
+        .set('X-Forwarded-For', xff)
+        .send({ token: rawToken });
+
+      expect(checkRes.status).toBe(410);
+      expect(checkRes.body).toEqual({
+        error: {
+          code: 'TOKEN_USED',
+          message: 'This link is no longer valid',
+        },
+      });
+    });
+
+    it('14.3 expired token returns 410', async () => {
+      const { user } = await createTestUserWithSessions();
+      const app = createTestApp();
+      const clientIp = '203.0.113.212';
+      const xff = `${clientIp}, 162.158.0.1, 10.0.0.1`;
+
+      const rawToken = newSecretToken();
+      const tokenHash = hashToken(rawToken);
+
+      await db.oneTimeToken.create({
+        data: {
+          id: nanoid(),
+          userId: user.id,
+          type: 'RESET',
+          tokenHash,
+          expiresAt: new Date(Date.now() - 5000), // expired 5 seconds ago
+          usedAt: null,
+        },
+      });
+
+      const checkRes = await request(app)
+        .post('/api/v1/auth/password-reset/check')
+        .set('X-Forwarded-For', xff)
+        .send({ token: rawToken });
+
+      expect(checkRes.status).toBe(410);
+      expect(checkRes.body).toEqual({
+        error: {
+          code: 'TOKEN_USED',
+          message: 'This link is no longer valid',
+        },
+      });
+    });
+
+    it('14.4 unknown token returns 410', async () => {
+      const app = createTestApp();
+      const clientIp = '203.0.113.213';
+      const xff = `${clientIp}, 162.158.0.1, 10.0.0.1`;
+
+      const unknownToken = newSecretToken();
+
+      const checkRes = await request(app)
+        .post('/api/v1/auth/password-reset/check')
+        .set('X-Forwarded-For', xff)
+        .send({ token: unknownToken });
+
+      expect(checkRes.status).toBe(410);
+      expect(checkRes.body).toEqual({
+        error: {
+          code: 'TOKEN_USED',
+          message: 'This link is no longer valid',
+        },
+      });
+    });
+
+    it('14.5 a magic-type or verify-type token returns 410', async () => {
+      const { user } = await createTestUserWithSessions();
+      const app = createTestApp();
+      const clientIp = '203.0.113.214';
+      const xff = `${clientIp}, 162.158.0.1, 10.0.0.1`;
+
+      // 1. MAGIC token
+      const magicToken = newSecretToken();
+      await db.oneTimeToken.create({
+        data: {
+          id: nanoid(),
+          userId: user.id,
+          type: 'MAGIC',
+          tokenHash: hashToken(magicToken),
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+          usedAt: null,
+        },
+      });
+
+      const magicCheckRes = await request(app)
+        .post('/api/v1/auth/password-reset/check')
+        .set('X-Forwarded-For', xff)
+        .send({ token: magicToken });
+
+      expect(magicCheckRes.status).toBe(410);
+      expect(magicCheckRes.body.error.code).toBe('TOKEN_USED');
+
+      // 2. VERIFY_EMAIL token
+      const verifyToken = newSecretToken();
+      await db.oneTimeToken.create({
+        data: {
+          id: nanoid(),
+          userId: user.id,
+          type: 'VERIFY_EMAIL',
+          tokenHash: hashToken(verifyToken),
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          usedAt: null,
+        },
+      });
+
+      const verifyCheckRes = await request(app)
+        .post('/api/v1/auth/password-reset/check')
+        .set('X-Forwarded-For', xff)
+        .send({ token: verifyToken });
+
+      expect(verifyCheckRes.status).toBe(410);
+      expect(verifyCheckRes.body.error.code).toBe('TOKEN_USED');
+    });
+
+    it('14.6 bad shape returns 400', async () => {
+      const app = createTestApp();
+      const uniqueOctet = Math.floor(Math.random() * 200) + 10;
+      const clientIp = `203.0.113.${uniqueOctet}`;
+      const xff = `${clientIp}, 162.158.0.1, 10.0.0.1`;
+
+      const badPayloads = [
+        { desc: 'token with spaces', body: { token: 'token with spaces' } },
+        { desc: 'token with invalid characters', body: { token: 'token!@#$%^&*' } },
+        { desc: 'token > 128 characters', body: { token: 'a'.repeat(129) } },
+        { desc: 'empty token', body: { token: '' } },
+        { desc: 'numeric token', body: { token: 12345 } },
+        { desc: 'array token', body: { token: ['token123'] } },
+        { desc: 'missing token', body: {} },
+        { desc: 'extra field', body: { token: 'validtoken123', extraField: 'evil' } },
+      ];
+
+      try {
+        for (const p of badPayloads) {
+          const res = await request(app)
+            .post('/api/v1/auth/password-reset/check')
+            .set('X-Forwarded-For', xff)
+            .send(p.body);
+
+          expect(res.status).toBe(400);
+          expect(res.body.error.code).toBe('VALIDATION_ERROR');
+        }
+      } finally {
+        await redis.del(`ratelimit:ip:password_reset_check:${clientIp}`);
+      }
+    });
+
+    it('14.7 calling check twice does not consume the token', async () => {
+      const { user } = await createTestUserWithSessions();
+      const app = createTestApp();
+      const clientIp = '203.0.113.216';
+      const xff = `${clientIp}, 162.158.0.1, 10.0.0.1`;
+
+      await request(app)
+        .post('/api/v1/auth/password-reset/request')
+        .set('X-Forwarded-For', xff)
+        .send({ email: user.email });
+
+      const rawToken = emailQueue.capturedJobs[0].token;
+
+      // Call 1: 200
+      const firstRes = await request(app)
+        .post('/api/v1/auth/password-reset/check')
+        .set('X-Forwarded-For', xff)
+        .send({ token: rawToken });
+      expect(firstRes.status).toBe(200);
+
+      // Call 2: 200
+      const secondRes = await request(app)
+        .post('/api/v1/auth/password-reset/check')
+        .set('X-Forwarded-For', xff)
+        .send({ token: rawToken });
+      expect(secondRes.status).toBe(200);
+
+      // Verify token in DB is still untouched (usedAt is null)
+      const tokenRecord = await db.oneTimeToken.findUnique({
+        where: { tokenHash: hashToken(rawToken) },
+      });
+      expect(tokenRecord).not.toBeNull();
+      expect(tokenRecord!.usedAt).toBeNull();
+    });
+
+    it('14.8 rate limit returns 429', async () => {
+      const app = createTestApp();
+      const clientIp = '203.0.113.217';
+      const xff = `${clientIp}, 162.158.0.1, 10.0.0.1`;
+      const rateLimitKey = `ratelimit:ip:password_reset_check:${clientIp}`;
+
+      try {
+        // Preset rate limit counter to threshold (20)
+        await redis.set(rateLimitKey, '20', 'EX', 3600);
+
+        const res = await request(app)
+          .post('/api/v1/auth/password-reset/check')
+          .set('X-Forwarded-For', xff)
+          .send({ token: 'validtoken123' });
+
+        expect(res.status).toBe(429);
+        expect(res.body.error.code).toBe('RATE_LIMITED');
+        expect(res.headers['retry-after']).toBeDefined();
+      } finally {
+        await redis.del(rateLimitKey);
+      }
+    });
+
+    it('14.9 limiter failure returns 503', async () => {
+      const app = createTestApp();
+      const clientIp = '203.0.113.218';
+      const xff = `${clientIp}, 162.158.0.1, 10.0.0.1`;
+
+      const originalEval = redis.eval.bind(redis);
+      try {
+        vi.spyOn(redis, 'eval').mockRejectedValue(new Error('Simulated Redis outage'));
+
+        const res = await request(app)
+          .post('/api/v1/auth/password-reset/check')
+          .set('X-Forwarded-For', xff)
+          .send({ token: 'validtoken123' });
+
+        expect(res.status).toBe(503);
+        expect(res.body.error.code).toBe('INTERNAL');
+        expect(res.body.error.message).toBe('Service temporarily unavailable');
+      } finally {
+        vi.restoreAllMocks();
+        redis.eval = originalEval;
+      }
+    });
   });
 });

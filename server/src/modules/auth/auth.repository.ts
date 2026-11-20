@@ -243,6 +243,25 @@ export class AuthRepository {
   }
 
   /**
+   * Checks whether a RESET one-time token exists, has type RESET, is not yet used,
+   * and has not expired.
+   * Pure read operation: NEVER consumes the token and NEVER modifies any row.
+   */
+  async checkPasswordResetToken(params: { tokenHash: string; now: Date }): Promise<boolean> {
+    const record = await this.db.oneTimeToken.findFirst({
+      where: {
+        tokenHash: params.tokenHash,
+        type: 'RESET',
+        usedAt: null,
+        expiresAt: { gt: params.now },
+      },
+      select: { id: true },
+    });
+
+    return record !== null;
+  }
+
+  /**
    * Atomically claims a RESET one-time token, updates the user's passwordHash,
    * marks earlier unused RESET tokens as used, and revokes all active sessions for the user
    * in a single database transaction.
