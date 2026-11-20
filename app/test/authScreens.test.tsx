@@ -111,7 +111,22 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
     mockPathname = '/';
     activeComponent = undefined;
 
-    mockFetch = jest.fn();
+    mockFetch = jest.fn(async (url: string) => {
+      if (typeof url === 'string' && url.includes('/api/v1/auth/password-reset/check')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'Content-Type': 'application/json' }),
+          json: async () => ({ data: { valid: true } }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ data: {} }),
+      };
+    });
     global.fetch = mockFetch;
 
     // Reset all stores inside act
@@ -811,7 +826,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(json).toContain('15 minutes');
     });
 
-    it('launches device email client on "Open email app"', async () => {
+    it('no longer renders the "Open email app" button (Decision 0026)', async () => {
       setPendingEmail('user@example.com');
       mockSearchParams = { context: 'signup' };
 
@@ -823,12 +838,9 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
 
-      const openEmailBtn = activeComponent!.root.findByProps({ testID: 'check-email-open-app-button' });
-      await act(async () => {
-        openEmailBtn.props.onPress();
-      });
-
-      expect(Linking.openURL).toHaveBeenCalledWith('mailto:');
+      const openEmailBtns = activeComponent!.root.findAllByProps({ testID: 'check-email-open-app-button' });
+      expect(openEmailBtns.length).toBe(0);
+      expect(Linking.openURL).not.toHaveBeenCalled();
     });
 
     it('resends link by calling POST /auth/magic-link (never signup)', async () => {
@@ -889,9 +901,9 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const resendBtns = activeComponent!.root.findAllByProps({ testID: 'check-email-resend-button' });
       expect(resendBtns.length).toBe(0);
 
-      // Open email app button is still available
-      const openEmailBtn = activeComponent!.root.findByProps({ testID: 'check-email-open-app-button' });
-      expect(openEmailBtn).toBeDefined();
+      // Open email app button is no longer rendered (Decision 0026)
+      const openEmailBtns = activeComponent!.root.findAllByProps({ testID: 'check-email-open-app-button' });
+      expect(openEmailBtns.length).toBe(0);
     });
 
     it('displays 30-minute copy for reset context and resends via POST /auth/password-reset/request', async () => {
@@ -1929,12 +1941,6 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
     it('submits confirm form: calls POST /auth/password-reset/confirm with { token, password }, wipes local session, and redirects to /login with notice', async () => {
       mockSearchParams = { token: 'valid-reset-token-abc_123' };
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: new Headers({ 'Content-Type': 'application/json' }),
-        json: async () => ({ data: { message: 'Password has been reset' } }),
-      });
 
       // Set pre-existing session in auth store to verify wipe
       await act(async () => {
@@ -1962,6 +1968,13 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         confirmInput.props.onChangeText('NewSecretPassword123');
       });
 
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ data: { message: 'Password has been reset' } }),
+      });
+
       await act(async () => {
         submitBtn.props.onPress();
       });
@@ -1985,14 +1998,6 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
     it('handles 410 TOKEN_USED on confirm: renders InvalidLink component with "Request a new reset link"', async () => {
       mockSearchParams = { token: 'already-used-token' };
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        status: 410,
-        headers: new Headers({ 'Content-Type': 'application/json' }),
-        json: async () => ({
-          error: { code: 'TOKEN_USED', message: 'This link is no longer valid' },
-        }),
-      });
 
       await act(async () => {
         activeComponent = renderer.create(
@@ -2009,6 +2014,15 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       await act(async () => {
         passwordInput.props.onChangeText('NewSecretPassword123');
         confirmInput.props.onChangeText('NewSecretPassword123');
+      });
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 410,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          error: { code: 'TOKEN_USED', message: 'This link is no longer valid' },
+        }),
       });
 
       await act(async () => {
@@ -2258,7 +2272,12 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         });
       });
 
-      expect(mockFetch).toHaveBeenCalledTimes(1);
+      // Exactly 1 confirm call (plus 1 pre-flight check call on mount = 2 total)
+      const confirmCalls = mockFetch.mock.calls.filter((call) =>
+        typeof call[0] === 'string' && call[0].includes('/api/v1/auth/password-reset/confirm')
+      );
+      expect(confirmCalls.length).toBe(1);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
     });
 
     it('handles remount after router.replace without token: displays confirm form, stays on screen, and submits with captured token', async () => {
@@ -2375,6 +2394,225 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
             token: 'second-token-222',
             password: 'BrandNewPassword123',
           }),
+        })
+      );
+    });
+
+    it('pre-flight check returns 200: validates token and renders "Choose a new password" form (Decision 0026)', async () => {
+      mockSearchParams = { token: 'valid-check-token-123' };
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ data: { valid: true } }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/auth/password-reset/check'),
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ token: 'valid-check-token-123' }),
+        })
+      );
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Choose a new password');
+      expect(json).toContain('Save new password');
+    });
+
+    it('pre-flight check returns 410: shows InvalidLink immediately and form is never rendered (Decision 0026)', async () => {
+      mockSearchParams = { token: 'expired-or-used-token-410' };
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 410,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          error: { code: 'TOKEN_USED', message: 'This link is no longer valid' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/auth/password-reset/check'),
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ token: 'expired-or-used-token-410' }),
+        })
+      );
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('This link is no longer valid');
+      expect(json).toContain('This password reset link has expired or has already been used.');
+      // The password form is never rendered
+      expect(json).not.toContain('Choose a new password');
+      expect(json).not.toContain('Save new password');
+      const passwordInputs = activeComponent!.root.findAllByProps({ testID: 'reset-password-input' });
+      expect(passwordInputs.length).toBe(0);
+    });
+
+    it('pre-flight check fails with network error: falls back to showing confirm form (Decision 0026)', async () => {
+      mockSearchParams = { token: 'offline-check-token' };
+      mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/auth/password-reset/check'),
+        expect.anything()
+      );
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Choose a new password');
+      expect(json).toContain('Save new password');
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+      expect(submitBtn).toBeDefined();
+    });
+
+    it('pre-flight check fails with 404 (older server): falls back to showing confirm form (Decision 0026)', async () => {
+      mockSearchParams = { token: 'old-server-token' };
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          error: { code: 'NOT_FOUND', message: 'Not found' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/auth/password-reset/check'),
+        expect.anything()
+      );
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Choose a new password');
+      expect(json).toContain('Save new password');
+    });
+
+    it('screen remounts during or after check: does not call check again (Decision 0026)', async () => {
+      mockSearchParams = { token: 'remount-token-check-123' };
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ data: { valid: true } }),
+      });
+
+      // 1. Initial mount
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+
+      // 2. Unmount component
+      await act(async () => {
+        activeComponent?.unmount();
+        activeComponent = undefined;
+      });
+
+      // 3. Remount screen without token param (simulating post-strip route)
+      mockSearchParams = {};
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // Assert check route was NOT called again on remount
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Choose a new password');
+    });
+
+    it('new token arriving calls check again for the new token (Decision 0026)', async () => {
+      mockSearchParams = { token: 'first-check-token-aaa' };
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ data: { valid: true } }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/auth/password-reset/check'),
+        expect.objectContaining({
+          body: JSON.stringify({ token: 'first-check-token-aaa' }),
+        })
+      );
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+
+      // Unmount and remount with a brand new token
+      await act(async () => {
+        activeComponent?.unmount();
+        activeComponent = undefined;
+      });
+
+      mockSearchParams = { token: 'second-check-token-bbb' };
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ data: { valid: true } }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // Must have called check again with second token
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(mockFetch).toHaveBeenLastCalledWith(
+        expect.stringContaining('/api/v1/auth/password-reset/check'),
+        expect.objectContaining({
+          body: JSON.stringify({ token: 'second-check-token-bbb' }),
         })
       );
     });
