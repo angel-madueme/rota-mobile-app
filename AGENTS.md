@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.1 (audited against PRD v1.4) |
+| Version | 2.3 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.3 | 2026-11-20 | Added POST /api/v1/auth/password-reset/check pre-flight endpoint and removed mailto: open email app button (decision record 0026). |
 | 2.2 | 2026-11-19 | Remove class and deadline framing from the prose (lines 50 and 688). Facilitator questions Q-01 and Q-09 are owned by Angel. No requirement IDs or Brief tags changed. |
 | 2.1 | 2026-11-12 | Added git discard safety rule to Section 3 (N-21) and Section 15.1: never run git checkout, restore, reset, clean, or stash without asking; docs/LEARNING-LOG.md belongs exclusively to Angel. |
 | 2.0 | 2026-11-12 | Replaced Material Symbols Outlined font with Lucide icons (lucide-react-native and react-native-svg) in Section 5.1 (decision record 0025). |

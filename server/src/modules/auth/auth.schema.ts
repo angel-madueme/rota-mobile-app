@@ -102,4 +102,14 @@ export const passwordResetConfirmSchema = z
 
 export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;
 
+export const passwordResetCheckSchema = z
+  .object({
+    token: z
+      .string({ required_error: 'Token is required' })
+      .regex(/^[A-Za-z0-9_-]{1,128}$/, 'Invalid token format'),
+  })
+  .strict();
+
+export type PasswordResetCheckInput = z.infer<typeof passwordResetCheckSchema>;
+
 

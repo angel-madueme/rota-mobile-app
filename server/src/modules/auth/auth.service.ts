@@ -20,6 +20,7 @@ import type {
   RefreshInput,
   PasswordResetRequestInput,
   PasswordResetConfirmInput,
+  PasswordResetCheckInput,
 } from './auth.schema.js';
 
 export const REVOKED_SESSION_KEY_PREFIX = 'revoked:session:';
@@ -426,6 +427,30 @@ export class AuthService {
     );
 
     return { message: 'Password has been reset' };
+  }
+
+  /**
+   * Pre-flight validity check for a password reset token (decision record 0026).
+   * - Valid, unused, unexpired RESET token: returns { valid: true }
+   * - Used, expired, unknown or wrong-type tokens: throws 410 TOKEN_USED ("This link is no longer valid")
+   * - Never consumes the token and never modifies any database rows
+   * - Never returns user details or email
+   */
+  async checkPasswordResetToken(input: PasswordResetCheckInput): Promise<{ valid: true }> {
+    const rawToken = input.token.trim();
+    const tokenHash = hashToken(rawToken);
+    const now = this.clock.now();
+
+    const isValid = await this.repo.checkPasswordResetToken({
+      tokenHash,
+      now,
+    });
+
+    if (!isValid) {
+      throw new AppError('TOKEN_USED', 410, 'This link is no longer valid');
+    }
+
+    return { valid: true };
   }
 }
 

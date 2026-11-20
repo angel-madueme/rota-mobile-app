@@ -8,12 +8,14 @@ import {
   refreshSchema,
   passwordResetRequestSchema,
   passwordResetConfirmSchema,
+  passwordResetCheckSchema,
 } from './auth.schema.js';
 import {
   signupRateLimit,
   loginRateLimit,
   magicLinkRateLimit,
   passwordResetRateLimit,
+  passwordResetCheckRateLimit,
 } from '../../middleware/rateLimit.js';
 import { requireAuthChain } from '../../middleware/auth.js';
 import { validateBody } from '../../middleware/validate.js';
@@ -223,6 +225,30 @@ export function createAuthRouter(
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {
         const result = await service.requestPasswordReset(req.body);
+        res.status(200).json({
+          data: result,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  /**
+   * POST /auth/password-reset/check (PRD section 11, decision 0026)
+   * Public pre-flight check endpoint, rate limited by passwordResetCheckRateLimit (fail-closed).
+   * Validates token format via Zod (^[A-Za-z0-9_-]{1,128}$) and verifies validity in database.
+   * Valid: 200 { data: { valid: true } }
+   * Used, expired, unknown or wrong-type tokens: 410 TOKEN_USED ("This link is no longer valid").
+   * Never consumes the token and never modifies any database rows.
+   */
+  router.post(
+    '/password-reset/check',
+    passwordResetCheckRateLimit,
+    validateBody(passwordResetCheckSchema),
+    async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const result = await service.checkPasswordResetToken(req.body);
         res.status(200).json({
           data: result,
         });

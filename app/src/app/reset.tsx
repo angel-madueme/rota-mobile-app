@@ -1,15 +1,18 @@
 /**
- * ROTA — Password Reset Screen (Sub-Phase 10b-2)
+ * ROTA — Password Reset Screen (Sub-Phase 10b-2 & Decision 0026)
  * Handles both:
  * 1. Request Reset Form (no token provided): dispatches POST /api/v1/auth/password-reset/request
  *    and routes to /check-email with context=reset and in-memory email store.
  * 2. Confirm New Password Form (token provided via deep link):
  *    - Validates token format ^[A-Za-z0-9_-]{1,128}$ (single string).
- *    - Immediately strips token from route via router.replace('/reset') to prevent leaks.
+ *    - Immediately strips token from route via router.setParams({ token: undefined }) to prevent leaks.
+ *    - Performs pre-flight check via POST /api/v1/auth/password-reset/check (Decision 0026).
+ *    - If check returns 410, immediately renders shared InvalidLink component without showing form.
+ *    - If check returns 200 or fails with non-410 (network/500/404/etc), falls back to showing form.
+ *    - Survives screen remounts via resetAttemptStore.
  *    - Validates password length 10 to 128 characters without silent truncation.
  *    - On submit, dispatches POST /api/v1/auth/password-reset/confirm with { token, password }.
  *    - On 200 OK, wipes local sessions/cache without network logout and navigates to /login with success notice.
- *    - On 410 TOKEN_USED, renders shared InvalidLink component.
  */
 
 import React, { useState, useEffect } from 'react';
@@ -21,6 +24,7 @@ import { TopAppBar } from '../components/navigation/TopAppBar';
 import { TextField } from '../components/inputs/TextField';
 import { Button } from '../components/actions/Button';
 import { Alert } from '../components/feedback/Alert';
+import { CircularProgress } from '../components/feedback/CircularProgress';
 import { Icon } from '../components/core/Icon';
 import { InvalidLink } from '../components/auth/InvalidLink';
 import { apiClient, ApiError } from '../lib/apiClient';
@@ -28,27 +32,70 @@ import { useAuthStore } from '../lib/authStore';
 import { setPendingEmail, clearPendingEmail } from '../lib/pendingEmailStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
 import {
-  setResetAttemptToken,
+  useResetAttemptStore,
   clearResetAttempt,
   getResetAttemptToken,
 } from '../lib/resetAttemptStore';
+
+let inFlightCheckToken: string | null = null;
+
+async function executeTokenCheck(tokenToCheck: string) {
+  if (inFlightCheckToken === tokenToCheck) {
+    return;
+  }
+  inFlightCheckToken = tokenToCheck;
+  try {
+    const res = await apiClient.post<{ valid: boolean }>(
+      '/api/v1/auth/password-reset/check',
+      { token: tokenToCheck }
+    );
+    if (res.valid) {
+      useResetAttemptStore.getState().setCheckStatus('valid');
+    } else {
+      useResetAttemptStore.getState().setCheckStatus('invalid');
+    }
+  } catch (err: unknown) {
+    if (err instanceof ApiError && err.status === 410) {
+      useResetAttemptStore.getState().setCheckStatus('invalid');
+    } else {
+      // Fallback for ANY other error (network error, timeout, 429, 500, 503, 404):
+      // Fall back to showing the form. Confirm route is the final authority.
+      useResetAttemptStore.getState().setCheckStatus('valid');
+    }
+  } finally {
+    inFlightCheckToken = null;
+  }
+}
 
 export default function ResetScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const params = useLocalSearchParams<{ token?: string | string[] }>();
 
-  // Determine initial state from params.token synchronously or from in-memory store
-  const [tokenInvalid, setTokenInvalid] = useState(() => {
-    const raw = params.token;
-    if (raw === undefined || raw === null || raw === '') return false;
-    return !(typeof raw === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.trim()));
-  });
+  const { checkStatus } = useResetAttemptStore();
+  const [dismissedInvalid, setDismissedInvalid] = useState(false);
+
+  const rawParamToken = params.token;
+  const hasRouteToken =
+    rawParamToken !== undefined && rawParamToken !== null && rawParamToken !== '';
+
+  // Determine token format validity directly during render
+  const isTokenMalformed =
+    !dismissedInvalid &&
+    hasRouteToken &&
+    !(
+      typeof rawParamToken === 'string' &&
+      /^[A-Za-z0-9_-]{1,128}$/.test(rawParamToken.trim())
+    );
 
   const [mode, setMode] = useState<'request' | 'confirm'>(() => {
     const raw = params.token;
     if (raw && typeof raw === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.trim())) {
-      setResetAttemptToken(raw.trim());
+      const clean = raw.trim();
+      const current = useResetAttemptStore.getState();
+      if (current.token !== clean) {
+        current.startCheck(clean);
+      }
       return 'confirm';
     }
     if (getResetAttemptToken()) {
@@ -56,8 +103,6 @@ export default function ResetScreen() {
     }
     return 'request';
   });
-
-  const [tokenUsed, setTokenUsed] = useState(false);
 
   // Request form state
   const [requestEmail, setRequestEmail] = useState('');
@@ -73,7 +118,9 @@ export default function ResetScreen() {
   const [passwordFieldError, setPasswordFieldError] = useState<string | null>(null);
   const [confirmFieldError, setConfirmFieldError] = useState<string | null>(null);
 
-  const wakingServer = useServerWakeNotice(requestLoading || confirmLoading);
+  const wakingServer = useServerWakeNotice(
+    requestLoading || confirmLoading || checkStatus === 'checking'
+  );
 
   // Rate-limit cooldown countdown
   useEffect(() => {
@@ -84,15 +131,44 @@ export default function ResetScreen() {
     return () => clearTimeout(timer);
   }, [requestCooldown]);
 
-  // Capture valid token in in-memory store and strip param without remount (Decision D)
+  // Pre-flight check and token stripping
   useEffect(() => {
     const raw = params.token;
-    if (raw && typeof raw === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.trim())) {
-      const clean = raw.trim();
-      setResetAttemptToken(clean);
-      if (typeof router.setParams === 'function') {
-        router.setParams({ token: undefined });
+    const hasToken = raw !== undefined && raw !== null && raw !== '';
+
+    if (hasToken) {
+      const isValidFormat =
+        typeof raw === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.trim());
+
+      if (!isValidFormat) {
+        return;
       }
+
+      const clean = (raw as string).trim();
+      const current = useResetAttemptStore.getState();
+
+      if (current.token !== clean) {
+        // A new link (different token) starts a fresh check
+        current.startCheck(clean);
+        if (typeof router.setParams === 'function') {
+          router.setParams({ token: undefined });
+        }
+        void executeTokenCheck(clean);
+      } else {
+        if (typeof router.setParams === 'function') {
+          router.setParams({ token: undefined });
+        }
+        if (current.checkStatus === 'checking') {
+          void executeTokenCheck(clean);
+        }
+      }
+      return;
+    }
+
+    // No route token in params: ensure in-progress check is triggered if initiated in constructor
+    const current = useResetAttemptStore.getState();
+    if (current.token && current.checkStatus === 'checking') {
+      void executeTokenCheck(current.token);
     }
   }, [params.token, router]);
 
@@ -199,7 +275,7 @@ export default function ResetScreen() {
       if (err instanceof ApiError) {
         if (err.status === 410) {
           // Token expired or already consumed -> Render shared InvalidLink component
-          setTokenUsed(true);
+          useResetAttemptStore.getState().setCheckStatus('invalid');
         } else if (err.status === 400) {
           // Validation error -> retain input values, display inline message
           setConfirmError(err.message || 'Password does not meet requirements.');
@@ -228,10 +304,12 @@ export default function ResetScreen() {
   };
 
   const switchToRequestForm = () => {
-    setTokenInvalid(false);
-    setTokenUsed(false);
+    setDismissedInvalid(true);
     clearResetAttempt();
     setMode('request');
+    if (typeof router.setParams === 'function') {
+      router.setParams({ token: undefined });
+    }
   };
 
   const handleNavBack = () => {
@@ -239,15 +317,15 @@ export default function ResetScreen() {
     router.replace('/login');
   };
 
-  // State: Token was malformed or expired (410)
-  if (tokenInvalid || tokenUsed) {
+  // State: Token was malformed or expired/used (410)
+  if (isTokenMalformed || checkStatus === 'invalid') {
     return (
       <Screen topAppBar={<TopAppBar title="Rota" onNav={handleNavBack} />}>
         <InvalidLink
           testID="reset-invalid-link"
           title="This link is no longer valid"
           message={
-            tokenInvalid
+            isTokenMalformed
               ? 'The password reset link is invalid or malformed.'
               : 'This password reset link has expired or has already been used.'
           }
@@ -256,6 +334,43 @@ export default function ResetScreen() {
           secondaryActionLabel="Back to sign in"
           onSecondaryAction={handleNavBack}
         />
+      </Screen>
+    );
+  }
+
+  // State: Pre-flight token check in progress
+  if (mode === 'confirm' && checkStatus === 'checking') {
+    return (
+      <Screen
+        topAppBar={<TopAppBar title="Rota" onNav={handleNavBack} />}
+        contentContainerStyle={[
+          styles.container,
+          { paddingHorizontal: theme.spacing.screenPadding },
+        ]}
+      >
+        {wakingServer && (
+          <View style={styles.alertWrapper}>
+            <Alert tone="info" title="Waking the server up">
+              This can take up to a minute on free/dormant backend instances.
+            </Alert>
+          </View>
+        )}
+
+        <View style={styles.loadingContainer}>
+          <CircularProgress size={48} />
+          <Text
+            style={[
+              styles.loadingText,
+              {
+                fontFamily: theme.typography.titleMedium.fontFamily,
+                fontSize: theme.typography.titleMedium.fontSize,
+                color: theme.colors.onSurface,
+              },
+            ]}
+          >
+            Checking reset link…
+          </Text>
+        </View>
       </Screen>
     );
   }
@@ -566,5 +681,14 @@ const styles = StyleSheet.create({
   },
   actions: {
     gap: 12,
+  },
+  loadingContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 48,
+    gap: 16,
+  },
+  loadingText: {
+    includeFontPadding: false,
   },
 });

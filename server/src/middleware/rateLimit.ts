@@ -193,6 +193,17 @@ export const passwordResetRateLimit = createRateLimiter({
 });
 
 /**
+ * Password reset check rate limiter: 20 per hour per IP (fail-closed).
+ * PRD Section 12.5 line 785, decision record 0026.
+ */
+export const passwordResetCheckRateLimit = createRateLimiter({
+  endpointGroup: 'password_reset_check',
+  ipLimit: 20,
+  ipWindowSeconds: 3600,
+  failClosed: true,
+});
+
+/**
  * Per-user rate limiter mounted after auth middleware (600 requests / minute per user, fail-open).
  * PRD Section 12.5 line 792: "| Everything else | 300 per min | 600 per min per user |"
  * backend-architecture.md Section 3: "The per-user rate limit runs after auth, because it needs the user id."

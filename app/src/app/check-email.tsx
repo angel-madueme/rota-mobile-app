@@ -1,16 +1,16 @@
 /**
- * ROTA — Check Email Screen (Sub-Phase 10b-1 & 10b-2)
+ * ROTA — Check Email Screen (Sub-Phase 10b-1, 10b-2 & Decision 0026)
  * Used by signup, verify-email-needed, magic-link, and password-reset flows.
  * Email is read strictly from in-memory pendingEmailStore (Decision B). Never in URL, never in SecureStore.
  * If store is empty, shows generic copy and hides Resend button.
  * Resend dispatches POST /api/v1/auth/password-reset/request for reset context,
  * and POST /api/v1/auth/magic-link for other contexts (never /signup).
+ * Note: "Open email app" button removed per Decision 0026 (mailto: opens empty draft instead of inbox).
  */
 
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import * as Linking from 'expo-linking';
 import { useTheme } from '../theme';
 import { Screen } from '../components/layout/Screen';
 import { TopAppBar } from '../components/navigation/TopAppBar';
@@ -44,17 +44,6 @@ export default function CheckEmailScreen() {
     }, 1000);
     return () => clearTimeout(timer);
   }, [cooldown]);
-
-  const handleOpenEmailApp = async () => {
-    try {
-      await Linking.openURL('mailto:');
-    } catch {
-      setFeedback({
-        tone: 'error',
-        message: 'Could not open email application automatically.',
-      });
-    }
-  };
 
   const handleResend = async () => {
     if (!email || resending || cooldown > 0) return;
@@ -182,22 +171,11 @@ export default function CheckEmailScreen() {
         title="Check your email"
         actions={
           <View style={styles.actions}>
-            <Button
-              testID="check-email-open-app-button"
-              size="large"
-              fullWidth
-              leadingIcon="mail"
-              onPress={handleOpenEmailApp}
-            >
-              Open email app
-            </Button>
-
             {/* Decision B: If store is empty, hide Resend button */}
             {Boolean(email) && (
               <Button
                 testID="check-email-resend-button"
                 size="large"
-                variant="outlined"
                 fullWidth
                 leadingIcon="refresh"
                 loading={resending}
@@ -211,7 +189,7 @@ export default function CheckEmailScreen() {
             <Button
               testID="check-email-login-button"
               size="large"
-              variant="text"
+              variant={email ? 'text' : 'filled'}
               fullWidth
               onPress={() => router.replace('/login')}
             >
