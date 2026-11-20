@@ -6,6 +6,7 @@
 import { useAuthStore } from '../src/lib/authStore';
 import { secureStore } from '../src/lib/secureStore';
 import { queryClient } from '../src/lib/queryClient';
+import { setPendingEmail, getPendingEmail } from '../src/lib/pendingEmailStore';
 
 const mockSecureStorage = new Map<string, string>();
 
@@ -186,6 +187,47 @@ describe('authStore Module', () => {
     expect(await secureStore.getRefreshToken()).toBeNull();
     expect(await secureStore.getUser()).toBeNull();
     expect(queryClient.getQueryData(['cached_team'])).toBeUndefined();
+  });
+
+  it('clearSessionLocally clears pendingEmailStore', async () => {
+    setPendingEmail('pending@rota.test');
+    expect(getPendingEmail()).toBe('pending@rota.test');
+
+    await useAuthStore.getState().clearSessionLocally();
+
+    expect(getPendingEmail()).toBe('');
+  });
+
+  it('logout clears pendingEmailStore', async () => {
+    setPendingEmail('pending@rota.test');
+    expect(getPendingEmail()).toBe('pending@rota.test');
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'Content-Type': 'application/json' }),
+      json: async () => ({ data: { message: 'Logged out' } }),
+    });
+
+    await useAuthStore.getState().logout();
+
+    expect(getPendingEmail()).toBe('');
+  });
+
+  it('logoutAll clears pendingEmailStore', async () => {
+    setPendingEmail('pending@rota.test');
+    expect(getPendingEmail()).toBe('pending@rota.test');
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'Content-Type': 'application/json' }),
+      json: async () => ({ data: { message: 'Logged out of all devices' } }),
+    });
+
+    await useAuthStore.getState().logoutAll();
+
+    expect(getPendingEmail()).toBe('');
   });
 });
 

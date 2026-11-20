@@ -7,4 +7,7 @@ export * from './queryClient';
 export * from './apiClient';
 export * from './authStore';
 export * from './logger';
+export * from './pendingEmailStore';
+export * from './magicAttemptStore';
+export * from './resetAttemptStore';
 

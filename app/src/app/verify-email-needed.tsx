@@ -15,6 +15,7 @@ import { TextField } from '../components/inputs/TextField';
 import { Button } from '../components/actions/Button';
 import { Alert } from '../components/feedback/Alert';
 import { apiClient, ApiError } from '../lib/apiClient';
+import { usePendingEmailStore, setPendingEmail } from '../lib/pendingEmailStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
 
 export default function VerifyEmailNeededScreen() {
@@ -22,7 +23,9 @@ export default function VerifyEmailNeededScreen() {
   const { theme } = useTheme();
   const params = useLocalSearchParams<{ email?: string }>();
 
-  const email = (params.email || '').trim();
+  // Decision B: In-memory store fallback to params for resilience
+  const storedEmail = usePendingEmailStore((s) => s.email);
+  const email = (storedEmail || params.email || '').trim();
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -50,9 +53,10 @@ export default function VerifyEmailNeededScreen() {
         email: email.toLowerCase(),
       });
 
+      setPendingEmail(email.toLowerCase());
       router.push({
         pathname: '/check-email',
-        params: { email: email.toLowerCase(), context: 'verify' },
+        params: { context: 'verify' },
       });
     } catch (err: unknown) {
       if (err instanceof ApiError) {

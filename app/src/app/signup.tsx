@@ -1,7 +1,9 @@
 /**
- * ROTA — Sign Up Screen (Sub-Phase 10b-1)
+ * ROTA — Sign Up Screen (Sub-Phase 10b-1 & 10b-2)
  * Email and password registration with Option A dynamic password checklist.
  * Neutral response routing to /check-email per PRD FR-AUTH-07.
+ * Enforces Decision A (10-128 chars, inline error, no silent truncation)
+ * and Decision B (in-memory email store, no email in URL params).
  */
 
 import React, { useState, useEffect } from 'react';
@@ -15,6 +17,7 @@ import { Button } from '../components/actions/Button';
 import { Alert } from '../components/feedback/Alert';
 import { Icon } from '../components/core/Icon';
 import { apiClient, ApiError } from '../lib/apiClient';
+import { setPendingEmail } from '../lib/pendingEmailStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
 
 export default function SignUpScreen() {
@@ -42,24 +45,34 @@ export default function SignUpScreen() {
   }, [cooldown]);
 
   const emailValid = /^\S+@\S+\.\S+$/.test(email.trim());
-  const isPasswordValid = password.length >= 10;
+  const isPasswordValid = password.length >= 10 && password.length <= 128;
 
   const handleSignUp = async () => {
-    if (!emailValid || !isPasswordValid || loading || cooldown > 0) return;
+    if (!emailValid || !isPasswordValid || loading || cooldown > 0) {
+      if (password.length > 128) {
+        setPasswordError('Password cannot exceed 128 characters.');
+      } else if (password.length < 10) {
+        setPasswordError('Password must be at least 10 characters.');
+      }
+      return;
+    }
 
     setLoading(true);
     setErrorMsg(null);
 
+    const emailToSubmit = email.trim().toLowerCase();
+
     try {
       await apiClient.post('/api/v1/auth/signup', {
-        email: email.trim().toLowerCase(),
+        email: emailToSubmit,
         password,
       });
 
-      // FR-AUTH-07: Neutral response whether email exists or not
+      // FR-AUTH-07 & Decision B: Store email in memory store only; route without email param
+      setPendingEmail(emailToSubmit);
       router.push({
         pathname: '/check-email',
-        params: { email: email.trim().toLowerCase(), context: 'signup' },
+        params: { context: 'signup' },
       });
     } catch (err: unknown) {
       if (err instanceof ApiError) {
@@ -91,7 +104,8 @@ export default function SignUpScreen() {
     }
   };
 
-  const isSubmitDisabled = !emailValid || !isPasswordValid || loading || cooldown > 0;
+  const isSubmitDisabled =
+    !emailValid || !isPasswordValid || password.length > 128 || loading || cooldown > 0;
 
   return (
     <Screen
@@ -125,7 +139,7 @@ export default function SignUpScreen() {
             },
           ]}
         >
-          Start scheduling shifts for your team
+          Enter your email and create a password to set up your account
         </Text>
       </View>
 
@@ -182,7 +196,12 @@ export default function SignUpScreen() {
           onChangeText={(val) => {
             setPassword(val);
             if (errorMsg) setErrorMsg(null);
-            if (passwordError) setPasswordError(null);
+            // Decision A: Validate max 128 characters without silent truncation
+            if (val.length > 128) {
+              setPasswordError('Password cannot exceed 128 characters.');
+            } else {
+              setPasswordError(null);
+            }
           }}
           error={passwordError}
           disabled={loading}
@@ -205,7 +224,7 @@ export default function SignUpScreen() {
               },
             ]}
           >
-            At least 10 characters
+            At least 10 characters (max 128)
           </Text>
         </View>
       </View>
@@ -223,15 +242,13 @@ export default function SignUpScreen() {
           {cooldown > 0 ? `Try again in ${cooldown}s` : 'Create account'}
         </Button>
 
-        <View style={styles.divider} />
-
         <Button
           testID="signup-login-button"
-          size="large"
           variant="text"
+          size="large"
           fullWidth
           disabled={loading}
-          onPress={() => router.push('/login')}
+          onPress={() => router.replace('/login')}
         >
           Already have an account? Log in
         </Button>
@@ -268,6 +285,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     marginTop: -8,
+    marginBottom: 4,
     paddingHorizontal: 4,
   },
   checklistText: {
@@ -275,8 +293,5 @@ const styles = StyleSheet.create({
   },
   actions: {
     gap: 12,
-  },
-  divider: {
-    height: 8,
   },
 });
