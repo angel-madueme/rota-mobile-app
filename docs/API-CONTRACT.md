@@ -45,7 +45,7 @@ Standard Milestone 1 error codes are:
 - **`X-Request-Id`**: Returned on every response. If the client passes `X-Request-Id` in the request matching `^[A-Za-z0-9._-]{1,64}$`, the server reflects it; otherwise, the server generates a new unique `nanoid`. Values exceeding 64 characters or containing disallowed characters (including spaces or HTML/injection markers) are dropped and replaced with a newly generated ID. Clients should include this in bug reports and Sentry contexts.
 - **`Cache-Control: no-store`**:
   - **Responses that carry `no-store`**: Configured at router level (`router.use(...)`) on `authRouter`, so it is sent on every response handled by the auth router, as well as HTML landing pages `/l/magic` and `/l/reset`. This includes:
-    - All success (`200 OK`) responses across all nine auth endpoints (`signup`, `login`, `magic-link`, `magic-link/verify`, `refresh`, `logout`, `logout-all`, `password-reset/request`, `password-reset/confirm`).
+    - All success (`200 OK`) responses across all ten auth endpoints (`signup`, `login`, `magic-link`, `magic-link/verify`, `refresh`, `logout`, `logout-all`, `password-reset/request`, `password-reset/confirm`, `password-reset/check`).
     - All error responses originating within the auth router: `400 VALIDATION_ERROR` (Zod schema validation failures on query, body, or params), `401 UNAUTHENTICATED` (invalid credentials or expired/invalid session), `401 TOKEN_REUSED` (refresh token reuse detected), `403 EMAIL_NOT_VERIFIED` (unverified account login attempt), `410 TOKEN_USED` (expired or already-consumed one-time token), `429 RATE_LIMITED` (auth-specific IP or identity rate limit exceeded), `503 INTERNAL` (Redis down on fail-closed auth route), and `500 INTERNAL` (unhandled server errors within auth handlers).
   - **Responses that do NOT carry `no-store`**: Any error triggered before `authRouter` executes does not pass through the auth router middleware and therefore does not receive the `Cache-Control: no-store` header (Express jumps directly to the global error handler). Specifically:
     - `429 RATE_LIMITED` from the global `generalIpRateLimit` middleware (300 requests/minute per IP, which runs before route matching).
@@ -127,6 +127,7 @@ Rate limits are enforced in Redis using an atomic Lua script (`checkRateLimit`).
 | `POST /api/v1/auth/login` | 15 minutes | 10 requests | 5 requests per email | **Fail closed (503)** |
 | `POST /api/v1/auth/magic-link` | 1 hour | 20 requests | 5 requests per email | **Fail closed (503)** |
 | `POST /api/v1/auth/password-reset/request` | 1 hour | 20 requests | 5 requests per email | **Fail closed (503)** |
+| `POST /api/v1/auth/password-reset/check` | 1 hour | 20 requests | — | **Fail closed (503)** |
 | Authenticated User (`authChain`) | 1 minute | — | 600 requests per `userId` | Fail open |
 | General Global Middleware | 1 minute | 300 requests | — | Fail open |
 
@@ -191,7 +192,7 @@ When Redis is down during sign-up, login, magic-link request, or password-reset 
 | `UNAUTHENTICATED` | 401 | Unknown, expired (>30d), or revoked refresh token on `POST /refresh` | PRD §8.1 (FR-AUTH-03): *"Refresh tokens are opaque random strings (lifetime 30 days), stored **hashed**, and **rotated on every use** (decision record 0005)."*<br>PRD §11: *"Standard error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401)..."* | Not specified in PRD | Purge stored tokens from `expo-secure-store`, clear query cache, and navigate to sign-in screen. |
 | `TOKEN_REUSED` | 401 | Already-used refresh token submitted to `POST /refresh` | PRD §8.1 (FR-AUTH-03): *"- AC: Presenting an already-used refresh token revokes that entire token family (all tokens from that login) and returns `401 TOKEN_REUSED`."* | Not specified in PRD | Immediate family revocation. Purge tokens from `expo-secure-store`, clear persisted query cache, and navigate to sign-in screen with security notice. |
 | `EMAIL_NOT_VERIFIED` | 403 | Correct password submitted on account where `emailVerifiedAt` is null | PRD §8.1 (FR-AUTH-01): *"...A correct password on an unverified email returns `403 EMAIL_NOT_VERIFIED`."*<br>PRD §8.1 (FR-AUTH-07): *"Email verification. New password accounts must verify their email before they can log in."* | Not specified in PRD | Navigate user to "Verify Email" screen with email prefilled, offering "Email me a sign-in link" action. |
-| `TOKEN_USED` | 410 | One-time token on `magic-link/verify` or `password-reset/confirm` is used, expired, unknown, or wrong type | PRD §8.1 (FR-AUTH-01, FR-AUTH-05): *"- AC: Expired or unknown one-time tokens return the same `410 TOKEN_USED` with "This link is no longer valid"."*<br>PRD §8.1 (FR-AUTH-05): *"- AC: Using the token invalidates it. Reusing it returns `410 TOKEN_USED`."* | Display "This link is no longer valid". | Provide action to request a new link or return to sign-in. |
+| `TOKEN_USED` | 410 | One-time token on `magic-link/verify`, `password-reset/confirm`, or `password-reset/check` is used, expired, unknown, or wrong type | PRD §8.1 (FR-AUTH-01, FR-AUTH-05): *"- AC: Expired or unknown one-time tokens return the same `410 TOKEN_USED` with "This link is no longer valid"."*<br>PRD §8.1 (FR-AUTH-05): *"- AC: Using the token invalidates it. Reusing it returns `410 TOKEN_USED`."* | Display "This link is no longer valid". | Provide action to request a new link or return to sign-in. |
 | `RATE_LIMITED` | 429 | IP or account rate limit threshold exceeded | PRD §12.5 (FR-SYS-05): *"...Responses are `429 RATE_LIMITED` with a `Retry-After` header."* | Not specified in PRD | Read `Retry-After` header, display retry countdown delay, and temporarily disable submit button. |
 | `INTERNAL` | 503 | Redis unreachable on fail-closed route | PRD §12.5 (FR-SYS-05): *"- Failure mode: if Redis is down, login, sign-up, magic link request, password reset request and payment routes fail closed (503), other routes fail open and log a warning..."* | Not specified in PRD | Display temporary service unavailable notice and allow user to retry. |
 | `INTERNAL` | 500 | Unhandled database or server runtime exception | PRD §11: *"Standard error codes: `VALIDATION_ERROR` (400)... `INTERNAL` (500)."* | Not specified in PRD | Display generic error notice without exposing server internals. |
@@ -531,7 +532,44 @@ Redeems a `RESET` token (30-minute expiry) and sets a new password. Validates pa
 
 ---
 
-### 5.10 GET `/api/v1/health` (and GET `/health`)
+### 5.10 POST `/api/v1/auth/password-reset/check` (Pre-flight Validation)
+Read-only pre-flight endpoint that checks whether a password reset token is valid, unused, and unexpired without consuming it (Decision 0026). Allows the mobile client to immediately display an invalid link screen if the token was already used or expired, rather than waiting for password submission.
+
+- **Bearer Token Required**: No.
+- **Request Headers**:
+  - `Content-Type: application/json`
+  - Optional: `X-Request-Id: <string>`
+- **Request Body**:
+  ```json
+  {
+    "token": "43_character_base64url_token"
+  }
+  ```
+  - `token` (string, required): Pattern `^[A-Za-z0-9_-]{1,128}$`.
+  - Schema is `.strict()`.
+- **Success Response**:
+  - **Status**: `200 OK`
+  - **Headers**: `Cache-Control: no-store`, `X-Request-Id`
+  - **Body**:
+    ```json
+    {
+      "data": {
+        "valid": true
+      }
+    }
+    ```
+- **Error Responses**:
+  - `400 VALIDATION_ERROR`: Missing token, token exceeding 128 chars, non-matching pattern, or unrecognized fields.
+  - `410 TOKEN_USED`: `"This link is no longer valid"` (token already used, expired > 30m, non-existent, or of wrong type such as `MAGIC` or `VERIFY_EMAIL`).
+  - `413 VALIDATION_ERROR`: Request payload exceeds 100kb.
+  - `429 RATE_LIMITED`: Rate limit exceeded (20 req/hour per IP).
+  - `503 INTERNAL`: Redis offline (fail closed).
+- **Response Headers**: `Cache-Control: no-store`, `X-Request-Id`.
+- **Verification Evidence**: Tested in `server/test/auth-phase7.test.ts` (Section 14) and `server/test/auth-contract.test.ts`.
+
+---
+
+### 5.11 GET `/api/v1/health` (and GET `/health`)
 System health and readiness probe checking PostgreSQL connections (global and both shards) and Redis. The health probe timeout defaults to 3000 ms and can be overridden with the `HEALTH_CHECK_TIMEOUT_MS` environment variable.
 
 - **Bearer Token Required**: No.
@@ -574,7 +612,7 @@ System health and readiness probe checking PostgreSQL connections (global and bo
 
 ---
 
-### 5.11 Landing Pages: GET `/l/magic` & GET `/l/reset`
+### 5.12 Landing Pages: GET `/l/magic` & GET `/l/reset`
 Permanent HTTPS landing pages for deep linking into the mobile app from emailed links.
 
 - **Bearer Token Required**: No.
@@ -605,10 +643,10 @@ Permanent HTTPS landing pages for deep linking into the mobile app from emailed 
 
 ### 6.1 Confirmed Tested Scenarios
 The following scenarios are verified by automated tests in `server/test/`:
-- **Contract Verification & Regression Suite (`auth-contract.test.ts`, 35 tests)**:
-  - Router-level `Cache-Control: no-store` verified on all nine `/api/v1/auth` routes.
-  - Table-driven strict schema rejection (`400 VALIDATION_ERROR`) across all six body-accepting routes (`signup`, `login`, `magic-link`, `magic-link/verify`, `password-reset/request`, `password-reset/confirm`): malformed email, password > 128 characters, token > 500 characters, and unrecognized payload keys.
-  - Direct route-level Redis fail-closed integration tests returning `503 INTERNAL` on `signup`, `login`, `magic-link`, and `password-reset/request`.
+- **Contract Verification & Regression Suite (`auth-contract.test.ts`, 40 tests)**:
+  - Router-level `Cache-Control: no-store` verified on all ten `/api/v1/auth` routes.
+  - Table-driven strict schema rejection (`400 VALIDATION_ERROR`) across all seven body-accepting routes (`signup`, `login`, `magic-link`, `magic-link/verify`, `password-reset/request`, `password-reset/confirm`, `password-reset/check`): malformed email, password > 128 characters, token > 500 characters, and unrecognized payload keys.
+  - Direct route-level Redis fail-closed integration tests returning `503 INTERNAL` on `signup`, `login`, `magic-link`, `password-reset/request`, and `password-reset/check`.
   - General IP rate limiting (300 req/min) on a live route (`POST /api/v1/auth/magic-link/verify`) verifying that the 301st request returns `429 RATE_LIMITED` with `Retry-After`.
   - Body parser error handling: malformed JSON returns `400 VALIDATION_ERROR` (`"Malformed JSON payload"`), oversized payload (>100kb) returns `413 VALIDATION_ERROR` (`"Request payload too large"`).
   - `X-Request-Id` validation and sanitization against `^[A-Za-z0-9._-]{1,64}$`: valid id reflected, oversized id (>64) regenerated, id with special characters/spaces regenerated.
@@ -616,7 +654,7 @@ The following scenarios are verified by automated tests in `server/test/`:
 - **Login & Magic Link (`auth-phase4.test.ts`)**: Successful login, token hashing, wrong password constant timing (401), unknown email (401), unverified email rejection (403), magic link request and silent handling of unknown email, magic link single redemption, concurrent double redemption race (exactly one wins), expired token redemption (410), wrong token type rejection (RESET token on magic link verify $\rightarrow$ 410), `VERIFY_EMAIL` token redemption setting `emailVerifiedAt` (Decision 0002), old magic token invalidation, login and magic link rate limits (429), transaction rollback atomicity.
 - **Refresh & Reuse Detection (`auth-phase5.test.ts`)**: Successful refresh rotation with new token issuance, token reuse detection revoking family (401 `TOKEN_REUSED`), concurrent refresh race condition (one wins, second gets 401 `TOKEN_REUSED`), expired refresh token (401 generic), unknown refresh token (401 generic), revoked-session token (401 generic), Redis revocation key existence with 960s TTL, rejection of missing/extra fields with 400 `VALIDATION_ERROR`, Redis failure resilience during revocation.
 - **Auth Middleware & Logout (`auth-phase6.test.ts`)**: Valid access token passing through `requireAuth`, missing `Authorization` header (401), malformed header (401), expired access token (401), wrong signing secret (401), `alg: none` rejection (401), token in Redis revocation set rejection (401), single-session logout (`POST /auth/logout`), all-session logout (`POST /auth/logout-all`), Redis downtime fail-open with `DEGRADED_AUTH` warning, per-user rate limiting (600 req/min).
-- **Password Reset (`auth-phase7.test.ts`)**: Reset request for known and unknown email, reset confirm updating password and allowing login, session revocation across devices, second confirm with same token returning 410 `TOKEN_USED`, expired token returning 410, wrong token type rejection (`MAGIC` or `VERIFY_EMAIL` on reset confirm $\rightarrow$ 410), weak password validation without consuming token, concurrent confirm race condition, reset rate limit (429), Redis write failure resilience, shared authenticated chain enforcement.
+- **Password Reset (`auth-phase7.test.ts`)**: Reset request for known and unknown email, reset confirm updating password and allowing login, session revocation across devices, second confirm with same token returning 410 `TOKEN_USED`, expired token returning 410, wrong token type rejection (`MAGIC` or `VERIFY_EMAIL` on reset confirm $\rightarrow$ 410), weak password validation without consuming token, concurrent confirm race condition, reset rate limit (429), Redis write failure resilience, shared authenticated chain enforcement, read-only token pre-flight check (`POST /password-reset/check`, Decision 0026).
 - **Health Probe (`health.test.ts`)**: 200 OK on healthy database and Redis, 503 on database or Redis failure, timeout behavior.
 - **Landing Pages (`landing.test.ts`)**: HTML rendering and security headers, no token reflection, XSS protection, trailing slashes, client script logic and Decision 0022 tokenless redirect.
 
