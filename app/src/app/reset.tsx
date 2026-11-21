@@ -20,7 +20,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../theme';
 import { Screen } from '../components/layout/Screen';
-import { TopAppBar } from '../components/navigation/TopAppBar';
+import { KeyboardAwareScreen } from '../components/core/KeyboardAwareScreen';
 import { TextField } from '../components/inputs/TextField';
 import { Button } from '../components/actions/Button';
 import { Alert } from '../components/feedback/Alert';
@@ -31,6 +31,7 @@ import { apiClient, ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
 import { setPendingEmail, clearPendingEmail } from '../lib/pendingEmailStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
+import { validatePasswordRules, isPasswordValid } from '../lib/passwordRules';
 import {
   useResetAttemptStore,
   clearResetAttempt,
@@ -112,6 +113,7 @@ export default function ResetScreen() {
 
   // Confirm form state
   const [password, setPassword] = useState('');
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
   const [confirmLoading, setConfirmLoading] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -174,7 +176,9 @@ export default function ResetScreen() {
 
   // Validation
   const isEmailValid = /^\S+@\S+\.\S+$/.test(requestEmail.trim());
-  const isPasswordLengthValid = password.length >= 10 && password.length <= 128;
+  const showPasswordRules = passwordFocused || password.length > 0;
+  const passwordRules = validatePasswordRules(password);
+  const isPasswordValidNow = isPasswordValid(password);
   const doPasswordsMatch = password === confirmPassword;
 
   // --- Handlers: Request Reset Flow ---
@@ -236,11 +240,11 @@ export default function ResetScreen() {
       return;
     }
 
-    if (!isPasswordLengthValid || !doPasswordsMatch || confirmLoading) {
+    if (!isPasswordValidNow || !doPasswordsMatch || confirmLoading) {
       if (password.length > 128) {
         setPasswordFieldError('Password cannot exceed 128 characters.');
-      } else if (password.length < 10) {
-        setPasswordFieldError('Password must be at least 10 characters.');
+      } else if (!isPasswordValidNow) {
+        setPasswordFieldError('Password does not meet all requirements.');
       }
       if (!doPasswordsMatch) {
         setConfirmFieldError('Passwords do not match.');
@@ -320,7 +324,7 @@ export default function ResetScreen() {
   // State: Token was malformed or expired/used (410)
   if (isTokenMalformed || checkStatus === 'invalid') {
     return (
-      <Screen topAppBar={<TopAppBar title="Rota" onNav={handleNavBack} />}>
+      <Screen>
         <InvalidLink
           testID="reset-invalid-link"
           title="This link is no longer valid"
@@ -342,7 +346,6 @@ export default function ResetScreen() {
   if (mode === 'confirm' && checkStatus === 'checking') {
     return (
       <Screen
-        topAppBar={<TopAppBar title="Rota" onNav={handleNavBack} />}
         contentContainerStyle={[
           styles.container,
           { paddingHorizontal: theme.spacing.screenPadding },
@@ -380,9 +383,7 @@ export default function ResetScreen() {
     const isRequestDisabled = !isEmailValid || requestLoading || requestCooldown > 0;
 
     return (
-      <Screen
-        topAppBar={<TopAppBar title="Rota" onNav={handleNavBack} />}
-        scrollable
+      <KeyboardAwareScreen
         contentContainerStyle={[
           styles.container,
           { paddingHorizontal: theme.spacing.screenPadding },
@@ -478,22 +479,20 @@ export default function ResetScreen() {
             Back to sign in
           </Button>
         </View>
-      </Screen>
+      </KeyboardAwareScreen>
     );
   }
 
   // --- Render Mode: Confirm New Password Form ---
   const isConfirmDisabled =
-    !isPasswordLengthValid ||
+    !isPasswordValidNow ||
     !doPasswordsMatch ||
     confirmLoading ||
     password.length === 0 ||
     confirmPassword.length === 0;
 
   return (
-    <Screen
-      topAppBar={<TopAppBar title="Rota" onNav={handleNavBack} />}
-      scrollable
+    <KeyboardAwareScreen
       contentContainerStyle={[
         styles.container,
         { paddingHorizontal: theme.spacing.screenPadding },
@@ -554,6 +553,8 @@ export default function ResetScreen() {
           autoComplete="new-password"
           textContentType="newPassword"
           value={password}
+          onFocus={() => setPasswordFocused(true)}
+          onBlur={() => {}}
           onChangeText={(val) => {
             setPassword(val);
             if (confirmError) setConfirmError(null);
@@ -573,28 +574,38 @@ export default function ResetScreen() {
           disabled={confirmLoading}
         />
 
-        {/* Dynamic length policy indicator */}
-        <View style={styles.checklistRow}>
-          <Icon
-            name={isPasswordLengthValid ? 'check_circle' : 'radio_button_unchecked'}
-            size={18}
-            color={isPasswordLengthValid ? theme.colors.success : theme.colors.outline}
-          />
-          <Text
-            style={[
-              styles.checklistText,
-              {
-                fontFamily: theme.typography.bodySmall.fontFamily,
-                fontSize: theme.typography.bodySmall.fontSize,
-                color: isPasswordLengthValid
-                  ? theme.colors.textSuccess
-                  : theme.colors.onSurfaceVariant,
-              },
-            ]}
-          >
-            10 to 128 characters
-          </Text>
-        </View>
+        {/* 5-Rule Password Checklist (Decision 0027) */}
+        {showPasswordRules && (
+          <View testID="password-rules-checklist" style={styles.checklistContainer}>
+            {passwordRules.map((rule) => (
+              <View
+                key={rule.id}
+                testID={`reset-rule-${rule.id}`}
+                style={styles.checklistRow}
+              >
+                <Icon
+                  name={rule.met ? 'check_circle' : 'radio_button_unchecked'}
+                  size={18}
+                  color={rule.met ? theme.colors.success : theme.colors.outline}
+                />
+                <Text
+                  style={[
+                    styles.checklistText,
+                    {
+                      fontFamily: theme.typography.bodySmall.fontFamily,
+                      fontSize: theme.typography.bodySmall.fontSize,
+                      color: rule.met
+                        ? theme.colors.textSuccess
+                        : theme.colors.onSurfaceVariant,
+                    },
+                  ]}
+                >
+                  {rule.label}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
 
         <TextField
           testID="reset-confirm-password-input"
@@ -641,7 +652,7 @@ export default function ResetScreen() {
           Back to sign in
         </Button>
       </View>
-    </Screen>
+    </KeyboardAwareScreen>
   );
 }
 
@@ -668,13 +679,16 @@ const styles = StyleSheet.create({
     gap: 16,
     marginBottom: 24,
   },
-  checklistRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  checklistContainer: {
     gap: 8,
     marginTop: -8,
     marginBottom: 4,
     paddingHorizontal: 4,
+  },
+  checklistRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   checklistText: {
     includeFontPadding: false,

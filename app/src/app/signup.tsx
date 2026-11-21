@@ -10,7 +10,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../theme';
-import { Screen } from '../components/layout/Screen';
+import { KeyboardAwareScreen } from '../components/core/KeyboardAwareScreen';
 import { TopAppBar } from '../components/navigation/TopAppBar';
 import { TextField } from '../components/inputs/TextField';
 import { Button } from '../components/actions/Button';
@@ -19,6 +19,7 @@ import { Icon } from '../components/core/Icon';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { setPendingEmail } from '../lib/pendingEmailStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
+import { validatePasswordRules, isPasswordValid } from '../lib/passwordRules';
 
 export default function SignUpScreen() {
   const router = useRouter();
@@ -27,6 +28,7 @@ export default function SignUpScreen() {
   // Form state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -45,14 +47,16 @@ export default function SignUpScreen() {
   }, [cooldown]);
 
   const emailValid = /^\S+@\S+\.\S+$/.test(email.trim());
-  const isPasswordValid = password.length >= 10 && password.length <= 128;
+  const showPasswordRules = passwordFocused || password.length > 0;
+  const passwordRules = validatePasswordRules(password);
+  const passwordValid = isPasswordValid(password);
 
   const handleSignUp = async () => {
-    if (!emailValid || !isPasswordValid || loading || cooldown > 0) {
+    if (!emailValid || !passwordValid || loading || cooldown > 0) {
       if (password.length > 128) {
         setPasswordError('Password cannot exceed 128 characters.');
-      } else if (password.length < 10) {
-        setPasswordError('Password must be at least 10 characters.');
+      } else if (!passwordValid) {
+        setPasswordError('Password does not meet all requirements.');
       }
       return;
     }
@@ -105,12 +109,11 @@ export default function SignUpScreen() {
   };
 
   const isSubmitDisabled =
-    !emailValid || !isPasswordValid || password.length > 128 || loading || cooldown > 0;
+    !emailValid || !passwordValid || password.length > 128 || loading || cooldown > 0;
 
   return (
-    <Screen
-      topAppBar={<TopAppBar title="Rota" onNav={() => router.back()} />}
-      scrollable
+    <KeyboardAwareScreen
+      topAppBar={<TopAppBar onNav={() => router.back()} />}
       contentContainerStyle={[
         styles.container,
         { paddingHorizontal: theme.spacing.screenPadding },
@@ -193,6 +196,8 @@ export default function SignUpScreen() {
           autoComplete="new-password"
           textContentType="newPassword"
           value={password}
+          onFocus={() => setPasswordFocused(true)}
+          onBlur={() => {}}
           onChangeText={(val) => {
             setPassword(val);
             if (errorMsg) setErrorMsg(null);
@@ -207,26 +212,36 @@ export default function SignUpScreen() {
           disabled={loading}
         />
 
-        {/* Option A Dynamic Password Checklist */}
-        <View style={styles.checklistRow}>
-          <Icon
-            name={isPasswordValid ? 'check_circle' : 'radio_button_unchecked'}
-            size={18}
-            color={isPasswordValid ? theme.colors.success : theme.colors.outline}
-          />
-          <Text
-            style={[
-              styles.checklistText,
-              {
-                fontFamily: theme.typography.bodySmall.fontFamily,
-                fontSize: theme.typography.bodySmall.fontSize,
-                color: isPasswordValid ? theme.colors.textSuccess : theme.colors.onSurfaceVariant,
-              },
-            ]}
-          >
-            At least 10 characters (max 128)
-          </Text>
-        </View>
+        {/* 5-Rule Password Checklist (Decision 0027) */}
+        {showPasswordRules && (
+          <View testID="password-rules-checklist" style={styles.checklistContainer}>
+            {passwordRules.map((rule) => (
+              <View
+                key={rule.id}
+                testID={`signup-rule-${rule.id}`}
+                style={styles.checklistRow}
+              >
+                <Icon
+                  name={rule.met ? 'check_circle' : 'radio_button_unchecked'}
+                  size={18}
+                  color={rule.met ? theme.colors.success : theme.colors.outline}
+                />
+                <Text
+                  style={[
+                    styles.checklistText,
+                    {
+                      fontFamily: theme.typography.bodySmall.fontFamily,
+                      fontSize: theme.typography.bodySmall.fontSize,
+                      color: rule.met ? theme.colors.textSuccess : theme.colors.onSurfaceVariant,
+                    },
+                  ]}
+                >
+                  {rule.label}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
       </View>
 
       {/* Actions */}
@@ -253,7 +268,7 @@ export default function SignUpScreen() {
           Already have an account? Log in
         </Button>
       </View>
-    </Screen>
+    </KeyboardAwareScreen>
   );
 }
 
@@ -280,13 +295,16 @@ const styles = StyleSheet.create({
     gap: 16,
     marginBottom: 24,
   },
-  checklistRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  checklistContainer: {
     gap: 8,
     marginTop: -8,
     marginBottom: 4,
     paddingHorizontal: 4,
+  },
+  checklistRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   checklistText: {
     includeFontPadding: false,

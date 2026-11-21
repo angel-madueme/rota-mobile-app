@@ -138,7 +138,7 @@ export default function CheckEmailScreen() {
 
   return (
     <Screen
-      topAppBar={<TopAppBar title="Rota" onNav={() => router.replace('/login')} />}
+      topAppBar={<TopAppBar onNav={() => router.replace('/login')} />}
       scrollable
       contentContainerStyle={[
         styles.container,

@@ -14,7 +14,6 @@ import { View, Text, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../theme';
 import { Screen } from '../components/layout/Screen';
-import { TopAppBar } from '../components/navigation/TopAppBar';
 import { Button } from '../components/actions/Button';
 import { Alert } from '../components/feedback/Alert';
 import { CircularProgress } from '../components/feedback/CircularProgress';
@@ -172,7 +171,7 @@ export default function MagicScreen() {
 
   if (isTokenUsed) {
     return (
-      <Screen topAppBar={<TopAppBar title="Rota" onNav={handleExit} />}>
+      <Screen>
         <InvalidLink
           testID="magic-invalid-link"
           title="This link is no longer valid"
@@ -186,7 +185,6 @@ export default function MagicScreen() {
 
   return (
     <Screen
-      topAppBar={<TopAppBar title="Rota" onNav={handleExit} />}
       contentContainerStyle={[
         styles.container,
         { paddingHorizontal: theme.spacing.screenPadding },

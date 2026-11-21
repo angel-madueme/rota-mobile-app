@@ -11,7 +11,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../theme';
-import { Screen } from '../components/layout/Screen';
+import { KeyboardAwareScreen } from '../components/core/KeyboardAwareScreen';
 import { TopAppBar } from '../components/navigation/TopAppBar';
 import { TextField } from '../components/inputs/TextField';
 import { Button } from '../components/actions/Button';
@@ -167,9 +167,8 @@ export default function LoginScreen() {
     : !emailValid || !password || password.length > 128 || loading || cooldown > 0;
 
   return (
-    <Screen
+    <KeyboardAwareScreen
       topAppBar={<TopAppBar title="Rota" />}
-      scrollable
       contentContainerStyle={[
         styles.container,
         { paddingHorizontal: theme.spacing.screenPadding },
@@ -269,6 +268,8 @@ export default function LoginScreen() {
               autoComplete="current-password"
               textContentType="password"
               value={password}
+              onFocus={() => {}}
+              onBlur={() => {}}
               onChangeText={(val) => {
                 setPassword(val);
                 if (errorMsg) setErrorMsg(null);
@@ -355,7 +356,7 @@ export default function LoginScreen() {
           </Button>
         )}
       </View>
-    </Screen>
+    </KeyboardAwareScreen>
   );
 }
 
