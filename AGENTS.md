@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.4 (audited against PRD v1.4) |
+| Version | 2.5 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -91,7 +91,7 @@ The full list is PRD section 3. These are the ones agents most often get wrong.
 | "SQLite is simpler" | PostgreSQL. D-05. |
 | "Resend or SendGrid for email" | Nodemailer over SMTP. D-06. |
 | "Stripe or Paystack for payments" | Flutterwave, test mode, USD cents. D-07. |
-| "Add Google sign-in" | Email and password plus magic link only. D-08. |
+| "Add Google sign-in" | Email and password (magic link sign-in removed from login UI under decision 0028). D-08. |
 | "Use Upstash for Redis" | Hosted Redis on Railway or Render Key Value. D-11. |
 | "Add a draft state for shifts" | Shifts publish on create. D-13. |
 | "Show shifts in the user's time zone" | Show in the team time zone. D-14. |
@@ -116,7 +116,7 @@ PRD section 3 has the reasons. Do not reopen any of these without a decision rec
 | D-05 | Node, TypeScript, Express, Prisma, PostgreSQL. Not SQLite |
 | D-06 | Nodemailer over SMTP. Not Resend |
 | D-07 | Flutterwave test mode, USD cents (SPIKE S1) |
-| D-08 | Email and password plus magic link. No Google sign-in |
+| D-08 | Email and password (magic link sign-in removed from login UI under decision 0028). No Google sign-in |
 | D-09 | "Up to N seats" means N included seats. Extra seats on Team and Business only. Starter is a hard cap of 5 |
 | D-10 | Global DB plus two shard DBs routed by hash of `team_id` |
 | D-11 | Hosted Redis (Railway or Render Key Value), not Upstash |
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.5 | 2026-11-21 | Removed magic link sign-in toggle and TopAppBar from login UI, eliminated native stack headers, and unified single Lucide back arrow across all screens (decision record 0028). |
 | 2.4 | 2026-11-21 | Added 5-rule password checklist on sign-up and reset, keyboard-aware scrolling, and single-header policy across auth screens (decision record 0027). |
 | 2.3 | 2026-11-20 | Added POST /api/v1/auth/password-reset/check pre-flight endpoint and removed mailto: open email app button (decision record 0026). |
 | 2.2 | 2026-11-19 | Remove class and deadline framing from the prose (lines 50 and 688). Facilitator questions Q-01 and Q-09 are owned by Angel. No requirement IDs or Brief tags changed. |

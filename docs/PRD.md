@@ -67,7 +67,7 @@ D-04 to D-18 were settled with Angel before drafting. D-19 and D-20 came out of 
 | D-05 | **Backend stack:** Node.js, TypeScript, Express, Prisma, PostgreSQL. Not SQLite. | The task needs pooling, replicas, `EXPLAIN ANALYZE`, two databases, and safe concurrent writes. Local PostgreSQL for development and tests. The hosted provider is Neon PostgreSQL (serverless Postgres 18 in AWS Frankfurt), hosting three databases (`rota_global`, `rota_shard_0`, `rota_shard_1`) on one project via CREATE DATABASE, with pooled URLs for the app and direct URLs for migrations (decision records 0001, 0019). |
 | D-06 | **Email:** Nodemailer over SMTP. Not Resend. | Resend only delivered to Angel's own address in his tests. Render free web services block outbound SMTP ports 25, 465 and 587. Hosted email needs an SMTP provider reachable on a port Render allows, or another route, decided at Milestone 1 (decision record 0018). |
 | D-07 | **Payments:** Flutterwave in test mode, amounts in **USD cents**. | Flutterwave handles USD better than Paystack. Angel already built a Flutterwave flow. **SPIKE S1** confirms USD works in test mode. |
-| D-08 | **Sign-in:** email and password, plus **magic link**. No Google sign-in. | Magic links reuse the email and deep-link plumbing that invites and reset already need. |
+| D-08 | **Sign-in:** email and password (magic link sign-in removed from login UI under decision 0028). No Google sign-in. | Magic links reuse the email and deep-link plumbing that invites and reset already need. |
 | D-09 | **Seats:** "Up to N" on a plan means N **included** seats. Extra seats cost extra on Team and Business only. Starter is a hard cap of 5. | Matches the plan table and the brief's own interview question. |
 | D-10 | **Sharding:** a global database holds identity and billing. Two shard databases hold team operations data, routed by a hash of `team_id`. | Billing and seat limits stay atomic. Shard data (shifts, swaps, activity) is the high-volume part. |
 | D-11 | **Redis** is a hosted instance (Railway or Render Key Value), not Upstash. | BullMQ polls constantly and burns through free-tier command limits on pay-per-command hosts. Note: Render Key Value has no disk persistence (in-memory only, noeviction policy); queued BullMQ jobs are lost across service restarts. Acceptable for M0 cache, but persistent Redis must be evaluated before Milestone 4 (decision record 0018). |
@@ -203,7 +203,7 @@ Format: **ID** (priority) `Brief:` tags. Then the rule and its acceptance criter
 ### 8.1 Authentication
 
 **FR-AUTH-01** (M) `Brief: F-01, AU-01`
-Users sign up and log in with email and password. Users can also log in with a magic link sent to their email.
+Users sign up and log in with email and password. (Magic link sign-in was removed from the login UI under decision 0028; the server route and /magic redemption screen remain for email verification).
 - AC: Sign-up validates email format and a password policy (min 10 chars, checklist shown in the app). Passwords are hashed with bcrypt (cost 12).
 - AC: Sign-up always returns the same "Check your email" response, whether or not the email already has an account (see FR-AUTH-07).
 - AC: Login errors never reveal whether the email exists ("Email or password is incorrect"). A correct password on an unverified email returns `403 EMAIL_NOT_VERIFIED`.
@@ -1264,4 +1264,5 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.6 | 2026-10-26 | Align Redis failure-mode rule with decision 0021: login, sign-up, magic link request, password reset request and payment routes fail closed (503), other routes fail open and log a warning. |
 | 1.7 | 2026-10-28 | Resolve Q-11 and M0 follow-ups (cold-start push delivery and cold-start deep-link token survival) following successful retest on EAS preview build APK (build id 69083566-1307-4d95-902e-7e262a1fa2d8); verify landing page fallback button and 2-second notice delay on physical device (decision record 0023). |
 | 1.8 | 2026-11-19 | Remove class and deadline framing from the prose. Facilitator questions Q-01 and Q-09 are owned by Angel. No requirement IDs or Brief tags changed. |
+| 1.9 | 2026-11-21 | Remove magic-link sign-in toggle from the login UI (decision record 0028). Server routes and /magic screen remain for email verification. |
 
