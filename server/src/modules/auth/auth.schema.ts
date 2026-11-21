@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { passwordRuleSchema } from './passwordRules.js';
 
 export const signupSchema = z
   .object({
@@ -8,10 +9,7 @@ export const signupSchema = z
       .toLowerCase()
       .email('Invalid email address')
       .max(255, 'Email must be at most 255 characters'),
-    password: z
-      .string({ required_error: 'Password is required' })
-      .min(10, 'Password must be at least 10 characters long')
-      .max(128, 'Password must be at most 128 characters'),
+    password: passwordRuleSchema,
   })
   .strict();
 
@@ -93,10 +91,7 @@ export const passwordResetConfirmSchema = z
       .trim()
       .min(1, 'Token is required')
       .max(500, 'Token is too long'),
-    password: z
-      .string({ required_error: 'Password is required' })
-      .min(10, 'Password must be at least 10 characters long')
-      .max(128, 'Password must be at most 128 characters'),
+    password: passwordRuleSchema,
   })
   .strict();
 
