@@ -1,10 +1,10 @@
 /**
  * ROTA — Check Email Screen (Sub-Phase 10b-1, 10b-2 & Decision 0026)
- * Used by signup, verify-email-needed, magic-link, and password-reset flows.
+ * Used by signup, verify-email-needed, and password-reset flows.
  * Email is read strictly from in-memory pendingEmailStore (Decision B). Never in URL, never in SecureStore.
  * If store is empty, shows generic copy and hides Resend button.
  * Resend dispatches POST /api/v1/auth/password-reset/request for reset context,
- * and POST /api/v1/auth/magic-link for other contexts (never /signup).
+ * and POST /api/v1/auth/magic-link for signup and verify contexts (never /signup).
  * Note: "Open email app" button removed per Decision 0026 (mailto: opens empty draft instead of inbox).
  */
 
@@ -58,7 +58,7 @@ export default function CheckEmailScreen() {
           email: email.toLowerCase(),
         });
       } else {
-        // Signup, verify, and magic contexts: always dispatch magic-link (never /signup)
+        // Signup and verify contexts: always dispatch magic-link (never /signup)
         await apiClient.post('/api/v1/auth/magic-link', {
           email: email.toLowerCase(),
         });
@@ -118,15 +118,12 @@ export default function CheckEmailScreen() {
   // Dynamic context copy per API-CONTRACT, PRD specs, and Decision B:
   // - Empty store (e.g. app restarted on screen): generic copy
   // - Signup: 24h verification link (FR-AUTH-07)
-  // - Magic link: 15m sign-in link (FR-AUTH-01)
   // - Verify needed: 24h verification link (FR-AUTH-07)
   // - Reset: 30m reset link (FR-AUTH-05)
   let descriptionText = 'We sent you a link. Open it on this device to continue.';
   if (email) {
     if (context === 'signup') {
       descriptionText = `We sent a verification link to ${email}. Tap it on this phone to verify your account and get started. The link expires in 24 hours.`;
-    } else if (context === 'magic') {
-      descriptionText = `We sent a sign-in link to ${email}. Tap it on this phone to log in. The link expires in 15 minutes and works once.`;
     } else if (context === 'verify') {
       descriptionText = `We sent a verification link to ${email}. Tap it on this phone to complete email verification. The link expires in 24 hours.`;
     } else if (context === 'reset') {
