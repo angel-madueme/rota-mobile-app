@@ -108,12 +108,20 @@ export default function SignUpScreen() {
     }
   };
 
+  const handleNavBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/login');
+    }
+  };
+
   const isSubmitDisabled =
     !emailValid || !passwordValid || password.length > 128 || loading || cooldown > 0;
 
   return (
     <KeyboardAwareScreen
-      topAppBar={<TopAppBar onNav={() => router.back()} />}
+      topAppBar={<TopAppBar onNav={handleNavBack} />}
       contentContainerStyle={[
         styles.container,
         { paddingHorizontal: theme.spacing.screenPadding },

@@ -21,6 +21,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../theme';
 import { Screen } from '../components/layout/Screen';
 import { KeyboardAwareScreen } from '../components/core/KeyboardAwareScreen';
+import { TopAppBar } from '../components/navigation/TopAppBar';
 import { TextField } from '../components/inputs/TextField';
 import { Button } from '../components/actions/Button';
 import { Alert } from '../components/feedback/Alert';
@@ -318,13 +319,22 @@ export default function ResetScreen() {
 
   const handleNavBack = () => {
     clearResetAttempt();
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/login');
+    }
+  };
+
+  const handleExitToLogin = () => {
+    clearResetAttempt();
     router.replace('/login');
   };
 
   // State: Token was malformed or expired/used (410)
   if (isTokenMalformed || checkStatus === 'invalid') {
     return (
-      <Screen>
+      <Screen topAppBar={<TopAppBar onNav={handleNavBack} />}>
         <InvalidLink
           testID="reset-invalid-link"
           title="This link is no longer valid"
@@ -336,7 +346,7 @@ export default function ResetScreen() {
           actionLabel="Request a new reset link"
           onAction={switchToRequestForm}
           secondaryActionLabel="Back to sign in"
-          onSecondaryAction={handleNavBack}
+          onSecondaryAction={handleExitToLogin}
         />
       </Screen>
     );
@@ -346,6 +356,7 @@ export default function ResetScreen() {
   if (mode === 'confirm' && checkStatus === 'checking') {
     return (
       <Screen
+        topAppBar={<TopAppBar onNav={handleNavBack} />}
         contentContainerStyle={[
           styles.container,
           { paddingHorizontal: theme.spacing.screenPadding },
@@ -384,6 +395,7 @@ export default function ResetScreen() {
 
     return (
       <KeyboardAwareScreen
+        topAppBar={<TopAppBar onNav={handleNavBack} />}
         contentContainerStyle={[
           styles.container,
           { paddingHorizontal: theme.spacing.screenPadding },
@@ -474,7 +486,7 @@ export default function ResetScreen() {
             size="large"
             fullWidth
             disabled={requestLoading}
-            onPress={handleNavBack}
+            onPress={handleExitToLogin}
           >
             Back to sign in
           </Button>
@@ -493,6 +505,7 @@ export default function ResetScreen() {
 
   return (
     <KeyboardAwareScreen
+      topAppBar={<TopAppBar onNav={handleNavBack} />}
       contentContainerStyle={[
         styles.container,
         { paddingHorizontal: theme.spacing.screenPadding },
@@ -647,7 +660,7 @@ export default function ResetScreen() {
           size="large"
           fullWidth
           disabled={confirmLoading}
-          onPress={handleNavBack}
+          onPress={handleExitToLogin}
         >
           Back to sign in
         </Button>
