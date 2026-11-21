@@ -32,6 +32,7 @@ export interface TopAppBarProps {
   navIcon?: string | null;
   onNav?: () => void;
   navLabel?: string;
+  navTestID?: string;
   actions?: TopAppBarAction[];
   scrolled?: boolean;
   selectionCount?: number;
@@ -52,6 +53,7 @@ export function TopAppBar({
   navIcon = 'arrow_back',
   onNav,
   navLabel = 'Back',
+  navTestID,
   actions = [],
   scrolled = false,
   selectionCount,
@@ -104,6 +106,7 @@ export function TopAppBar({
           </Pressable>
         ) : navIcon && onNav ? (
           <Pressable
+            testID={navTestID ?? 'top-app-bar-back-button'}
             accessibilityRole="button"
             accessibilityLabel={navLabel}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -125,20 +128,22 @@ export function TopAppBar({
             variant === 'center' && styles.titleCentered,
           ]}
         >
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.titleText,
-              {
-                fontFamily: theme.typography.titleLarge.fontFamily,
-                fontSize: theme.typography.titleLarge.fontSize,
-                lineHeight: theme.typography.titleLarge.lineHeight,
-                color: theme.colors.onSurface,
-              },
-            ]}
-          >
-            {isSelectionMode ? `${selectionCount} selected` : title}
-          </Text>
+          {(isSelectionMode || Boolean(title)) && (
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.titleText,
+                {
+                  fontFamily: theme.typography.titleLarge.fontFamily,
+                  fontSize: theme.typography.titleLarge.fontSize,
+                  lineHeight: theme.typography.titleLarge.lineHeight,
+                  color: theme.colors.onSurface,
+                },
+              ]}
+            >
+              {isSelectionMode ? `${selectionCount} selected` : title}
+            </Text>
+          )}
           {subtitle && !isSelectionMode && (
             <Text
               numberOfLines={1}

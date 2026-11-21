@@ -54,6 +54,8 @@ export interface TextFieldProps {
   numberOfLines?: number;
   rows?: number;
   autoFocus?: boolean;
+  onFocus?: () => void;
+  onBlur?: () => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -91,6 +93,8 @@ export function TextField({
   numberOfLines,
   rows,
   autoFocus = false,
+  onFocus,
+  onBlur,
   style,
   testID,
 }: TextFieldProps): React.ReactElement | null {
@@ -227,8 +231,14 @@ export function TextField({
           textContentType={textContentType ?? (type === 'email' ? 'emailAddress' : isPassword ? 'password' : undefined)}
           aria-invalid={isError}
           accessibilityLabel={label}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
+          onFocus={() => {
+            setIsFocused(true);
+            onFocus?.();
+          }}
+          onBlur={() => {
+            setIsFocused(false);
+            onBlur?.();
+          }}
           style={[
             styles.input,
             {

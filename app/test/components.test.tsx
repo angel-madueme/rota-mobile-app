@@ -17,6 +17,7 @@ import {
   EmptyState,
   CircularProgress,
   Screen,
+  KeyboardAwareScreen,
 } from '../src/components';
 import { ThemeProvider } from '../src/theme';
 
@@ -376,6 +377,20 @@ describe('Base Components Render Tests', () => {
         ])
       );
     });
+
+    it('renders only back arrow when title is omitted (single-header policy)', async () => {
+      const onNavMock = jest.fn();
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(<TopAppBar onNav={onNavMock} />);
+      });
+
+      const navBtn = component!.root.findByProps({ accessibilityLabel: 'Back' });
+      expect(navBtn).toBeDefined();
+
+      const texts = component!.root.findAllByType(Text);
+      expect(texts).toHaveLength(0);
+    });
   });
 
   describe('Alert Component', () => {
@@ -493,6 +508,61 @@ describe('Base Components Render Tests', () => {
         expect.arrayContaining([
           expect.objectContaining({
             paddingBottom: 58,
+          }),
+        ])
+      );
+    });
+  });
+
+  describe('KeyboardAwareScreen Component (Decision 0027)', () => {
+    it('renders scrollable container with handled tap persistence and theme background', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <ThemeProvider>
+            <KeyboardAwareScreen testID="test-keyboard-screen">
+              <Text>Keyboard Aware Content</Text>
+            </KeyboardAwareScreen>
+          </ThemeProvider>
+        );
+      });
+
+      const root = component!.root.findByProps({ testID: 'test-keyboard-screen' });
+      expect(root).toBeDefined();
+
+      const scrollView = component!.root.findByType(ScrollView);
+      expect(scrollView.props.keyboardShouldPersistTaps).toBe('handled');
+      expect(component!.toJSON()).toBeTruthy();
+    });
+
+    it('renders optional topAppBar and respects safe area insets when keyboard is closed', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <ThemeProvider>
+            <SafeAreaInsetsContext.Provider
+              value={{ top: 20, bottom: 30, left: 0, right: 0 }}
+            >
+              <KeyboardAwareScreen
+                topAppBar={<TopAppBar onNav={() => {}} />}
+                baseBottomPadding={20}
+              >
+                <Text>Inner Form</Text>
+              </KeyboardAwareScreen>
+            </SafeAreaInsetsContext.Provider>
+          </ThemeProvider>
+        );
+      });
+
+      const navBtn = component!.root.findByProps({ accessibilityLabel: 'Back' });
+      expect(navBtn).toBeDefined();
+
+      const scrollView = component!.root.findByType(ScrollView);
+      // baseBottomPadding (20) + insets.bottom (30) = 50
+      expect(scrollView.props.contentContainerStyle).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            paddingBottom: 50,
           }),
         ])
       );
