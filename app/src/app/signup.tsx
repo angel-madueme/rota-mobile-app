@@ -19,7 +19,12 @@ import { Icon } from '../components/core/Icon';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { setPendingEmail } from '../lib/pendingEmailStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
-import { validatePasswordRules, isPasswordValid } from '../lib/passwordRules';
+import {
+  validatePasswordRules,
+  isPasswordValid,
+  hasWhitespace,
+  PASSWORD_NO_SPACES_ERROR,
+} from '../lib/passwordRules';
 
 export default function SignUpScreen() {
   const router = useRouter();
@@ -53,7 +58,9 @@ export default function SignUpScreen() {
 
   const handleSignUp = async () => {
     if (!emailValid || !passwordValid || loading || cooldown > 0) {
-      if (password.length > 128) {
+      if (hasWhitespace(password)) {
+        setPasswordError(PASSWORD_NO_SPACES_ERROR);
+      } else if (password.length > 128) {
         setPasswordError('Password cannot exceed 128 characters.');
       } else if (!passwordValid) {
         setPasswordError('Password does not meet all requirements.');
@@ -117,7 +124,12 @@ export default function SignUpScreen() {
   };
 
   const isSubmitDisabled =
-    !emailValid || !passwordValid || password.length > 128 || loading || cooldown > 0;
+    !emailValid ||
+    !passwordValid ||
+    password.length > 128 ||
+    hasWhitespace(password) ||
+    loading ||
+    cooldown > 0;
 
   return (
     <KeyboardAwareScreen
@@ -209,8 +221,10 @@ export default function SignUpScreen() {
           onChangeText={(val) => {
             setPassword(val);
             if (errorMsg) setErrorMsg(null);
-            // Decision A: Validate max 128 characters without silent truncation
-            if (val.length > 128) {
+            // Decision 0029 & Decision A: Show error on whitespace or > 128 characters without silent truncation
+            if (hasWhitespace(val)) {
+              setPasswordError(PASSWORD_NO_SPACES_ERROR);
+            } else if (val.length > 128) {
               setPasswordError('Password cannot exceed 128 characters.');
             } else {
               setPasswordError(null);

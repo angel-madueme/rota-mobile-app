@@ -1,16 +1,26 @@
 /**
- * ROTA — Password Rules (Decision 0027)
+ * ROTA — Password Rules (Decisions 0027 & 0029)
  * Shared pure functions for password validation.
- * Enforces 5 explicit rules using plain ASCII character classes for Hermes compatibility:
+ * Enforces 6 explicit rules (5 checklist items + rule 6 no whitespace):
  * 1. At least 10 characters (length >= 10)
  * 2. One uppercase letter ([A-Z])
  * 3. One lowercase letter ([a-z])
  * 4. One number ([0-9])
  * 5. One symbol (like ! ? # $) ([^A-Za-z0-9\s])
+ * 6. No whitespace anywhere (!/\s/.test(password))
  *
  * Maximum length is 128 characters, enforced via input maxLength and error display.
- * The server mirrors these exact 5 rules in Phase 10b-5.
+ * The server mirrors these exact 6 rules in Phase 10b-5 (Decision 0029).
  */
+
+export const PASSWORD_NO_SPACES_ERROR = "Passwords can't contain spaces.";
+
+/**
+ * Returns true if the string contains any whitespace character (spaces, tabs, newlines).
+ */
+export function hasWhitespace(password: string): boolean {
+  return /\s/.test(password ?? '');
+}
 
 export interface PasswordRuleResult {
   id: 'length' | 'uppercase' | 'lowercase' | 'number' | 'symbol';
@@ -62,10 +72,13 @@ export function validatePasswordRules(password: string): PasswordRuleResult[] {
 }
 
 /**
- * Returns true if the password meets all 5 rules and does not exceed 128 characters.
+ * Returns true if the password meets all 6 rules and does not exceed 128 characters.
  */
 export function isPasswordValid(password: string): boolean {
   if (!password || password.length < 10 || password.length > 128) {
+    return false;
+  }
+  if (hasWhitespace(password)) {
     return false;
   }
   const results = validatePasswordRules(password);
