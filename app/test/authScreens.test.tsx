@@ -47,6 +47,7 @@ const mockRouter = {
   push: jest.fn(),
   replace: jest.fn(),
   back: jest.fn(),
+  canGoBack: jest.fn(() => true),
   setParams: jest.fn((newParams: any) => {
     Object.assign(mockSearchParams, newParams);
   }),
@@ -110,6 +111,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
     mockSecureStorage.clear();
     mockSearchParams = {};
     mockPathname = '/';
+    mockRouter.canGoBack.mockReturnValue(true);
     activeComponent = undefined;
 
     mockFetch = jest.fn(async (url: string) => {
@@ -266,7 +268,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
   const VALID_TEST_PASSWORD = 'ValidPassword123!';
 
   describe('2. LoginScreen (/login)', () => {
-    it('renders login screen with password and in-place magic link toggle', async () => {
+    it('renders login screen with password and never renders TopAppBar, "Rota" title, or magic-link toggle (Decision 0028)', async () => {
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
@@ -277,7 +279,17 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       const json = JSON.stringify(activeComponent!.toJSON());
       expect(json).toContain('Log in');
-      expect(json).toContain('Email me a link instead');
+      expect(json).toContain('Welcome back');
+      expect(json).toContain('Enter your email and password to access your team');
+      // No "Rota" top app bar title
+      expect(json).not.toContain('"Rota"');
+      // No magic link toggle or copy
+      expect(json).not.toContain('Email me a link instead');
+      expect(json).not.toContain('Sign in with link');
+      expect(json).not.toContain('login-toggle-mode-button');
+      // No TopAppBar
+      const topAppBars = activeComponent!.root.findAllByType(TopAppBar);
+      expect(topAppBars).toHaveLength(0);
     });
 
     it('handles 401 UNAUTHENTICATED: clears password, retains email, shows generic error', async () => {
@@ -402,60 +414,6 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(mockRouter.replace).toHaveBeenCalledWith('/home');
     });
 
-    it('toggles in-place magic link mode and dispatches magic-link request', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: new Headers({ 'Content-Type': 'application/json' }),
-        json: async () => ({
-          data: { message: 'Check your email' },
-        }),
-      });
-
-      await act(async () => {
-        activeComponent = renderer.create(
-          <ThemeProvider>
-            <LoginScreen />
-          </ThemeProvider>
-        );
-      });
-
-      const toggleBtn = activeComponent!.root.findByProps({ testID: 'login-toggle-mode-button' });
-      await act(async () => {
-        toggleBtn.props.onPress();
-      });
-
-      // Screen is now in magic mode
-      let json = JSON.stringify(activeComponent!.toJSON());
-      expect(json).toContain('Sign in with link');
-      expect(json).toContain('Email me a sign-in link');
-
-      const emailInput = activeComponent!.root.findByProps({ testID: 'login-email-input' });
-      const submitBtn = activeComponent!.root.findByProps({ testID: 'login-submit-button' });
-
-      await act(async () => {
-        emailInput.props.onChangeText('magic@example.com');
-      });
-
-      await act(async () => {
-        submitBtn.props.onPress();
-      });
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining('/api/v1/auth/magic-link'),
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ email: 'magic@example.com' }),
-        })
-      );
-
-      expect(mockRouter.push).toHaveBeenCalledWith({
-        pathname: '/check-email',
-        params: { context: 'magic' },
-      });
-      expect(usePendingEmailStore.getState().email).toBe('magic@example.com');
-    });
-
     it('navigates to /reset when "Forgot password?" is pressed', async () => {
       await act(async () => {
         activeComponent = renderer.create(
@@ -570,63 +528,6 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         showcaseBtn.props.onPress();
       });
       expect(mockRouter.push).toHaveBeenCalledWith('/showcase');
-    });
-
-    it('handles 500/503/network/timeout failures in magic link mode: stays on /login and shows error alert', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        headers: new Headers({ 'Content-Type': 'application/json' }),
-        json: async () => ({ error: { code: 'INTERNAL', message: 'Internal server error' } }),
-      });
-
-      await act(async () => {
-        activeComponent = renderer.create(
-          <ThemeProvider>
-            <LoginScreen />
-          </ThemeProvider>
-        );
-      });
-
-      const toggleBtn = activeComponent!.root.findByProps({ testID: 'login-toggle-mode-button' });
-      await act(async () => {
-        toggleBtn.props.onPress();
-      });
-
-      const emailInput = activeComponent!.root.findByProps({ testID: 'login-email-input' });
-      const submitBtn = activeComponent!.root.findByProps({ testID: 'login-submit-button' });
-
-      await act(async () => {
-        emailInput.props.onChangeText('magic@example.com');
-      });
-
-      await act(async () => {
-        submitBtn.props.onPress();
-      });
-
-      expect(mockRouter.push).not.toHaveBeenCalled();
-      let alert = activeComponent!.root.findByProps({ testID: 'login-error-alert' });
-      expect(alert.props.title).toContain('An unexpected error occurred. Please try again later.');
-
-      // Network error
-      mockFetch.mockRejectedValueOnce(new TypeError('Network request failed'));
-      await act(async () => {
-        submitBtn.props.onPress();
-      });
-      expect(mockRouter.push).not.toHaveBeenCalled();
-      alert = activeComponent!.root.findByProps({ testID: 'login-error-alert' });
-      expect(alert.props.title).toContain('Unable to connect to server');
-
-      // Timeout error
-      const timeoutErr = new Error('Request timed out');
-      timeoutErr.name = 'AbortError';
-      mockFetch.mockRejectedValueOnce(timeoutErr);
-      await act(async () => {
-        submitBtn.props.onPress();
-      });
-      expect(mockRouter.push).not.toHaveBeenCalled();
-      alert = activeComponent!.root.findByProps({ testID: 'login-error-alert' });
-      expect(alert.props.title).toContain('Request timed out');
     });
 
     it('never renders password rules checklist and accepts valid password (Decision 0027)', async () => {
@@ -883,9 +784,9 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(json).toContain('24 hours');
     });
 
-    it('displays 15-minute expiration copy for magic context', async () => {
-      setPendingEmail('magic@example.com');
-      mockSearchParams = { context: 'magic' };
+    it('displays 24-hour verification copy for verify context', async () => {
+      setPendingEmail('verify@example.com');
+      mockSearchParams = { context: 'verify' };
 
       await act(async () => {
         activeComponent = renderer.create(
@@ -896,8 +797,9 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       });
 
       const json = JSON.stringify(activeComponent!.toJSON());
-      expect(json).toContain('magic@example.com');
-      expect(json).toContain('15 minutes');
+      expect(json).toContain('verify@example.com');
+      expect(json).toContain('24 hours');
+      expect(json).toContain('complete email verification');
     });
 
     it('no longer renders the "Open email app" button (Decision 0026)', async () => {
@@ -2721,8 +2623,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       );
     });
 
-    it('renders single back control across auth screens without duplicate in-screen headers (Decision 0027)', async () => {
-      // Login: root screen, in-screen TopAppBar has title "Rota" and NO onNav / back arrow
+    it('renders single back control across auth screens without duplicate in-screen headers (Decision 0027 & 0028)', async () => {
+      // Login: root screen, NO TopAppBar and NO back arrow
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
@@ -2731,9 +2633,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
       let topAppBars = activeComponent!.root.findAllByType(TopAppBar);
-      expect(topAppBars).toHaveLength(1);
-      expect(topAppBars[0].props.title).toBe('Rota');
-      expect(topAppBars[0].props.onNav).toBeUndefined();
+      expect(topAppBars).toHaveLength(0);
 
       // Signup: in-screen TopAppBar has onNav (back arrow), but NO title ("Rota" text removed)
       await act(async () => {
@@ -2780,7 +2680,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       json = JSON.stringify(activeComponent!.toJSON());
       expect(json).not.toContain('"Rota"');
 
-      // Reset: stack header provides header; in-screen TopAppBar duplicate removed completely
+      // Reset: in-screen TopAppBar with arrow only (Decision 0028)
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
@@ -2789,9 +2689,11 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
       topAppBars = activeComponent!.root.findAllByType(TopAppBar);
-      expect(topAppBars).toHaveLength(0);
+      expect(topAppBars).toHaveLength(1);
+      expect(topAppBars[0].props.title).toBeUndefined();
+      expect(topAppBars[0].props.onNav).toBeDefined();
 
-      // Magic: stack header provides header; in-screen TopAppBar duplicate removed completely
+      // Magic: in-screen TopAppBar with arrow only (Decision 0028)
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
@@ -2800,7 +2702,93 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
       topAppBars = activeComponent!.root.findAllByType(TopAppBar);
-      expect(topAppBars).toHaveLength(0);
+      expect(topAppBars).toHaveLength(1);
+      expect(topAppBars[0].props.title).toBeUndefined();
+      expect(topAppBars[0].props.onNav).toBeDefined();
+    });
+
+    it('reset back control falls back to /login when there is no history (Decision 0028)', async () => {
+      // 1. With navigation history -> router.back()
+      mockRouter.canGoBack.mockReturnValue(true);
+      mockRouter.back.mockClear();
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const topAppBars = activeComponent!.root.findAllByType(TopAppBar);
+      expect(topAppBars).toHaveLength(1);
+      const backButton = topAppBars[0].findByProps({ testID: 'top-app-bar-back-button' });
+      expect(backButton).toBeDefined();
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('"Password Reset"');
+      expect(json).not.toContain('"Rota"');
+
+      await act(async () => {
+        topAppBars[0].props.onNav!();
+      });
+      expect(mockRouter.back).toHaveBeenCalled();
+      expect(mockRouter.replace).not.toHaveBeenCalled();
+
+      // 2. Without navigation history (cold start from emailed link) -> router.replace('/login')
+      mockRouter.canGoBack.mockReturnValue(false);
+      mockRouter.back.mockClear();
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        topAppBars[0].props.onNav!();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+      expect(mockRouter.back).not.toHaveBeenCalled();
+    });
+
+    it('magic back control falls back to /login when there is no history (Decision 0028)', async () => {
+      // 1. With navigation history -> router.back()
+      mockSearchParams = { token: 'sample-magic-token-xyz' };
+      mockRouter.canGoBack.mockReturnValue(true);
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const topAppBars = activeComponent!.root.findAllByType(TopAppBar);
+      expect(topAppBars).toHaveLength(1);
+      const backButton = topAppBars[0].findByProps({ testID: 'top-app-bar-back-button' });
+      expect(backButton).toBeDefined();
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('"Magic Link"');
+      expect(json).not.toContain('"Rota"');
+
+      mockRouter.back.mockClear();
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        topAppBars[0].props.onNav!();
+      });
+      expect(mockRouter.back).toHaveBeenCalled();
+      expect(mockRouter.replace).not.toHaveBeenCalled();
+
+      // 2. Without navigation history (cold start from emailed link) -> router.replace('/login')
+      mockRouter.canGoBack.mockReturnValue(false);
+      mockRouter.back.mockClear();
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        topAppBars[0].props.onNav!();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+      expect(mockRouter.back).not.toHaveBeenCalled();
     });
   });
 });
