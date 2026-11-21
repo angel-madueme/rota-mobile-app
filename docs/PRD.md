@@ -204,9 +204,9 @@ Format: **ID** (priority) `Brief:` tags. Then the rule and its acceptance criter
 
 **FR-AUTH-01** (M) `Brief: F-01, AU-01`
 Users sign up and log in with email and password. (Magic link sign-in was removed from the login UI under decision 0028; the server route and /magic redemption screen remain for email verification).
-- AC: Sign-up validates email format and a password policy (min 10 chars, checklist shown in the app). Passwords are hashed with bcrypt (cost 12).
+- AC: Sign-up validates email format and the 6-rule password policy: 10 to 128 characters, uppercase, lowercase, number, symbol, and no whitespace (decisions 0027 and 0029; checklist shown in the app, with inline error on whitespace). Passwords are hashed with bcrypt (cost 12).
 - AC: Sign-up always returns the same "Check your email" response, whether or not the email already has an account (see FR-AUTH-07).
-- AC: Login errors never reveal whether the email exists ("Email or password is incorrect"). A correct password on an unverified email returns `403 EMAIL_NOT_VERIFIED`.
+- AC: Login errors never reveal whether the email exists ("Email or password is incorrect"). A correct password on an unverified email returns `403 EMAIL_NOT_VERIFIED`. Login enforces no composition rules and no trimming.
 - AC: Magic link tokens are random, hashed in the database, single use, and expire in 15 minutes.
 - AC: Requesting a magic link for an unknown email returns the same success message and sends nothing.
 - AC: Using a magic link marks the email as verified.
@@ -234,6 +234,7 @@ Users can log out of one device and log out of **all devices**.
 **FR-AUTH-05** (M) `Brief: AU-06`
 Password reset uses a single-use, expiring token (30 minutes) sent by email as a link.
 - AC: The link opens the app through the HTTPS landing page (see 8.2, FR-LINK-01) on the reset screen.
+- AC: Password reset confirmation enforces the same 6-rule password policy (10 to 128 characters, uppercase, lowercase, number, symbol, and no whitespace; decisions 0027 and 0029). Validation failures return 400 and do not consume the token.
 - AC: Using the token invalidates it. Reusing it returns `410 TOKEN_USED`.
 - AC: Expired or unknown one-time tokens return the same `410 TOKEN_USED` with "This link is no longer valid".
 - AC: A successful reset revokes all of the user's sessions.
@@ -1265,4 +1266,5 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.7 | 2026-10-28 | Resolve Q-11 and M0 follow-ups (cold-start push delivery and cold-start deep-link token survival) following successful retest on EAS preview build APK (build id 69083566-1307-4d95-902e-7e262a1fa2d8); verify landing page fallback button and 2-second notice delay on physical device (decision record 0023). |
 | 1.8 | 2026-11-19 | Remove class and deadline framing from the prose. Facilitator questions Q-01 and Q-09 are owned by Angel. No requirement IDs or Brief tags changed. |
 | 1.9 | 2026-11-21 | Remove magic-link sign-in toggle from the login UI (decision record 0028). Server routes and /magic screen remain for email verification. |
+| 1.10 | 2026-11-21 | Enforce 6-rule password policy (length 10-128, uppercase, lowercase, number, symbol, and no whitespace anywhere) on server sign-up and password reset confirm; reject whitespace with inline error in app and 400 on server (decision records 0027 and 0029). |
 
