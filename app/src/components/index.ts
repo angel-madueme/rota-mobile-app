@@ -11,3 +11,4 @@ export * from './feedback/Alert';
 export * from './feedback/EmptyState';
 export * from './feedback/CircularProgress';
 export * from './layout/Screen';
+export * from './core/KeyboardAwareScreen';

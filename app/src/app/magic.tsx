@@ -165,6 +165,15 @@ export default function MagicScreen() {
     }
   };
 
+  const handleNavBack = () => {
+    clearMagicAttempt();
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/login');
+    }
+  };
+
   const handleExit = () => {
     clearMagicAttempt();
     router.replace('/login');
@@ -172,7 +181,7 @@ export default function MagicScreen() {
 
   if (isTokenUsed) {
     return (
-      <Screen topAppBar={<TopAppBar title="Rota" onNav={handleExit} />}>
+      <Screen topAppBar={<TopAppBar onNav={handleNavBack} />}>
         <InvalidLink
           testID="magic-invalid-link"
           title="This link is no longer valid"
@@ -186,7 +195,7 @@ export default function MagicScreen() {
 
   return (
     <Screen
-      topAppBar={<TopAppBar title="Rota" onNav={handleExit} />}
+      topAppBar={<TopAppBar onNav={handleNavBack} />}
       contentContainerStyle={[
         styles.container,
         { paddingHorizontal: theme.spacing.screenPadding },

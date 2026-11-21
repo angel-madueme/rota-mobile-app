@@ -1,9 +1,9 @@
 /**
- * ROTA — Login Screen (Sub-Phase 10b-1 & 10b-2)
- * Supports password authentication and in-place "Email me a link" mode.
- * Enforces API-CONTRACT §4.2 error handling matrix, Render cold-start notices,
- * rate-limit cooldown countdown, and Decision A password length rules (1-128 chars).
- * Stores email strictly in pendingEmailStore (Decision B) without exposing in URL params.
+ * ROTA — Login Screen (Sub-Phase 10b-1, 10b-2, 10b-4 & Decision 0028)
+ * Supports password authentication. Enforces API-CONTRACT §4.2 error handling matrix,
+ * Render cold-start notices, rate-limit cooldown countdown, and Decision A password length rules (1-128 chars).
+ * Magic link sign-in toggle and in-screen "Rota" top bar removed per Decision 0028.
+ * Stores email in pendingEmailStore (Decision B) when routing to verify-email-needed.
  * Includes "Forgot password?" navigation to /reset.
  */
 
@@ -11,8 +11,9 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../theme';
-import { Screen } from '../components/layout/Screen';
-import { TopAppBar } from '../components/navigation/TopAppBar';
+import { KeyboardAwareScreen } from '../components/core/KeyboardAwareScreen';
+import { useScreenInsets } from '../components/layout/Screen';
+import { TOP_APP_BAR_HEIGHT } from '../components/navigation/TopAppBar';
 import { TextField } from '../components/inputs/TextField';
 import { Button } from '../components/actions/Button';
 import { Alert } from '../components/feedback/Alert';
@@ -25,13 +26,13 @@ import { isSpikesEnabled } from '../config/env';
 export default function LoginScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const insets = useScreenInsets();
   const params = useLocalSearchParams<{ notice?: string }>();
   const setSession = useAuthStore((s) => s.setSession);
 
   // Form state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isMagicMode, setIsMagicMode] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -61,6 +62,10 @@ export default function LoginScreen() {
 
     setLoading(true);
     setErrorMsg(null);
+    setEmailError(null);
+    setPasswordError(null);
+
+    const cleanEmail = email.trim().toLowerCase();
 
     try {
       const response = await apiClient.post<{
@@ -68,37 +73,38 @@ export default function LoginScreen() {
         refreshToken: string;
         user: { id: string; email: string };
       }>('/api/v1/auth/login', {
-        email: email.trim().toLowerCase(),
+        email: cleanEmail,
         password,
       });
 
+      // Store tokens and update Zustand state
       await setSession({
         accessToken: response.accessToken,
         refreshToken: response.refreshToken,
         user: response.user,
       });
 
+      // Navigate to /home
       router.replace('/home');
     } catch (err: unknown) {
       if (err instanceof ApiError) {
         if (err.status === 401) {
-          // PRD FR-AUTH-01 & API-CONTRACT §4.2: single generic message, clear password, retain email
-          setPassword('');
           setErrorMsg('Email or password is incorrect');
+          setPassword('');
         } else if (err.status === 403 && err.code === 'EMAIL_NOT_VERIFIED') {
-          // Decision B: Store email in memory store only; navigate without email param
-          setPendingEmail(email.trim().toLowerCase());
+          // Route to verify-email-needed screen (Sub-Phase 10b-1)
+          setPendingEmail(cleanEmail);
           router.push('/verify-email-needed');
         } else if (err.status === 429) {
           const waitTime = err.retryAfter ?? 60;
           setCooldown(waitTime);
-          setErrorMsg(`Too many requests. Please wait ${waitTime} seconds before trying again.`);
+          setErrorMsg(`Too many attempts. Please try again in ${waitTime} seconds.`);
         } else if (err.status === 503) {
-          setErrorMsg('Service temporarily unavailable. Please try again.');
+          setErrorMsg('Service temporarily unavailable. Please try again later.');
         } else if (err.status === 500) {
           setErrorMsg('An unexpected error occurred. Please try again later.');
         } else {
-          setErrorMsg(err.message || 'An unexpected error occurred. Please try again.');
+          setErrorMsg(err.message || 'Login failed. Please try again.');
         }
       } else {
         const isTimeout =
@@ -115,64 +121,17 @@ export default function LoginScreen() {
     }
   };
 
-  const handleMagicLink = async () => {
-    if (!emailValid || loading || cooldown > 0) return;
-
-    setLoading(true);
-    setErrorMsg(null);
-
-    const emailToSubmit = email.trim().toLowerCase();
-
-    try {
-      await apiClient.post('/api/v1/auth/magic-link', {
-        email: emailToSubmit,
-      });
-
-      // Decision B: In-memory store only; navigate to /check-email without email in URL params
-      setPendingEmail(emailToSubmit);
-      router.push({
-        pathname: '/check-email',
-        params: { context: 'magic' },
-      });
-    } catch (err: unknown) {
-      if (err instanceof ApiError) {
-        if (err.status === 429) {
-          const waitTime = err.retryAfter ?? 60;
-          setCooldown(waitTime);
-          setErrorMsg(`Too many requests. Please wait ${waitTime} seconds before trying again.`);
-        } else if (err.status === 503) {
-          setErrorMsg('Service temporarily unavailable. Please try again.');
-        } else if (err.status === 500) {
-          setErrorMsg('An unexpected error occurred. Please try again later.');
-        } else {
-          setErrorMsg(err.message || 'Failed to send magic link. Please try again.');
-        }
-      } else {
-        const isTimeout =
-          err instanceof Error &&
-          (err.name === 'AbortError' || err.message.toLowerCase().includes('time'));
-        if (isTimeout) {
-          setErrorMsg('Request timed out. Please check your connection and try again.');
-        } else {
-          setErrorMsg('Unable to connect to server. Please check your internet connection.');
-        }
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const isSubmitDisabled = isMagicMode
-    ? !emailValid || loading || cooldown > 0
-    : !emailValid || !password || password.length > 128 || loading || cooldown > 0;
+  const isSubmitDisabled =
+    !emailValid || !password || password.length > 128 || loading || cooldown > 0;
 
   return (
-    <Screen
-      topAppBar={<TopAppBar title="Rota" />}
-      scrollable
+    <KeyboardAwareScreen
       contentContainerStyle={[
         styles.container,
-        { paddingHorizontal: theme.spacing.screenPadding },
+        {
+          paddingHorizontal: theme.spacing.screenPadding,
+          paddingTop: (insets.top ?? 0) + TOP_APP_BAR_HEIGHT + 16,
+        },
       ]}
     >
       <View style={styles.header}>
@@ -186,7 +145,7 @@ export default function LoginScreen() {
             },
           ]}
         >
-          {isMagicMode ? 'Sign in with link' : 'Welcome back'}
+          Welcome back
         </Text>
         <Text
           style={[
@@ -198,9 +157,7 @@ export default function LoginScreen() {
             },
           ]}
         >
-          {isMagicMode
-            ? 'We will email you a one-time sign-in link'
-            : 'Enter your email and password to access your team'}
+          Enter your email and password to access your team
         </Text>
       </View>
 
@@ -259,43 +216,41 @@ export default function LoginScreen() {
           disabled={loading}
         />
 
-        {!isMagicMode && (
-          <>
-            <TextField
-              testID="login-password-input"
-              label="Password"
-              type="password"
-              leadingIcon="lock"
-              autoComplete="current-password"
-              textContentType="password"
-              value={password}
-              onChangeText={(val) => {
-                setPassword(val);
-                if (errorMsg) setErrorMsg(null);
-                // Decision A: Validate max 128 characters without silent truncation
-                if (val.length > 128) {
-                  setPasswordError('Password cannot exceed 128 characters.');
-                } else {
-                  setPasswordError(null);
-                }
-              }}
-              error={passwordError}
-              disabled={loading}
-            />
+        <TextField
+          testID="login-password-input"
+          label="Password"
+          type="password"
+          leadingIcon="lock"
+          autoComplete="current-password"
+          textContentType="password"
+          value={password}
+          onFocus={() => {}}
+          onBlur={() => {}}
+          onChangeText={(val) => {
+            setPassword(val);
+            if (errorMsg) setErrorMsg(null);
+            // Decision A: Validate max 128 characters without silent truncation
+            if (val.length > 128) {
+              setPasswordError('Password cannot exceed 128 characters.');
+            } else {
+              setPasswordError(null);
+            }
+          }}
+          error={passwordError}
+          disabled={loading}
+        />
 
-            <View style={styles.forgotPasswordContainer}>
-              <Button
-                testID="login-forgot-password-button"
-                variant="text"
-                size="small"
-                disabled={loading}
-                onPress={() => router.push('/reset')}
-              >
-                Forgot password?
-              </Button>
-            </View>
-          </>
-        )}
+        <View style={styles.forgotPasswordContainer}>
+          <Button
+            testID="login-forgot-password-button"
+            variant="text"
+            size="small"
+            disabled={loading}
+            onPress={() => router.push('/reset')}
+          >
+            Forgot password?
+          </Button>
+        </View>
       </View>
 
       {/* Actions */}
@@ -306,28 +261,9 @@ export default function LoginScreen() {
           fullWidth
           loading={loading}
           disabled={isSubmitDisabled}
-          onPress={isMagicMode ? handleMagicLink : handlePasswordLogin}
+          onPress={handlePasswordLogin}
         >
-          {cooldown > 0
-            ? `Try again in ${cooldown}s`
-            : isMagicMode
-            ? 'Email me a sign-in link'
-            : 'Log in'}
-        </Button>
-
-        <Button
-          testID="login-toggle-mode-button"
-          variant="text"
-          size="large"
-          fullWidth
-          disabled={loading}
-          onPress={() => {
-            setIsMagicMode(!isMagicMode);
-            setErrorMsg(null);
-            setPasswordError(null);
-          }}
-        >
-          {isMagicMode ? 'Sign in with password instead' : 'Email me a link instead'}
+          {cooldown > 0 ? `Try again in ${cooldown}s` : 'Log in'}
         </Button>
 
         <View style={styles.divider} />
@@ -355,13 +291,12 @@ export default function LoginScreen() {
           </Button>
         )}
       </View>
-    </Screen>
+    </KeyboardAwareScreen>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    paddingTop: 16,
     paddingBottom: 40,
   },
   header: {

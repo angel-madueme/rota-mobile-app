@@ -10,6 +10,8 @@
  */
 
 import React from 'react';
+import { ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import renderer, { act } from 'react-test-renderer';
 import * as Linking from 'expo-linking';
 import { useAuthStore } from '../src/lib/authStore';
@@ -28,6 +30,7 @@ import MagicScreen from '../src/app/magic';
 import ResetScreen from '../src/app/reset';
 import RootLayout from '../src/app/_layout';
 import * as queryClientModule from '../src/lib/queryClient';
+import { TopAppBar, TOP_APP_BAR_HEIGHT } from '../src/components';
 
 // In-memory mock storage
 const mockSecureStorage = new Map<string, string>();
@@ -46,6 +49,7 @@ const mockRouter = {
   push: jest.fn(),
   replace: jest.fn(),
   back: jest.fn(),
+  canGoBack: jest.fn(() => true),
   setParams: jest.fn((newParams: any) => {
     Object.assign(mockSearchParams, newParams);
   }),
@@ -109,6 +113,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
     mockSecureStorage.clear();
     mockSearchParams = {};
     mockPathname = '/';
+    mockRouter.canGoBack.mockReturnValue(true);
     activeComponent = undefined;
 
     mockFetch = jest.fn(async (url: string) => {
@@ -262,8 +267,10 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
     });
   });
 
+  const VALID_TEST_PASSWORD = 'ValidPassword123!';
+
   describe('2. LoginScreen (/login)', () => {
-    it('renders login screen with password and in-place magic link toggle', async () => {
+    it('renders login screen with password and never renders TopAppBar, "Rota" title, or magic-link toggle (Decision 0028)', async () => {
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
@@ -274,7 +281,54 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       const json = JSON.stringify(activeComponent!.toJSON());
       expect(json).toContain('Log in');
-      expect(json).toContain('Email me a link instead');
+      expect(json).toContain('Welcome back');
+      expect(json).toContain('Enter your email and password to access your team');
+      // No "Rota" top app bar title
+      expect(json).not.toContain('"Rota"');
+      // No magic link toggle or copy
+      expect(json).not.toContain('Email me a link instead');
+      expect(json).not.toContain('Sign in with link');
+      expect(json).not.toContain('login-toggle-mode-button');
+      // No TopAppBar
+      const topAppBars = activeComponent!.root.findAllByType(TopAppBar);
+      expect(topAppBars).toHaveLength(0);
+    });
+
+    it('aligns heading vertical position using TOP_APP_BAR_HEIGHT and safe-area top inset without TopAppBar', async () => {
+      // 1. In default test environment (insets.top = 0)
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // Confirm no TopAppBar is rendered
+      expect(activeComponent!.root.findAllByType(TopAppBar)).toHaveLength(0);
+
+      // Verify ScrollView contentContainerStyle uses TOP_APP_BAR_HEIGHT + 16
+      let scrollView = activeComponent!.root.findByType(ScrollView);
+      let flattenedStyle = StyleSheet.flatten(scrollView.props.contentContainerStyle);
+      expect(flattenedStyle.paddingTop).toBe(TOP_APP_BAR_HEIGHT + 16);
+
+      // 2. With safe-area top inset (e.g. 38dp notch/status bar)
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <SafeAreaInsetsContext.Provider
+              value={{ top: 38, bottom: 0, left: 0, right: 0 }}
+            >
+              <LoginScreen />
+            </SafeAreaInsetsContext.Provider>
+          </ThemeProvider>
+        );
+      });
+
+      expect(activeComponent!.root.findAllByType(TopAppBar)).toHaveLength(0);
+      scrollView = activeComponent!.root.findByType(ScrollView);
+      flattenedStyle = StyleSheet.flatten(scrollView.props.contentContainerStyle);
+      expect(flattenedStyle.paddingTop).toBe(38 + TOP_APP_BAR_HEIGHT + 16);
     });
 
     it('handles 401 UNAUTHENTICATED: clears password, retains email, shows generic error', async () => {
@@ -399,60 +453,6 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(mockRouter.replace).toHaveBeenCalledWith('/home');
     });
 
-    it('toggles in-place magic link mode and dispatches magic-link request', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: new Headers({ 'Content-Type': 'application/json' }),
-        json: async () => ({
-          data: { message: 'Check your email' },
-        }),
-      });
-
-      await act(async () => {
-        activeComponent = renderer.create(
-          <ThemeProvider>
-            <LoginScreen />
-          </ThemeProvider>
-        );
-      });
-
-      const toggleBtn = activeComponent!.root.findByProps({ testID: 'login-toggle-mode-button' });
-      await act(async () => {
-        toggleBtn.props.onPress();
-      });
-
-      // Screen is now in magic mode
-      let json = JSON.stringify(activeComponent!.toJSON());
-      expect(json).toContain('Sign in with link');
-      expect(json).toContain('Email me a sign-in link');
-
-      const emailInput = activeComponent!.root.findByProps({ testID: 'login-email-input' });
-      const submitBtn = activeComponent!.root.findByProps({ testID: 'login-submit-button' });
-
-      await act(async () => {
-        emailInput.props.onChangeText('magic@example.com');
-      });
-
-      await act(async () => {
-        submitBtn.props.onPress();
-      });
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining('/api/v1/auth/magic-link'),
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ email: 'magic@example.com' }),
-        })
-      );
-
-      expect(mockRouter.push).toHaveBeenCalledWith({
-        pathname: '/check-email',
-        params: { context: 'magic' },
-      });
-      expect(usePendingEmailStore.getState().email).toBe('magic@example.com');
-    });
-
     it('navigates to /reset when "Forgot password?" is pressed', async () => {
       await act(async () => {
         activeComponent = renderer.create(
@@ -485,13 +485,13 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       await act(async () => {
         emailInput.props.onChangeText('user@example.com');
-        passwordInput.props.onChangeText('a'.repeat(128));
+        passwordInput.props.onChangeText('A1!' + 'a'.repeat(125));
       });
 
       expect(submitBtn.props.disabled).toBe(false);
 
       await act(async () => {
-        passwordInput.props.onChangeText('a'.repeat(129));
+        passwordInput.props.onChangeText('A1!' + 'a'.repeat(126));
       });
 
       const json = JSON.stringify(activeComponent!.toJSON());
@@ -569,14 +569,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(mockRouter.push).toHaveBeenCalledWith('/showcase');
     });
 
-    it('handles 500/503/network/timeout failures in magic link mode: stays on /login and shows error alert', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        headers: new Headers({ 'Content-Type': 'application/json' }),
-        json: async () => ({ error: { code: 'INTERNAL', message: 'Internal server error' } }),
-      });
-
+    it('never renders password rules checklist and accepts valid password (Decision 0027)', async () => {
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
@@ -585,50 +578,21 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
 
-      const toggleBtn = activeComponent!.root.findByProps({ testID: 'login-toggle-mode-button' });
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'login-password-input' });
       await act(async () => {
-        toggleBtn.props.onPress();
+        passwordInput.props.onFocus();
+        passwordInput.props.onChangeText('simplepassword');
       });
 
-      const emailInput = activeComponent!.root.findByProps({ testID: 'login-email-input' });
-      const submitBtn = activeComponent!.root.findByProps({ testID: 'login-submit-button' });
-
-      await act(async () => {
-        emailInput.props.onChangeText('magic@example.com');
-      });
-
-      await act(async () => {
-        submitBtn.props.onPress();
-      });
-
-      expect(mockRouter.push).not.toHaveBeenCalled();
-      let alert = activeComponent!.root.findByProps({ testID: 'login-error-alert' });
-      expect(alert.props.title).toContain('An unexpected error occurred. Please try again later.');
-
-      // Network error
-      mockFetch.mockRejectedValueOnce(new TypeError('Network request failed'));
-      await act(async () => {
-        submitBtn.props.onPress();
-      });
-      expect(mockRouter.push).not.toHaveBeenCalled();
-      alert = activeComponent!.root.findByProps({ testID: 'login-error-alert' });
-      expect(alert.props.title).toContain('Unable to connect to server');
-
-      // Timeout error
-      const timeoutErr = new Error('Request timed out');
-      timeoutErr.name = 'AbortError';
-      mockFetch.mockRejectedValueOnce(timeoutErr);
-      await act(async () => {
-        submitBtn.props.onPress();
-      });
-      expect(mockRouter.push).not.toHaveBeenCalled();
-      alert = activeComponent!.root.findByProps({ testID: 'login-error-alert' });
-      expect(alert.props.title).toContain('Request timed out');
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('password-rules-checklist');
+      expect(json).not.toContain('At least 10 characters');
+      expect(json).not.toContain('One uppercase letter');
     });
   });
 
   describe('3. SignUpScreen (/signup)', () => {
-    it('renders Option A password checklist dynamically updating on length >= 10', async () => {
+    it('handles password rules checklist visibility, focus, blur, and dynamic rules evaluation (Decision 0027)', async () => {
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
@@ -637,27 +601,77 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
 
-      const jsonInitial = JSON.stringify(activeComponent!.toJSON());
+      // 1. Hidden before focus when password field is empty
+      let jsonInitial = JSON.stringify(activeComponent!.toJSON());
       expect(jsonInitial).toContain('Create your account');
-      expect(jsonInitial).toContain('At least 10 characters');
+      expect(jsonInitial).not.toContain('password-rules-checklist');
 
+      const emailInput = activeComponent!.root.findByProps({ testID: 'signup-email-input' });
       const passwordInput = activeComponent!.root.findByProps({ testID: 'signup-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'signup-submit-button' });
 
-      // Password < 10 characters
+      // 2. Appears on focus
       await act(async () => {
-        passwordInput.props.onChangeText('Short123');
+        passwordInput.props.onFocus();
+      });
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('password-rules-checklist');
+      expect(json).toContain('At least 10 characters');
+      expect(json).toContain('One uppercase letter');
+      expect(json).toContain('One lowercase letter');
+      expect(json).toContain('One number');
+      expect(json).toContain('One symbol (like ! ? # $)');
+
+      // 3. Stays on blur
+      await act(async () => {
+        passwordInput.props.onBlur();
+      });
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('password-rules-checklist');
+
+      // 4. Fill email
+      await act(async () => {
+        emailInput.props.onChangeText('newuser@example.com');
       });
 
-      const iconShort = activeComponent!.root.findByProps({ name: 'radio_button_unchecked' });
-      expect(iconShort).toBeDefined();
-
-      // Password >= 10 characters
+      // 5. Test each rule ticking dynamically
+      // Password: only lowercase
       await act(async () => {
-        passwordInput.props.onChangeText('LongPassword123');
+        passwordInput.props.onChangeText('short');
       });
+      let lengthRule = activeComponent!.root.findByProps({ testID: 'signup-rule-length' });
+      let lowerRule = activeComponent!.root.findByProps({ testID: 'signup-rule-lowercase' });
+      expect(lengthRule.findByProps({ name: 'radio_button_unchecked' })).toBeDefined();
+      expect(lowerRule.findByProps({ name: 'check_circle' })).toBeDefined();
+      expect(submitBtn.props.disabled).toBe(true);
 
-      const iconLong = activeComponent!.root.findByProps({ name: 'check_circle' });
-      expect(iconLong).toBeDefined();
+      // Add uppercase
+      await act(async () => {
+        passwordInput.props.onChangeText('shortUPPER');
+      });
+      let upperRule = activeComponent!.root.findByProps({ testID: 'signup-rule-uppercase' });
+      expect(upperRule.findByProps({ name: 'check_circle' })).toBeDefined();
+      expect(submitBtn.props.disabled).toBe(true);
+
+      // Add number
+      await act(async () => {
+        passwordInput.props.onChangeText('shortUPPER123');
+      });
+      let numberRule = activeComponent!.root.findByProps({ testID: 'signup-rule-number' });
+      expect(numberRule.findByProps({ name: 'check_circle' })).toBeDefined();
+      expect(submitBtn.props.disabled).toBe(true);
+
+      // Add symbol to satisfy all 5 rules
+      await act(async () => {
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
+      });
+      lengthRule = activeComponent!.root.findByProps({ testID: 'signup-rule-length' });
+      let symbolRule = activeComponent!.root.findByProps({ testID: 'signup-rule-symbol' });
+      expect(lengthRule.findByProps({ name: 'check_circle' })).toBeDefined();
+      expect(symbolRule.findByProps({ name: 'check_circle' })).toBeDefined();
+
+      // Submit button is now enabled
+      expect(submitBtn.props.disabled).toBe(false);
     });
 
     it('submits signup and neutrally routes to /check-email with context=signup', async () => {
@@ -684,7 +698,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       await act(async () => {
         emailInput.props.onChangeText('newuser@example.com');
-        passwordInput.props.onChangeText('ValidSecret123');
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
       });
 
       await act(async () => {
@@ -695,7 +709,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         expect.stringContaining('/api/v1/auth/signup'),
         expect.objectContaining({
           method: 'POST',
-          body: JSON.stringify({ email: 'newuser@example.com', password: 'ValidSecret123' }),
+          body: JSON.stringify({ email: 'newuser@example.com', password: VALID_TEST_PASSWORD }),
         })
       );
 
@@ -721,13 +735,13 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       await act(async () => {
         emailInput.props.onChangeText('user@example.com');
-        passwordInput.props.onChangeText('a'.repeat(128));
+        passwordInput.props.onChangeText('A1!' + 'a'.repeat(125));
       });
 
       expect(submitBtn.props.disabled).toBe(false);
 
       await act(async () => {
-        passwordInput.props.onChangeText('a'.repeat(129));
+        passwordInput.props.onChangeText('A1!' + 'a'.repeat(126));
       });
 
       const json = JSON.stringify(activeComponent!.toJSON());
@@ -757,7 +771,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       await act(async () => {
         emailInput.props.onChangeText('newuser@example.com');
-        passwordInput.props.onChangeText('ValidSecret123');
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
       });
 
       await act(async () => {
@@ -809,9 +823,9 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(json).toContain('24 hours');
     });
 
-    it('displays 15-minute expiration copy for magic context', async () => {
-      setPendingEmail('magic@example.com');
-      mockSearchParams = { context: 'magic' };
+    it('displays 24-hour verification copy for verify context', async () => {
+      setPendingEmail('verify@example.com');
+      mockSearchParams = { context: 'verify' };
 
       await act(async () => {
         activeComponent = renderer.create(
@@ -822,8 +836,9 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       });
 
       const json = JSON.stringify(activeComponent!.toJSON());
-      expect(json).toContain('magic@example.com');
-      expect(json).toContain('15 minutes');
+      expect(json).toContain('verify@example.com');
+      expect(json).toContain('24 hours');
+      expect(json).toContain('complete email verification');
     });
 
     it('no longer renders the "Open email app" button (Decision 0026)', async () => {
@@ -1890,7 +1905,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(json).toContain('Save new password');
     });
 
-    it('enforces password length 10 to 128 chars and password matching on reset confirm (Decision A)', async () => {
+    it('enforces 5-rule password checklist, focus visibility, blur persistence, and matching on reset confirm (Decision 0027)', async () => {
       mockSearchParams = { token: 'valid-reset-token-abc_123' };
 
       await act(async () => {
@@ -1905,23 +1920,53 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const confirmInput = activeComponent!.root.findByProps({ testID: 'reset-confirm-password-input' });
       const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
 
-      // Short password (<10 chars)
+      // 1. Checklist is hidden before focus when field is empty
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('password-rules-checklist');
+
+      // 2. Appears on focus
       await act(async () => {
-        passwordInput.props.onChangeText('Short1');
-        confirmInput.props.onChangeText('Short1');
+        passwordInput.props.onFocus();
+      });
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('password-rules-checklist');
+      expect(json).toContain('At least 10 characters');
+      expect(json).toContain('One uppercase letter');
+      expect(json).toContain('One lowercase letter');
+      expect(json).toContain('One number');
+      expect(json).toContain('One symbol (like ! ? # $)');
+
+      // 3. Stays on blur
+      await act(async () => {
+        passwordInput.props.onBlur();
+      });
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('password-rules-checklist');
+
+      // 4. Short password (<10 chars)
+      await act(async () => {
+        passwordInput.props.onChangeText('Short1!');
+        confirmInput.props.onChangeText('Short1!');
       });
       expect(submitBtn.props.disabled).toBe(true);
 
-      // Passwords do not match
+      // 5. Missing symbol blocks submit even if length >= 10 and passwords match
       await act(async () => {
-        passwordInput.props.onChangeText('ValidPassword123');
-        confirmInput.props.onChangeText('DifferentPassword123');
+        passwordInput.props.onChangeText('NoSymbolPass123');
+        confirmInput.props.onChangeText('NoSymbolPass123');
       });
       expect(submitBtn.props.disabled).toBe(true);
-      let json = JSON.stringify(activeComponent!.toJSON());
+
+      // 6. Passwords do not match
+      await act(async () => {
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
+        confirmInput.props.onChangeText('DifferentPassword123!');
+      });
+      expect(submitBtn.props.disabled).toBe(true);
+      json = JSON.stringify(activeComponent!.toJSON());
       expect(json).toContain('Passwords do not match.');
 
-      // Exceeds 128 chars (129 chars)
+      // 7. Exceeds 128 chars (129 chars)
       await act(async () => {
         const longPass = 'p'.repeat(129);
         passwordInput.props.onChangeText(longPass);
@@ -1931,10 +1976,10 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       json = JSON.stringify(activeComponent!.toJSON());
       expect(json).toContain('Password cannot exceed 128 characters.');
 
-      // Valid 10-128 chars matching password
+      // 8. Valid 5-rules matching password enables submit
       await act(async () => {
-        passwordInput.props.onChangeText('ValidPassword123');
-        confirmInput.props.onChangeText('ValidPassword123');
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
+        confirmInput.props.onChangeText(VALID_TEST_PASSWORD);
       });
       expect(submitBtn.props.disabled).toBe(false);
     });
@@ -1964,8 +2009,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
 
       await act(async () => {
-        passwordInput.props.onChangeText('NewSecretPassword123');
-        confirmInput.props.onChangeText('NewSecretPassword123');
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
+        confirmInput.props.onChangeText(VALID_TEST_PASSWORD);
       });
 
       mockFetch.mockResolvedValueOnce({
@@ -1983,7 +2028,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         expect.stringContaining('/api/v1/auth/password-reset/confirm'),
         expect.objectContaining({
           method: 'POST',
-          body: JSON.stringify({ token: 'valid-reset-token-abc_123', password: 'NewSecretPassword123' }),
+          body: JSON.stringify({ token: 'valid-reset-token-abc_123', password: VALID_TEST_PASSWORD }),
         })
       );
 
@@ -2012,8 +2057,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
 
       await act(async () => {
-        passwordInput.props.onChangeText('NewSecretPassword123');
-        confirmInput.props.onChangeText('NewSecretPassword123');
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
+        confirmInput.props.onChangeText(VALID_TEST_PASSWORD);
       });
 
       mockFetch.mockResolvedValueOnce({
@@ -2059,8 +2104,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
 
       await act(async () => {
-        passwordInput.props.onChangeText('PasswordKept123');
-        confirmInput.props.onChangeText('PasswordKept123');
+        passwordInput.props.onChangeText('PasswordKept123!');
+        confirmInput.props.onChangeText('PasswordKept123!');
       });
 
       mockFetch.mockResolvedValueOnce({
@@ -2080,8 +2125,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const json = JSON.stringify(activeComponent!.toJSON());
       expect(json).toContain('Choose a new password');
       expect(json).toContain('Password is too common or disallowed.');
-      expect(passwordInput.props.value).toBe('PasswordKept123');
-      expect(confirmInput.props.value).toBe('PasswordKept123');
+      expect(passwordInput.props.value).toBe('PasswordKept123!');
+      expect(confirmInput.props.value).toBe('PasswordKept123!');
     });
 
     it('handles 429 RATE_LIMITED on confirm: displays rate limit alert and starts countdown', async () => {
@@ -2100,8 +2145,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
 
       await act(async () => {
-        passwordInput.props.onChangeText('ValidPassword123');
-        confirmInput.props.onChangeText('ValidPassword123');
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
+        confirmInput.props.onChangeText(VALID_TEST_PASSWORD);
       });
 
       mockFetch.mockResolvedValueOnce({
@@ -2137,8 +2182,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
 
       await act(async () => {
-        passwordInput.props.onChangeText('ValidPassword123');
-        confirmInput.props.onChangeText('ValidPassword123');
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
+        confirmInput.props.onChangeText(VALID_TEST_PASSWORD);
       });
 
       mockFetch.mockResolvedValueOnce({
@@ -2174,8 +2219,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
 
       await act(async () => {
-        passwordInput.props.onChangeText('ValidPassword123');
-        confirmInput.props.onChangeText('ValidPassword123');
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
+        confirmInput.props.onChangeText(VALID_TEST_PASSWORD);
       });
 
       mockFetch.mockResolvedValueOnce({
@@ -2211,8 +2256,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
 
       await act(async () => {
-        passwordInput.props.onChangeText('ValidPassword123');
-        confirmInput.props.onChangeText('ValidPassword123');
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
+        confirmInput.props.onChangeText(VALID_TEST_PASSWORD);
       });
 
       mockFetch.mockRejectedValueOnce(new TypeError('Network request failed'));
@@ -2241,8 +2286,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
 
       await act(async () => {
-        passwordInput.props.onChangeText('ValidPassword123');
-        confirmInput.props.onChangeText('ValidPassword123');
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
+        confirmInput.props.onChangeText(VALID_TEST_PASSWORD);
       });
 
       let resolvePromise: (value: any) => void;
@@ -2317,8 +2362,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
 
       await act(async () => {
-        passwordInput.props.onChangeText('BrandNewPassword123');
-        confirmInput.props.onChangeText('BrandNewPassword123');
+        passwordInput.props.onChangeText('BrandNewPassword123!');
+        confirmInput.props.onChangeText('BrandNewPassword123!');
       });
 
       mockFetch.mockResolvedValueOnce({
@@ -2338,7 +2383,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
           method: 'POST',
           body: JSON.stringify({
             token: 'valid-reset-token-for-remount',
-            password: 'BrandNewPassword123',
+            password: 'BrandNewPassword123!',
           }),
         })
       );
@@ -2371,8 +2416,8 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
 
       await act(async () => {
-        passwordInput.props.onChangeText('BrandNewPassword123');
-        confirmInput.props.onChangeText('BrandNewPassword123');
+        passwordInput.props.onChangeText('BrandNewPassword123!');
+        confirmInput.props.onChangeText('BrandNewPassword123!');
       });
 
       mockFetch.mockResolvedValueOnce({
@@ -2392,7 +2437,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
           method: 'POST',
           body: JSON.stringify({
             token: 'second-token-222',
-            password: 'BrandNewPassword123',
+            password: 'BrandNewPassword123!',
           }),
         })
       );
@@ -2615,6 +2660,174 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
           body: JSON.stringify({ token: 'second-check-token-bbb' }),
         })
       );
+    });
+
+    it('renders single back control across auth screens without duplicate in-screen headers (Decision 0027 & 0028)', async () => {
+      // Login: root screen, NO TopAppBar and NO back arrow
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+      let topAppBars = activeComponent!.root.findAllByType(TopAppBar);
+      expect(topAppBars).toHaveLength(0);
+
+      // Signup: in-screen TopAppBar has onNav (back arrow), but NO title ("Rota" text removed)
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <SignUpScreen />
+          </ThemeProvider>
+        );
+      });
+      topAppBars = activeComponent!.root.findAllByType(TopAppBar);
+      expect(topAppBars).toHaveLength(1);
+      expect(topAppBars[0].props.title).toBeUndefined();
+      expect(topAppBars[0].props.onNav).toBeDefined();
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('"Rota"');
+
+      // CheckEmail: in-screen TopAppBar has onNav (back arrow), but NO title ("Rota" text removed)
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CheckEmailScreen />
+          </ThemeProvider>
+        );
+      });
+      topAppBars = activeComponent!.root.findAllByType(TopAppBar);
+      expect(topAppBars).toHaveLength(1);
+      expect(topAppBars[0].props.title).toBeUndefined();
+      expect(topAppBars[0].props.onNav).toBeDefined();
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('"Rota"');
+
+      // VerifyEmailNeeded: in-screen TopAppBar has onNav (back arrow), but NO title ("Rota" text removed)
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <VerifyEmailNeededScreen />
+          </ThemeProvider>
+        );
+      });
+      topAppBars = activeComponent!.root.findAllByType(TopAppBar);
+      expect(topAppBars).toHaveLength(1);
+      expect(topAppBars[0].props.title).toBeUndefined();
+      expect(topAppBars[0].props.onNav).toBeDefined();
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('"Rota"');
+
+      // Reset: in-screen TopAppBar with arrow only (Decision 0028)
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+      topAppBars = activeComponent!.root.findAllByType(TopAppBar);
+      expect(topAppBars).toHaveLength(1);
+      expect(topAppBars[0].props.title).toBeUndefined();
+      expect(topAppBars[0].props.onNav).toBeDefined();
+
+      // Magic: in-screen TopAppBar with arrow only (Decision 0028)
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+      topAppBars = activeComponent!.root.findAllByType(TopAppBar);
+      expect(topAppBars).toHaveLength(1);
+      expect(topAppBars[0].props.title).toBeUndefined();
+      expect(topAppBars[0].props.onNav).toBeDefined();
+    });
+
+    it('reset back control falls back to /login when there is no history (Decision 0028)', async () => {
+      // 1. With navigation history -> router.back()
+      mockRouter.canGoBack.mockReturnValue(true);
+      mockRouter.back.mockClear();
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const topAppBars = activeComponent!.root.findAllByType(TopAppBar);
+      expect(topAppBars).toHaveLength(1);
+      const backButton = topAppBars[0].findByProps({ testID: 'top-app-bar-back-button' });
+      expect(backButton).toBeDefined();
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('"Password Reset"');
+      expect(json).not.toContain('"Rota"');
+
+      await act(async () => {
+        topAppBars[0].props.onNav!();
+      });
+      expect(mockRouter.back).toHaveBeenCalled();
+      expect(mockRouter.replace).not.toHaveBeenCalled();
+
+      // 2. Without navigation history (cold start from emailed link) -> router.replace('/login')
+      mockRouter.canGoBack.mockReturnValue(false);
+      mockRouter.back.mockClear();
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        topAppBars[0].props.onNav!();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+      expect(mockRouter.back).not.toHaveBeenCalled();
+    });
+
+    it('magic back control falls back to /login when there is no history (Decision 0028)', async () => {
+      // 1. With navigation history -> router.back()
+      mockSearchParams = { token: 'sample-magic-token-xyz' };
+      mockRouter.canGoBack.mockReturnValue(true);
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const topAppBars = activeComponent!.root.findAllByType(TopAppBar);
+      expect(topAppBars).toHaveLength(1);
+      const backButton = topAppBars[0].findByProps({ testID: 'top-app-bar-back-button' });
+      expect(backButton).toBeDefined();
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('"Magic Link"');
+      expect(json).not.toContain('"Rota"');
+
+      mockRouter.back.mockClear();
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        topAppBars[0].props.onNav!();
+      });
+      expect(mockRouter.back).toHaveBeenCalled();
+      expect(mockRouter.replace).not.toHaveBeenCalled();
+
+      // 2. Without navigation history (cold start from emailed link) -> router.replace('/login')
+      mockRouter.canGoBack.mockReturnValue(false);
+      mockRouter.back.mockClear();
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        topAppBars[0].props.onNav!();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+      expect(mockRouter.back).not.toHaveBeenCalled();
     });
   });
 });

@@ -293,7 +293,7 @@ export default function ComponentShowcaseScreen() {
           value={password}
           onChangeText={setPassword}
           leadingIcon="lock"
-          supportingText="Must be 10 to 128 characters."
+          supportingText="At least 10 characters with uppercase, lowercase, number, and symbol."
           maxLength={128}
           showCounter
         />

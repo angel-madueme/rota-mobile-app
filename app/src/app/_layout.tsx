@@ -103,10 +103,10 @@ export default function RootLayout() {
           <Stack.Screen name="check-email" />
           <Stack.Screen name="verify-email-needed" />
           <Stack.Screen name="showcase" />
-          <Stack.Screen name="spike-push" options={{ title: 'Spike S2: Push', headerShown: true }} />
-          <Stack.Screen name="spike-s3" options={{ title: 'Spike S3: Deep Link', headerShown: true }} />
-          <Stack.Screen name="magic" options={{ title: 'Magic Link', headerShown: true }} />
-          <Stack.Screen name="reset" options={{ title: 'Password Reset', headerShown: true }} />
+          <Stack.Screen name="spike-push" options={{ headerShown: false }} />
+          <Stack.Screen name="spike-s3" options={{ headerShown: false }} />
+          <Stack.Screen name="magic" options={{ headerShown: false }} />
+          <Stack.Screen name="reset" options={{ headerShown: false }} />
         </Stack>
       </ThemeProvider>
     </SafeAreaProvider>
