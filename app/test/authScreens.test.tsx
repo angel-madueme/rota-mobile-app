@@ -10,6 +10,8 @@
  */
 
 import React from 'react';
+import { ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import renderer, { act } from 'react-test-renderer';
 import * as Linking from 'expo-linking';
 import { useAuthStore } from '../src/lib/authStore';
@@ -28,7 +30,7 @@ import MagicScreen from '../src/app/magic';
 import ResetScreen from '../src/app/reset';
 import RootLayout from '../src/app/_layout';
 import * as queryClientModule from '../src/lib/queryClient';
-import { TopAppBar } from '../src/components';
+import { TopAppBar, TOP_APP_BAR_HEIGHT } from '../src/components';
 
 // In-memory mock storage
 const mockSecureStorage = new Map<string, string>();
@@ -290,6 +292,43 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       // No TopAppBar
       const topAppBars = activeComponent!.root.findAllByType(TopAppBar);
       expect(topAppBars).toHaveLength(0);
+    });
+
+    it('aligns heading vertical position using TOP_APP_BAR_HEIGHT and safe-area top inset without TopAppBar', async () => {
+      // 1. In default test environment (insets.top = 0)
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+
+      // Confirm no TopAppBar is rendered
+      expect(activeComponent!.root.findAllByType(TopAppBar)).toHaveLength(0);
+
+      // Verify ScrollView contentContainerStyle uses TOP_APP_BAR_HEIGHT + 16
+      let scrollView = activeComponent!.root.findByType(ScrollView);
+      let flattenedStyle = StyleSheet.flatten(scrollView.props.contentContainerStyle);
+      expect(flattenedStyle.paddingTop).toBe(TOP_APP_BAR_HEIGHT + 16);
+
+      // 2. With safe-area top inset (e.g. 38dp notch/status bar)
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <SafeAreaInsetsContext.Provider
+              value={{ top: 38, bottom: 0, left: 0, right: 0 }}
+            >
+              <LoginScreen />
+            </SafeAreaInsetsContext.Provider>
+          </ThemeProvider>
+        );
+      });
+
+      expect(activeComponent!.root.findAllByType(TopAppBar)).toHaveLength(0);
+      scrollView = activeComponent!.root.findByType(ScrollView);
+      flattenedStyle = StyleSheet.flatten(scrollView.props.contentContainerStyle);
+      expect(flattenedStyle.paddingTop).toBe(38 + TOP_APP_BAR_HEIGHT + 16);
     });
 
     it('handles 401 UNAUTHENTICATED: clears password, retains email, shows generic error', async () => {

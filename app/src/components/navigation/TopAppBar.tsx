@@ -16,7 +16,14 @@ import {
 } from 'react-native';
 import { Icon } from '../core/Icon';
 import { useScreenInsets } from '../layout/Screen';
-import { useTheme } from '../../theme';
+import { useTheme, componentTokens } from '../../theme';
+
+/**
+ * Standard M3 TopAppBar bar height (64dp) defined in design system component tokens.
+ * Exported so screens without a TopAppBar (e.g. /login) can align their heading y-position
+ * exactly with screens rendering a TopAppBar (e.g. /signup, /reset).
+ */
+export const TOP_APP_BAR_HEIGHT = componentTokens.topAppBarHeight;
 
 export interface TopAppBarAction {
   icon: string;

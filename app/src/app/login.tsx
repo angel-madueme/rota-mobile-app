@@ -13,6 +13,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../theme';
 import { KeyboardAwareScreen } from '../components/core/KeyboardAwareScreen';
 import { useScreenInsets } from '../components/layout/Screen';
+import { TOP_APP_BAR_HEIGHT } from '../components/navigation/TopAppBar';
 import { TextField } from '../components/inputs/TextField';
 import { Button } from '../components/actions/Button';
 import { Alert } from '../components/feedback/Alert';
@@ -129,7 +130,7 @@ export default function LoginScreen() {
         styles.container,
         {
           paddingHorizontal: theme.spacing.screenPadding,
-          paddingTop: Math.max(insets.top, 16) + 16,
+          paddingTop: (insets.top ?? 0) + TOP_APP_BAR_HEIGHT + 16,
         },
       ]}
     >
