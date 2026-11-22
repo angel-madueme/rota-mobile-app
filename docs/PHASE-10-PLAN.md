@@ -227,6 +227,28 @@ flowchart TD
 - "Forgot password?" link on `/login` navigating to `/reset`.
 - Tests: Comprehensive unit tests in `app/test/authScreens.test.tsx`.
 
+### Sub-Phase 10b-6: Splash Screen and 3-Screen Onboarding Carousel
+- Branded JS `Splash` component with placeholder `BrandMark` (`app/src/components/brand/`):
+  - Rounded square in `theme.colors.primary` with bold white "R" in Plus Jakarta Sans (`PlusJakartaSans-Bold`, 700 weight).
+  - Centered on app background; integrates server wake notice (`useServerWakeNotice`) if session restore takes > 5s.
+  - Held for at least 600ms on cold launch to eliminate flicker during bootstrap and storage flag resolution.
+  - Native splash (`app.json`) is kept unchanged and hides once bundled fonts load (`fontsLoaded || fontError`).
+- 3-screen horizontally paged carousel (`app/src/app/onboarding.tsx`):
+  - Distinct soft container tint per page (`primaryContainer`, `secondaryContainer`, `tertiaryContainer`).
+  - Top navigation row: animated 3-segment progress indicator (`SegmentedProgress.tsx`, respects system reduce-motion) + 48dp Skip button on pages 1 & 2.
+  - Exactly two lines of title using fixed 30dp bold `onboardingTitle` token (calculated for 360dp width).
+  - Swappable vector illustrations (`ScheduleIllustration.tsx`, `NotifyIllustration.tsx`, `OfflineIllustration.tsx`, `ShiftRowMock.tsx`) built only from Views, design tokens, and Lucide icons; decorative elements hidden from accessibility tree.
+  - Pinned bottom CTA buttons: "Next" on pages 1 & 2 (48dp height); "Create an account" (goes to `/signup`) and "Already have an account? Log in" (goes to `/login`) on page 3.
+  - Android hardware back button: navigates to previous page on pages 2 & 3; leaves the app on page 1.
+- Cold start gate in `app/src/app/index.tsx`:
+  - Signed in -> `/home`.
+  - Not signed in and onboarding unseen -> `/onboarding`.
+  - Not signed in and onboarding seen -> `/login`.
+  - Stored flag `rota.onboarding.v1.seen` in `expo-secure-store`; fails safe (unseen) on error.
+  - Deep links skip onboarding directly to destination routes.
+  - Dev-only "Replay onboarding" button on showcase screen (`/showcase`).
+- Tests: `app/test/onboarding.test.tsx` (19 tests) and updated `app/test/authScreens.test.tsx` (75 tests). Decision 0030.
+
 ---
 
 ## 4. Security & Architecture Checklist
