@@ -185,7 +185,7 @@ When Redis is down during sign-up, login, magic-link request, or password-reset 
 
 | Error Code | HTTP Status | Context / Trigger | Quoted PRD / Decision Requirement | Required App Behavior | Proposal |
 |---|---|---|---|---|---|
-| `VALIDATION_ERROR` | 400 | Invalid email, short password (<10 chars), password >128 chars, malformed JSON, or unrecognized fields | PRD §13 (FR-SEC-03): *"Every request body, query string, and path param is validated with Zod. Unknown fields are rejected. A request that fails validation returns `400 VALIDATION_ERROR` and never reaches business logic."*<br>PRD §8.1 (FR-AUTH-01): *"- AC: Sign-up validates email format and a password policy (min 10 chars, checklist shown in the app)..."* | Display password checklist shown in the app. | Display inline validation error message next to relevant field; retain user input. |
+| `VALIDATION_ERROR` | 400 | Invalid email, password breaking any of the 6 rules (length < 10 or > 128 chars, missing uppercase, lowercase, number, symbol, or containing whitespace), malformed JSON, or unrecognized fields | PRD §13 (FR-SEC-03): *"Every request body, query string, and path param is validated with Zod. Unknown fields are rejected. A request that fails validation returns `400 VALIDATION_ERROR` and never reaches business logic."*<br>PRD §8.1 (FR-AUTH-01): *"- AC: Sign-up validates email format and a password policy (min 10 chars, checklist shown in the app)..."* | Display password checklist shown in the app; display inline error on whitespace. | Display inline validation error message next to relevant field; retain user input. |
 | `VALIDATION_ERROR` | 413 | JSON request body exceeds 100kb | Not specified in PRD (AGENTS.md §7.2: *"express.json() with a small body size limit."*) | Not specified in PRD | Notify user that the uploaded payload is too large; do not retry without reducing payload size. |
 | `UNAUTHENTICATED` | 401 | Invalid credentials on `POST /login` | PRD §8.1 (FR-AUTH-01): *"- AC: Login errors never reveal whether the email exists ("Email or password is incorrect")..."* | Display "Email or password is incorrect" error. | Clear password input; retain email. |
 | `UNAUTHENTICATED` | 401 | Expired, invalid, or missing access token on protected routes (in Milestone 1: logout, logout-all) | PRD §8.1 (FR-AUTH-03): *"Access tokens are short-lived JWTs (15 minutes)..."*<br>PRD §8.1 (FR-AUTH-04): *"- AC: After logout-all, an old access token is rejected within one request, not after 15 minutes."*<br>PRD §11: *"Standard error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401)..."* | Not specified in PRD | Attempt silent token refresh via `POST /api/v1/auth/refresh`. If refresh fails, delete tokens from `expo-secure-store` and navigate to sign-in screen. |
@@ -212,11 +212,11 @@ Creates a new unverified user account and queues a verification email with a one
   ```json
   {
     "email": "user@example.com",
-    "password": "SecretPassword123"
+    "password": "ValidPassword123!"
   }
   ```
   - `email` (string, required): Valid email format, trimmed, lowercased, max 255 chars.
-  - `password` (string, required): Min 10 chars, max 128 chars.
+  - `password` (string, required): Enforces all 6 password rules (Decisions 0027 & 0029): length 10 to 128 chars, at least one uppercase letter (`/[A-Z]/`), one lowercase letter (`/[a-z]/`), one number (`/[0-9]/`), one symbol (`/[^A-Za-z0-9\s]/`), and no whitespace anywhere (`!/\s/.test(password)`). Whitespace is rejected, never silently trimmed.
   - Schema is `.strict()`.
 - **Success Response**:
   - **Status**: `200 OK`
@@ -230,7 +230,7 @@ Creates a new unverified user account and queues a verification email with a one
     }
     ```
 - **Error Responses**:
-  - `400 VALIDATION_ERROR`: Missing email/password, email invalid, password < 10 chars or > 128 chars, or unexpected fields present.
+  - `400 VALIDATION_ERROR`: Missing email/password, email invalid, password breaks any of the 6 rules, or unexpected fields present. Neither the error response message nor server logs contain the raw password.
   - `413 VALIDATION_ERROR`: Request payload exceeds 100kb.
   - `429 RATE_LIMITED`: Exceeded 20 requests/hr per IP or 5 requests/hr per email.
   - `503 INTERNAL`: Redis offline (fail closed).
@@ -256,7 +256,7 @@ Authenticates with email and password. Generates an `AuthSession`, issues a 15-m
   }
   ```
   - `email` (string, required): Valid email format, trimmed, lowercased, max 255 chars.
-  - `password` (string, required): Min 1 char, max 128 chars.
+  - `password` (string, required): Min 1 char, max 128 chars. Login enforces **no composition rules and no trimming** (accepts any password from 1 to 128 characters, preserving access for existing accounts). Weak passwords (e.g. `"abc"`) or passwords with spaces return `401 UNAUTHENTICATED`, never `400`.
   - `deviceId` (string, optional): Client device identifier, max 255 chars.
   - Schema is `.strict()`.
 - **Success Response**:
@@ -277,7 +277,7 @@ Authenticates with email and password. Generates an `AuthSession`, issues a 15-m
     ```
 - **Error Responses**:
   - `400 VALIDATION_ERROR`: Invalid format, empty password, password > 128 chars, or unrecognized fields.
-  - `401 UNAUTHENTICATED`: `"Email or password is incorrect"` (returned identically for non-existent users and wrong passwords via constant-time comparison).
+  - `401 UNAUTHENTICATED`: `"Email or password is incorrect"` (returned identically for non-existent users, wrong passwords, weak passwords, and passwords with spaces via constant-time comparison).
   - `403 EMAIL_NOT_VERIFIED`: `"Please verify your email before logging in"` (returned only when password matches but email has not been verified).
   - `413 VALIDATION_ERROR`: Request payload exceeds 100kb.
   - `429 RATE_LIMITED`: Exceeded 10 requests/15min per IP or 5 requests/15min per email.
@@ -505,11 +505,11 @@ Redeems a `RESET` token (30-minute expiry) and sets a new password. Validates pa
   ```json
   {
     "token": "43_character_base64url_token",
-    "password": "NewSecretPassword123"
+    "password": "ValidPassword123!"
   }
   ```
   - `token` (string, required): Min 1 char, max 500 chars.
-  - `password` (string, required): Min 10 chars, max 128 chars.
+  - `password` (string, required): Enforces all 6 password rules (Decisions 0027 & 0029): length 10 to 128 chars, at least one uppercase letter (`/[A-Z]/`), one lowercase letter (`/[a-z]/`), one number (`/[0-9]/`), one symbol (`/[^A-Za-z0-9\s]/`), and no whitespace anywhere (`!/\s/.test(password)`). Whitespace is rejected, never silently trimmed.
   - Schema is `.strict()`.
 - **Success Response**:
   - **Status**: `200 OK`
@@ -523,7 +523,7 @@ Redeems a `RESET` token (30-minute expiry) and sets a new password. Validates pa
     }
     ```
 - **Error Responses**:
-  - `400 VALIDATION_ERROR`: Password < 10 chars, password > 128 chars, missing token, token > 500 chars, or unrecognized fields. *(Note: If validation fails, the token is not consumed and can be reused).*
+  - `400 VALIDATION_ERROR`: Password breaks any of the 6 rules, missing token, token > 500 chars, or unrecognized fields. Neither the error message nor server logs contain the raw password. *(Note: If validation fails, the reset token is NOT consumed and can still be used).*
   - `410 TOKEN_USED`: `"This link is no longer valid"` (token already used, expired > 30m, non-existent, or of wrong type such as `MAGIC` or `VERIFY_EMAIL`).
   - `413 VALIDATION_ERROR`: Request payload exceeds 100kb.
   - `429 RATE_LIMITED`: General IP rate limit exceeded (300 req/min).

@@ -5,6 +5,7 @@ import { getGlobal } from '../src/lib/db.js';
 import { getRedis } from '../src/lib/redis.js';
 import { signAccessToken } from '../src/lib/tokens.js';
 import { nanoid } from 'nanoid';
+import { VALID_TEST_PASSWORD } from './helpers/testPasswords.js';
 
 describe('Milestone 1 API Contract Verification & Regression Tests', () => {
   const db = getGlobal('write');
@@ -67,12 +68,12 @@ describe('Milestone 1 API Contract Verification & Regression Tests', () => {
       {
         name: 'POST /signup',
         path: '/api/v1/auth/signup',
-        body: { email: `contract-signup-${nanoid()}@example.com`, password: 'ValidPassword123' },
+        body: { email: `contract-signup-${nanoid()}@example.com`, password: VALID_TEST_PASSWORD },
       },
       {
         name: 'POST /login',
         path: '/api/v1/auth/login',
-        body: { email: 'nonexistent@example.com', password: 'ValidPassword123' },
+        body: { email: 'nonexistent@example.com', password: VALID_TEST_PASSWORD },
       },
       {
         name: 'POST /magic-link',
@@ -109,7 +110,7 @@ describe('Milestone 1 API Contract Verification & Regression Tests', () => {
       {
         name: 'POST /password-reset/confirm',
         path: '/api/v1/auth/password-reset/confirm',
-        body: { token: 'invalid-token', password: 'ValidPassword123' },
+        body: { token: 'invalid-token', password: VALID_TEST_PASSWORD },
       },
       {
         name: 'POST /password-reset/check',
@@ -138,7 +139,7 @@ describe('Milestone 1 API Contract Verification & Regression Tests', () => {
       {
         endpoint: '/api/v1/auth/signup',
         desc: 'signup rejects malformed email',
-        payload: { email: 'not-an-email', password: 'ValidPassword123' },
+        payload: { email: 'not-an-email', password: VALID_TEST_PASSWORD },
       },
       {
         endpoint: '/api/v1/auth/signup',
@@ -148,14 +149,14 @@ describe('Milestone 1 API Contract Verification & Regression Tests', () => {
       {
         endpoint: '/api/v1/auth/signup',
         desc: 'signup rejects unrecognized key',
-        payload: { email: `contract-${nanoid()}@example.com`, password: 'ValidPassword123', extraField: 'malicious' },
+        payload: { email: `contract-${nanoid()}@example.com`, password: VALID_TEST_PASSWORD, extraField: 'malicious' },
       },
 
       // /login
       {
         endpoint: '/api/v1/auth/login',
         desc: 'login rejects malformed email',
-        payload: { email: 'not-an-email', password: 'ValidPassword123' },
+        payload: { email: 'not-an-email', password: VALID_TEST_PASSWORD },
       },
       {
         endpoint: '/api/v1/auth/login',
@@ -165,7 +166,7 @@ describe('Milestone 1 API Contract Verification & Regression Tests', () => {
       {
         endpoint: '/api/v1/auth/login',
         desc: 'login rejects unrecognized key',
-        payload: { email: `contract-${nanoid()}@example.com`, password: 'ValidPassword123', extraField: 'malicious' },
+        payload: { email: `contract-${nanoid()}@example.com`, password: VALID_TEST_PASSWORD, extraField: 'malicious' },
       },
 
       // /magic-link
@@ -208,7 +209,7 @@ describe('Milestone 1 API Contract Verification & Regression Tests', () => {
       {
         endpoint: '/api/v1/auth/password-reset/confirm',
         desc: 'password-reset/confirm rejects token > 500 characters',
-        payload: { token: 'a'.repeat(501), password: 'ValidPassword123' },
+        payload: { token: 'a'.repeat(501), password: VALID_TEST_PASSWORD },
       },
       {
         endpoint: '/api/v1/auth/password-reset/confirm',
@@ -218,7 +219,7 @@ describe('Milestone 1 API Contract Verification & Regression Tests', () => {
       {
         endpoint: '/api/v1/auth/password-reset/confirm',
         desc: 'password-reset/confirm rejects unrecognized key',
-        payload: { token: 'valid-token', password: 'ValidPassword123', extraField: 'malicious' },
+        payload: { token: 'valid-token', password: VALID_TEST_PASSWORD, extraField: 'malicious' },
       },
 
       // /password-reset/check
@@ -261,8 +262,8 @@ describe('Milestone 1 API Contract Verification & Regression Tests', () => {
   // 3. Route-level fail-closed tests on signup, login, magic-link, and password-reset/request
   describe('3. Route-level fail-closed behavior on Redis failure (503 INTERNAL)', () => {
     const failClosedEndpoints = [
-      { path: '/api/v1/auth/signup', body: { email: 'test@example.com', password: 'ValidPassword123' } },
-      { path: '/api/v1/auth/login', body: { email: 'test@example.com', password: 'ValidPassword123' } },
+      { path: '/api/v1/auth/signup', body: { email: 'test@example.com', password: VALID_TEST_PASSWORD } },
+      { path: '/api/v1/auth/login', body: { email: 'test@example.com', password: VALID_TEST_PASSWORD } },
       { path: '/api/v1/auth/magic-link', body: { email: 'test@example.com' } },
       { path: '/api/v1/auth/password-reset/request', body: { email: 'test@example.com' } },
       { path: '/api/v1/auth/password-reset/check', body: { token: 'test-token-123' } },
@@ -349,7 +350,7 @@ describe('Milestone 1 API Contract Verification & Regression Tests', () => {
       const res = await request(app)
         .post('/api/v1/auth/signup')
         .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ email: 'valid@example.com', password: 'ValidPassword123', data: hugeString }));
+        .send(JSON.stringify({ email: 'valid@example.com', password: VALID_TEST_PASSWORD, data: hugeString }));
 
       expect(res.status).toBe(413);
       expect(res.body).toEqual({

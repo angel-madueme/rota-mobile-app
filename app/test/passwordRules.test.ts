@@ -1,10 +1,18 @@
+/**
+ * ROTA — Password Rules Tests (Decisions 0027 & 0029)
+ *
+ * Note: This test table must stay in sync with server/test/password-rules.test.ts
+ */
+
 import {
   validatePasswordRules,
   isPasswordValid,
+  hasWhitespace,
   PasswordRuleResult,
+  PASSWORD_NO_SPACES_ERROR,
 } from '../src/lib/passwordRules';
 
-describe('passwordRules (Decision 0027)', () => {
+describe('passwordRules (Decisions 0027 & 0029)', () => {
   interface TestCase {
     name: string;
     input: string;
@@ -12,9 +20,10 @@ describe('passwordRules (Decision 0027)', () => {
     expectedValid: boolean;
   }
 
+  // Note: This test table must stay in sync with server/test/password-rules.test.ts
   const tableTests: TestCase[] = [
     {
-      name: 'meets all 5 rules (standard valid password)',
+      name: 'meets all rules (standard valid password)',
       input: 'ValidPass1!',
       expectedMet: {
         length: true,
@@ -98,30 +107,6 @@ describe('passwordRules (Decision 0027)', () => {
       expectedValid: false,
     },
     {
-      name: 'valid password with space (space alone is not symbol, but ! provides symbol)',
-      input: 'Valid Pass 123 !',
-      expectedMet: {
-        length: true,
-        uppercase: true,
-        lowercase: true,
-        number: true,
-        symbol: true,
-      },
-      expectedValid: true,
-    },
-    {
-      name: 'password with space but NO symbol (space is not counted as a symbol)',
-      input: 'Valid Password 123',
-      expectedMet: {
-        length: true,
-        uppercase: true,
-        lowercase: true,
-        number: true,
-        symbol: false,
-      },
-      expectedValid: false,
-    },
-    {
       name: '128-character valid boundary password',
       input: 'A1!' + 'a'.repeat(125),
       expectedMet: {
@@ -144,6 +129,66 @@ describe('passwordRules (Decision 0027)', () => {
         symbol: true,
       },
       expectedValid: false, // length is >= 10 so length rule is true, but isPasswordValid rejects > 128
+    },
+    {
+      name: 'space at start (rule 6 invalid)',
+      input: ' ValidPass1!',
+      expectedMet: {
+        length: true,
+        uppercase: true,
+        lowercase: true,
+        number: true,
+        symbol: true,
+      },
+      expectedValid: false,
+    },
+    {
+      name: 'space at end (rule 6 invalid)',
+      input: 'ValidPass1! ',
+      expectedMet: {
+        length: true,
+        uppercase: true,
+        lowercase: true,
+        number: true,
+        symbol: true,
+      },
+      expectedValid: false,
+    },
+    {
+      name: 'space in middle (rule 6 invalid)',
+      input: 'Valid Pass1!',
+      expectedMet: {
+        length: true,
+        uppercase: true,
+        lowercase: true,
+        number: true,
+        symbol: true,
+      },
+      expectedValid: false,
+    },
+    {
+      name: 'tab whitespace character (rule 6 invalid)',
+      input: 'Valid\tPass1!',
+      expectedMet: {
+        length: true,
+        uppercase: true,
+        lowercase: true,
+        number: true,
+        symbol: true,
+      },
+      expectedValid: false,
+    },
+    {
+      name: 'password of only spaces (rule 6 invalid)',
+      input: '          ',
+      expectedMet: {
+        length: true,
+        uppercase: false,
+        lowercase: false,
+        number: false,
+        symbol: false, // whitespace is excluded from symbol regex [^A-Za-z0-9\s]
+      },
+      expectedValid: false,
     },
     {
       name: 'empty string',
@@ -171,5 +216,17 @@ describe('passwordRules (Decision 0027)', () => {
       expect(resultMap).toEqual(expectedMet);
       expect(isPasswordValid(input)).toBe(expectedValid);
     });
+  });
+
+  it('hasWhitespace detects whitespace characters correctly', () => {
+    expect(hasWhitespace('hello world')).toBe(true);
+    expect(hasWhitespace('hello\tworld')).toBe(true);
+    expect(hasWhitespace('hello\nworld')).toBe(true);
+    expect(hasWhitespace('helloworld')).toBe(false);
+    expect(hasWhitespace('')).toBe(false);
+  });
+
+  it('exports PASSWORD_NO_SPACES_ERROR matching contract specification', () => {
+    expect(PASSWORD_NO_SPACES_ERROR).toBe("Passwords can't contain spaces.");
   });
 });

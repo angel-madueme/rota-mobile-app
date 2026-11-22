@@ -589,6 +589,29 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(json).not.toContain('At least 10 characters');
       expect(json).not.toContain('One uppercase letter');
     });
+
+    it('never shows whitespace error when password contains spaces on login (Decision 0029)', async () => {
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const emailInput = activeComponent!.root.findByProps({ testID: 'login-email-input' });
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'login-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'login-submit-button' });
+
+      await act(async () => {
+        emailInput.props.onChangeText('user@example.com');
+        passwordInput.props.onChangeText('has space in password');
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain("Passwords can't contain spaces.");
+      expect(submitBtn.props.disabled).toBe(false);
+    });
   });
 
   describe('3. SignUpScreen (/signup)', () => {
@@ -747,6 +770,38 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const json = JSON.stringify(activeComponent!.toJSON());
       expect(json).toContain('Password cannot exceed 128 characters.');
       expect(submitBtn.props.disabled).toBe(true);
+    });
+
+    it('shows inline error "Passwords can\'t contain spaces." and disables submit when password has whitespace (Decision 0029)', async () => {
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <SignUpScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const emailInput = activeComponent!.root.findByProps({ testID: 'signup-email-input' });
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'signup-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'signup-submit-button' });
+
+      await act(async () => {
+        emailInput.props.onChangeText('user@example.com');
+        passwordInput.props.onChangeText('Valid Pass 123!');
+      });
+
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain("Passwords can't contain spaces.");
+      expect(submitBtn.props.disabled).toBe(true);
+
+      // When space is removed, error clears and submit enables
+      await act(async () => {
+        passwordInput.props.onChangeText('ValidPass123!');
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain("Passwords can't contain spaces.");
+      expect(submitBtn.props.disabled).toBe(false);
     });
 
     it('handles 500/503/network/timeout failures on signup: stays on /signup and shows Alert', async () => {
@@ -1981,6 +2036,41 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
         confirmInput.props.onChangeText(VALID_TEST_PASSWORD);
       });
+      expect(submitBtn.props.disabled).toBe(false);
+    });
+
+    it('shows inline error "Passwords can\'t contain spaces." and disables submit when password has whitespace (Decision 0029)', async () => {
+      mockSearchParams = { token: 'valid-reset-token-abc_123' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'reset-password-input' });
+      const confirmInput = activeComponent!.root.findByProps({ testID: 'reset-confirm-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-submit-button' });
+
+      await act(async () => {
+        passwordInput.props.onChangeText('Valid Pass 123!');
+        confirmInput.props.onChangeText('Valid Pass 123!');
+      });
+
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain("Passwords can't contain spaces.");
+      expect(submitBtn.props.disabled).toBe(true);
+
+      // When space is removed, error clears and submit enables
+      await act(async () => {
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
+        confirmInput.props.onChangeText(VALID_TEST_PASSWORD);
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain("Passwords can't contain spaces.");
       expect(submitBtn.props.disabled).toBe(false);
     });
 
