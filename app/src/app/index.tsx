@@ -1,45 +1,60 @@
 /**
- * ROTA — Root Index Route
- * Routes to /home if signed in, or /login if signed out.
- * Displays loading spinner while auth state is initializing.
+ * ROTA — Root Index Route & Auth Gate
+ * Displays Splash screen for at least 600ms on cold launch while session restore
+ * and the onboarding-seen storage read complete.
+ * Routing decision:
+ *   - Signed in: /home
+ *   - Not signed in and onboarding seen: /login
+ *   - Not signed in and onboarding not seen: /onboarding
  */
 
-import React, { useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../lib/authStore';
-import { useTheme } from '../theme';
-import { CircularProgress } from '../components/feedback/CircularProgress';
+import { hasSeenOnboarding } from '../lib/onboardingStore';
+import { Splash } from '../components/brand/Splash';
 
 export default function IndexRoute() {
   const router = useRouter();
-  const { theme } = useTheme();
   const status = useAuthStore((s) => s.status);
+  const [minTimeElapsed, setMinTimeElapsed] = useState(false);
+  const [hasSeen, setHasSeen] = useState<boolean | null>(null);
 
+  // Hold splash screen for at least 600ms to prevent visual flickering
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setMinTimeElapsed(true);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Read onboarding flag from SecureStore
+  useEffect(() => {
+    let mounted = true;
+    hasSeenOnboarding().then((seen) => {
+      if (mounted) {
+        setHasSeen(seen);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Navigate once minimum time has elapsed, auth bootstrap is settled, and flag is read
+  useEffect(() => {
+    if (!minTimeElapsed || status === 'loading' || hasSeen === null) {
+      return;
+    }
+
     if (status === 'signedIn') {
       router.replace('/home');
-    } else if (status === 'signedOut') {
+    } else if (hasSeen) {
       router.replace('/login');
+    } else {
+      router.replace('/onboarding');
     }
-  }, [status, router]);
+  }, [minTimeElapsed, status, hasSeen, router]);
 
-  return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: theme.colors.background },
-      ]}
-    >
-      <CircularProgress size={40} />
-    </View>
-  );
+  return <Splash isWaking={status === 'loading'} testID="auth-gate-splash" />;
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

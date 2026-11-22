@@ -18,6 +18,7 @@ import { Alert } from '../components/feedback/Alert';
 import { EmptyState } from '../components/feedback/EmptyState';
 import { CircularProgress } from '../components/feedback/CircularProgress';
 import * as SecureStore from 'expo-secure-store';
+import { clearOnboardingSeen } from '../lib/onboardingStore';
 
 const SHOWCASE_ICONS = [
   'mail',
@@ -434,6 +435,19 @@ export default function ComponentShowcaseScreen() {
             onPress={runSecureStoreTest}
           >
             Secure store test
+          </Button>
+          <View style={{ height: 12 }} />
+          <Button
+            size="medium"
+            variant="tonal"
+            leadingIcon="refresh"
+            testID="showcase-replay-onboarding-button"
+            onPress={async () => {
+              await clearOnboardingSeen();
+              router.push('/onboarding');
+            }}
+          >
+            Replay onboarding
           </Button>
         </View>
         {secureStoreResult && (
