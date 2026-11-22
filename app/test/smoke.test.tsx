@@ -11,5 +11,8 @@ describe('HomeScreen smoke test', () => {
     expect(component).toBeDefined();
     const tree = component!.toJSON();
     expect(tree).toBeTruthy();
+    act(() => {
+      component?.unmount();
+    });
   });
 });
