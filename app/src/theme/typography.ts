@@ -70,6 +70,13 @@ export const typography: Record<string, TypeStyle> = {
     fontWeight: '600',
     letterSpacing: 0,
   },
+  onboardingTitle: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+  },
   titleLarge: {
     fontFamily: fontFamilies.semiBold,
     fontSize: 22,
@@ -140,6 +147,7 @@ export const typography: Record<string, TypeStyle> = {
  */
 export const typeAliases = {
   stat: typography.headlineLarge.fontSize, // 32
+  onboardingTitle: typography.onboardingTitle.fontSize, // 30
   pageTitle: typography.headlineSmall.fontSize, // 24
   section: typography.titleLarge.fontSize, // 22
   cardTitle: typography.titleMedium.fontSize, // 16
