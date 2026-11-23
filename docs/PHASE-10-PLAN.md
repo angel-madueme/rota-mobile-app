@@ -246,9 +246,27 @@ flowchart TD
   - Not signed in and onboarding unseen -> `/onboarding`.
   - Not signed in and onboarding seen -> `/login`.
   - Stored flag `rota.onboarding.v1.seen` in `expo-secure-store`; fails safe (unseen) on error.
-  - Deep links skip onboarding directly to destination routes.
+  - Deep links bypass index.tsx and are permitted by isPublicRoute in _layout.tsx, skipping onboarding directly to destination routes.
   - Dev-only "Replay onboarding" button on showcase screen (`/showcase`).
 - Tests: `app/test/onboarding.test.tsx` (21 tests), `app/test/fitScale.test.ts` (7 tests), and updated `app/test/authScreens.test.tsx` (75 tests). Decision 0030.
+
+### Sub-Phase 10c: Deep Link Behavior & Token Redemption
+- Pure client token validation (`app/src/lib/deepLinkParams.ts`):
+  - Validates `token` query parameter against server base64url regex (`^[A-Za-z0-9_-]{1,128}$`).
+  - Distinguishes between `missing`, `empty`, `invalid`, and `valid` tokens without network I/O.
+- Dedicated unknown route handler (`app/src/app/+not-found.tsx`):
+  - Uses `<Redirect href="/" />` to route unrecognized deep links (e.g. `rota://unknown`) cleanly to the root auth/onboarding gate without crashing or redirect loops.
+- Robust token redemption and route handling (`app/src/app/magic.tsx`, `app/src/app/reset.tsx`, `app/src/app/login.tsx`):
+  - **Cold-start bootstrap guard**: Waits for session bootstrap (`status !== 'loading'`) before evaluating links or navigation on `/magic` and `/reset`.
+  - **Signed-in magic link protection (Scenario C)**: If a signed-in user opens a magic link, the link is **not** redeemed (preventing burning another user's single-use token). Displays informational notice ("You're already signed in", "Sign out first if this link is for a different account.") with a "Go to home" button.
+  - **Scenario G token validation**:
+    - `/magic`: Missing, empty, or malformed tokens immediately display `InvalidLink` ("This link is no longer valid", button "Back to sign in") with NO server call.
+    - `/reset`: Missing token displays the Request Reset form ("Forgot password?"). Empty or malformed tokens immediately display `InvalidLink` with NO server call.
+  - **Token sanitization**: Immediately strips token parameter from route state (`router.setParams({ token: undefined })`) so tokens never linger in URL history or navigation stacks.
+  - **Navigation fallbacks**: Android hardware back button and top app bar back control inspect `router.canGoBack()`. If `false`, falls back to `/home` if signed in, or `/login` if signed out.
+  - **Login screen navigation (Scenario K)**: `/login` redirects to `/home` only when `status === 'signedIn'` (never while `loading`), ensuring both deep links and form logins navigate to `/home` exactly once.
+  - **Showcase test harness**: Eight live deep link triggers added to `/showcase` behind `isSpikesEnabled()` for physical device verification.
+- Tests: `app/test/deepLinkParams.test.ts` (15 tests) and updated `app/test/authScreens.test.tsx` (81 tests). Decision 0031.
 
 ---
 

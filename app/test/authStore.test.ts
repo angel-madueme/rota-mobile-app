@@ -198,6 +198,15 @@ describe('authStore Module', () => {
     expect(getPendingEmail()).toBe('');
   });
 
+  it('clearSessionLocally clears query client cache', async () => {
+    queryClient.setQueryData(['sensitive_data'], { secret: 'abc' });
+    expect(queryClient.getQueryData(['sensitive_data'])).toEqual({ secret: 'abc' });
+
+    await useAuthStore.getState().clearSessionLocally();
+
+    expect(queryClient.getQueryData(['sensitive_data'])).toBeUndefined();
+  });
+
   it('logout clears pendingEmailStore', async () => {
     setPendingEmail('pending@rota.test');
     expect(getPendingEmail()).toBe('pending@rota.test');

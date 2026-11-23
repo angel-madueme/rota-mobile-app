@@ -10,6 +10,8 @@ import { EmptyState } from '../feedback/EmptyState';
 import { Button } from '../actions/Button';
 
 export interface InvalidLinkProps {
+  icon?: string;
+  tone?: 'neutral' | 'primary' | 'error';
   title?: string;
   message?: string;
   actionLabel?: string;
@@ -21,6 +23,8 @@ export interface InvalidLinkProps {
 }
 
 export function InvalidLink({
+  icon = 'link_off',
+  tone = 'error',
   title = 'This link is no longer valid',
   message = 'One-time tokens expire quickly and can only be used once. Please request a new link to continue.',
   actionLabel = 'Back to sign in',
@@ -33,8 +37,8 @@ export function InvalidLink({
   return (
     <View testID={testID} style={[styles.container, style]}>
       <EmptyState
-        icon="link_off"
-        tone="error"
+        icon={icon}
+        tone={tone}
         title={title}
         actions={
           <View style={styles.actions}>

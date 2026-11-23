@@ -15,8 +15,8 @@
  *    - On 200 OK, wipes local sessions/cache without network logout and navigates to /login with success notice.
  */
 
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, BackHandler } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../theme';
 import { Screen } from '../components/layout/Screen';
@@ -43,6 +43,7 @@ import {
   clearResetAttempt,
   getResetAttemptToken,
 } from '../lib/resetAttemptStore';
+import { parseTokenParam } from '../lib/deepLinkParams';
 
 let inFlightCheckToken: string | null = null;
 
@@ -79,26 +80,23 @@ export default function ResetScreen() {
   const { theme } = useTheme();
   const params = useLocalSearchParams<{ token?: string | string[] }>();
 
+  const status = useAuthStore((s) => s.status);
   const { checkStatus } = useResetAttemptStore();
   const [dismissedInvalid, setDismissedInvalid] = useState(false);
 
-  const rawParamToken = params.token;
-  const hasRouteToken =
-    rawParamToken !== undefined && rawParamToken !== null && rawParamToken !== '';
+  const parsedToken = parseTokenParam(params.token);
 
-  // Determine token format validity directly during render
+  // Determine token format validity directly during render (Decision 0031)
+  // Missing token (e.g. Forgot password? or rota://reset) renders request form
+  // Empty token (token=) or invalid characters/length renders InvalidLink without calling server
   const isTokenMalformed =
     !dismissedInvalid &&
-    hasRouteToken &&
-    !(
-      typeof rawParamToken === 'string' &&
-      /^[A-Za-z0-9_-]{1,128}$/.test(rawParamToken.trim())
-    );
+    (parsedToken.status === 'empty' || parsedToken.status === 'invalid');
 
   const [mode, setMode] = useState<'request' | 'confirm'>(() => {
-    const raw = params.token;
-    if (raw && typeof raw === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.trim())) {
-      const clean = raw.trim();
+    const parsed = parseTokenParam(params.token);
+    if (parsed.status === 'valid') {
+      const clean = parsed.token;
       const current = useResetAttemptStore.getState();
       if (current.token !== clean) {
         current.startCheck(clean);
@@ -141,18 +139,10 @@ export default function ResetScreen() {
 
   // Pre-flight check and token stripping
   useEffect(() => {
-    const raw = params.token;
-    const hasToken = raw !== undefined && raw !== null && raw !== '';
+    const parsed = parseTokenParam(params.token);
 
-    if (hasToken) {
-      const isValidFormat =
-        typeof raw === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.trim());
-
-      if (!isValidFormat) {
-        return;
-      }
-
-      const clean = (raw as string).trim();
+    if (parsed.status === 'valid') {
+      const clean = parsed.token;
       const current = useResetAttemptStore.getState();
 
       if (current.token !== clean) {
@@ -324,19 +314,40 @@ export default function ResetScreen() {
     }
   };
 
-  const handleNavBack = () => {
+  const handleNavBack = useCallback(() => {
     clearResetAttempt();
     if (router.canGoBack()) {
       router.back();
+    } else if (status === 'signedIn') {
+      router.replace('/home');
     } else {
       router.replace('/login');
     }
-  };
+  }, [router, status]);
 
-  const handleExitToLogin = () => {
+  const handleExitToLogin = useCallback(() => {
     clearResetAttempt();
-    router.replace('/login');
-  };
+    if (status === 'signedIn') {
+      router.replace('/home');
+    } else {
+      router.replace('/login');
+    }
+  }, [router, status]);
+
+  // Hardware back button behavior (Phase 10c & Decision 0031)
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (router.canGoBack()) {
+        router.back();
+      } else if (status === 'signedIn') {
+        router.replace('/home');
+      } else {
+        router.replace('/login');
+      }
+      return true;
+    });
+    return () => sub.remove();
+  }, [router, status]);
 
   // State: Token was malformed or expired/used (410)
   if (isTokenMalformed || checkStatus === 'invalid') {

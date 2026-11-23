@@ -1,0 +1,139 @@
+/**
+ * ROTA — Deep Link Parameter Parser Unit Tests (Phase 10c & Decision 0031)
+ * Table-driven tests verifying token extraction and validation from route params.
+ * Server format: ^[A-Za-z0-9_-]{1,128}$ (crypto.randomBytes(32).toString('base64url')).
+ * Never logs or prints tokens.
+ */
+
+import { parseTokenParam, isValidTokenFormat } from '../src/lib/deepLinkParams';
+
+describe('deepLinkParams (parseTokenParam & isValidTokenFormat)', () => {
+  describe('1. Missing / Nil Values', () => {
+    it('returns missing for undefined', () => {
+      expect(parseTokenParam(undefined)).toEqual({ status: 'missing' });
+      expect(isValidTokenFormat(undefined)).toBe(false);
+    });
+
+    it('returns missing for null', () => {
+      expect(parseTokenParam(null)).toEqual({ status: 'missing' });
+      expect(isValidTokenFormat(null)).toBe(false);
+    });
+
+    it('returns missing for empty array', () => {
+      expect(parseTokenParam([])).toEqual({ status: 'missing' });
+      expect(isValidTokenFormat([])).toBe(false);
+    });
+  });
+
+  describe('2. Empty / Whitespace Tokens', () => {
+    it('returns empty for empty string', () => {
+      expect(parseTokenParam('')).toEqual({ status: 'empty' });
+      expect(isValidTokenFormat('')).toBe(false);
+    });
+
+    it('returns empty for whitespace-only string', () => {
+      expect(parseTokenParam('   ')).toEqual({ status: 'empty' });
+      expect(parseTokenParam('\t\n')).toEqual({ status: 'empty' });
+      expect(isValidTokenFormat('   ')).toBe(false);
+    });
+
+    it('returns empty for array containing empty string', () => {
+      expect(parseTokenParam([''])).toEqual({ status: 'empty' });
+      expect(isValidTokenFormat([''])).toBe(false);
+    });
+  });
+
+  describe('3. Valid Tokens (Server Format ^[A-Za-z0-9_-]{1,128}$)', () => {
+    it('accepts a valid standard alphanumeric token', () => {
+      const token = 'abc123XYZ';
+      expect(parseTokenParam(token)).toEqual({ status: 'valid', token });
+      expect(isValidTokenFormat(token)).toBe(true);
+    });
+
+    it('accepts standard server 43-character base64url token', () => {
+      // 32 random bytes in base64url produces 43 chars
+      const serverToken = 'k3Y_8m2P-9wX1Z0aBCdefGhIjKLmnOPqrstUVwxyz12';
+      expect(serverToken.length).toBe(43);
+      expect(parseTokenParam(serverToken)).toEqual({
+        status: 'valid',
+        token: serverToken,
+      });
+      expect(isValidTokenFormat(serverToken)).toBe(true);
+    });
+
+    it('accepts tokens containing hyphens and underscores', () => {
+      const token = 'token-with_hyphen_and_underscore';
+      expect(parseTokenParam(token)).toEqual({ status: 'valid', token });
+      expect(isValidTokenFormat(token)).toBe(true);
+    });
+
+    it('trims leading and trailing whitespace from an otherwise valid token', () => {
+      const token = 'validToken123';
+      expect(parseTokenParam(`  ${token}  `)).toEqual({
+        status: 'valid',
+        token,
+      });
+      expect(isValidTokenFormat(`  ${token}  `)).toBe(true);
+    });
+
+    it('extracts and validates the first element when param is an array', () => {
+      const token = 'firstTokenInArray';
+      expect(parseTokenParam([token, 'secondToken'])).toEqual({
+        status: 'valid',
+        token,
+      });
+      expect(isValidTokenFormat([token, 'secondToken'])).toBe(true);
+    });
+
+    it('accepts maximum allowed length (128 characters)', () => {
+      const maxToken = 'a'.repeat(128);
+      expect(parseTokenParam(maxToken)).toEqual({
+        status: 'valid',
+        token: maxToken,
+      });
+      expect(isValidTokenFormat(maxToken)).toBe(true);
+    });
+  });
+
+  describe('4. Invalid Characters & Length', () => {
+    it('rejects tokens exceeding 128 characters', () => {
+      const tooLongToken = 'a'.repeat(129);
+      expect(parseTokenParam(tooLongToken)).toEqual({
+        status: 'invalid',
+        reason: 'too_long',
+      });
+      expect(isValidTokenFormat(tooLongToken)).toBe(false);
+    });
+
+    it('rejects tokens with internal spaces', () => {
+      expect(parseTokenParam('bad token')).toEqual({
+        status: 'invalid',
+        reason: 'bad_characters',
+      });
+      expect(isValidTokenFormat('bad token')).toBe(false);
+    });
+
+    it('rejects tokens with special punctuation/symbols', () => {
+      const badChars = ['token@email', 'token!bad', 'token#1', 'token$cents', 'token+plus', 'token=equals'];
+      for (const bad of badChars) {
+        expect(parseTokenParam(bad)).toEqual({
+          status: 'invalid',
+          reason: 'bad_characters',
+        });
+        expect(isValidTokenFormat(bad)).toBe(false);
+      }
+    });
+
+    it('rejects non-string values gracefully', () => {
+      expect(parseTokenParam(12345)).toEqual({
+        status: 'invalid',
+        reason: 'bad_characters',
+      });
+      expect(parseTokenParam({})).toEqual({
+        status: 'invalid',
+        reason: 'bad_characters',
+      });
+      expect(isValidTokenFormat({})).toBe(false);
+    });
+  });
+});

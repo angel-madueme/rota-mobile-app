@@ -1,16 +1,19 @@
 /**
- * ROTA — Magic Link & Verification Redemption Screen (Sub-Phase 10b-2)
+ * ROTA — Magic Link & Verification Redemption Screen (Sub-Phase 10b-2 & Phase 10c)
  * Redeems single-use MAGIC (15m) or VERIFY_EMAIL (24h) token via POST /api/v1/auth/magic-link/verify.
- * Enforces Decision Record 0022 and Decision D:
- * - Read token from route param, accept only ^[A-Za-z0-9_-]{1,128}$ (single string).
- * - Remove token from route immediately via router.replace('/magic') to prevent leakage.
- * - If missing or invalid format: router.replace('/login').
+ * Enforces Decisions 0022, 0031, and Decision D:
+ * - Read token from route param using parseTokenParam (^[A-Za-z0-9_-]{1,128}$).
+ * - Remove token from route immediately via router.setParams({ token: undefined }) to prevent leakage.
+ * - If missing, empty or malformed: renders InvalidLink without calling the server.
+ * - Waits for auth store session bootstrap (never redeems while status === 'loading').
+ * - If status === 'signedIn': never redeems (prevents burning one-time token); shows "You're already signed in".
  * - Renders shared InvalidLink component on 410 TOKEN_USED.
+ * - Hardware back and in-screen back arrow go to /home if signedIn, /login otherwise (when history is empty).
  * - Clears TanStack QueryClient if user switching occurs.
  */
 
 import React, { useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, BackHandler } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../theme';
 import { Screen } from '../components/layout/Screen';
@@ -25,17 +28,54 @@ import { clearQueryClient } from '../lib/queryClient';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
 import { useMagicAttemptStore, clearMagicAttempt } from '../lib/magicAttemptStore';
 import { clearPendingEmail } from '../lib/pendingEmailStore';
+import { parseTokenParam } from '../lib/deepLinkParams';
 
 export default function MagicScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const params = useLocalSearchParams<{ token?: string | string[] }>();
 
+  const status = useAuthStore((s) => s.status);
   const { phase, errorState } = useMagicAttemptStore();
-  const loading = phase === 'redeeming';
+  const loading = phase === 'redeeming' || status === 'loading';
   const isTokenUsed = phase === 'invalid';
 
   const wakingServer = useServerWakeNotice(loading);
+
+  const handleNavBack = useCallback(() => {
+    clearMagicAttempt();
+    if (router.canGoBack()) {
+      router.back();
+    } else if (status === 'signedIn') {
+      router.replace('/home');
+    } else {
+      router.replace('/login');
+    }
+  }, [router, status]);
+
+  const handleExit = useCallback(() => {
+    clearMagicAttempt();
+    if (status === 'signedIn') {
+      router.replace('/home');
+    } else {
+      router.replace('/login');
+    }
+  }, [router, status]);
+
+  // Hardware back button behavior (Phase 10c & Decision 0031)
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (router.canGoBack()) {
+        router.back();
+      } else if (status === 'signedIn') {
+        router.replace('/home');
+      } else {
+        router.replace('/login');
+      }
+      return true;
+    });
+    return () => sub.remove();
+  }, [router, status]);
 
   const redeemToken = useCallback(
     async (tokenToVerify: string) => {
@@ -113,22 +153,20 @@ export default function MagicScreen() {
   );
 
   useEffect(() => {
-    const rawToken = params.token;
-    const hasRouteToken = rawToken !== undefined && rawToken !== null && rawToken !== '';
+    // Phase 10c cold start race: never redeem or decide while auth store bootstrap is in flight
+    if (status === 'loading') {
+      return;
+    }
 
-    if (hasRouteToken) {
-      // Validate format strictly (Decision D)
-      const isValidToken =
-        typeof rawToken === 'string' &&
-        /^[A-Za-z0-9_-]{1,128}$/.test(rawToken.trim());
+    // Phase 10c Scenario C: if already signed in, do NOT call server or burn the token
+    if (status === 'signedIn') {
+      return;
+    }
 
-      if (!isValidToken) {
-        clearMagicAttempt();
-        router.replace('/login');
-        return;
-      }
+    const parsed = parseTokenParam(params.token);
 
-      const cleanToken = (rawToken as string).trim();
+    if (parsed.status === 'valid') {
+      const cleanToken = parsed.token;
       const currentAttempt = useMagicAttemptStore.getState();
 
       if (currentAttempt.token !== cleanToken) {
@@ -147,13 +185,18 @@ export default function MagicScreen() {
       return;
     }
 
-    // No token in route params -> check in-memory store for active attempt
-    const currentAttempt = useMagicAttemptStore.getState();
-    if (!currentAttempt.token || currentAttempt.phase === 'idle') {
-      router.replace('/login');
+    // Missing, empty or invalid token format:
+    // If there is an active attempt in memory already running, keep it
+    const activeAttempt = useMagicAttemptStore.getState();
+    if (activeAttempt.token && activeAttempt.phase !== 'idle') {
       return;
     }
-  }, [params.token, redeemToken, router]);
+
+    // No valid token and no active attempt -> mark invalid directly without making network call
+    if (!activeAttempt.token) {
+      useMagicAttemptStore.getState().setInvalid();
+    }
+  }, [params.token, status, redeemToken, router]);
 
   const handleRetry = () => {
     const currentAttempt = useMagicAttemptStore.getState();
@@ -161,24 +204,64 @@ export default function MagicScreen() {
       currentAttempt.startAttempt(currentAttempt.token);
       void redeemToken(currentAttempt.token);
     } else {
-      router.replace('/login');
+      handleExit();
     }
   };
 
-  const handleNavBack = () => {
-    clearMagicAttempt();
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/login');
-    }
-  };
+  // 1. Cold start race: show loading state while auth store session restore is in flight (Decision 0031)
+  if (status === 'loading') {
+    return (
+      <Screen
+        topAppBar={<TopAppBar onNav={handleNavBack} />}
+        contentContainerStyle={[
+          styles.container,
+          { paddingHorizontal: theme.spacing.screenPadding },
+        ]}
+      >
+        {wakingServer && (
+          <View style={styles.alertWrapper}>
+            <Alert tone="info" title="Waking the server up">
+              This can take up to a minute on free/dormant backend instances.
+            </Alert>
+          </View>
+        )}
+        <View style={styles.loadingContainer}>
+          <CircularProgress size={48} />
+          <Text
+            style={[
+              styles.loadingText,
+              {
+                fontFamily: theme.typography.titleMedium.fontFamily,
+                fontSize: theme.typography.titleMedium.fontSize,
+                color: theme.colors.onSurface,
+              },
+            ]}
+          >
+            Signing you in…
+          </Text>
+        </View>
+      </Screen>
+    );
+  }
 
-  const handleExit = () => {
-    clearMagicAttempt();
-    router.replace('/login');
-  };
+  // 2. If user is signed in, show notice without burning the token (Scenario C & Decision 0031)
+  if (status === 'signedIn') {
+    return (
+      <Screen topAppBar={<TopAppBar onNav={handleNavBack} />}>
+        <InvalidLink
+          testID="magic-already-signed-in"
+          icon="user"
+          tone="primary"
+          title="You're already signed in"
+          message="Sign out first if this link is for a different account."
+          actionLabel="Go to home"
+          onAction={() => router.replace('/home')}
+        />
+      </Screen>
+    );
+  }
 
+  // 3. Token used, expired, missing, or malformed -> Render shared InvalidLink component
   if (isTokenUsed) {
     return (
       <Screen topAppBar={<TopAppBar onNav={handleNavBack} />}>
@@ -193,6 +276,7 @@ export default function MagicScreen() {
     );
   }
 
+  // 4. Normal loading / error display
   return (
     <Screen
       topAppBar={<TopAppBar onNav={handleNavBack} />}

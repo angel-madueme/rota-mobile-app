@@ -7,7 +7,7 @@
  * Includes "Forgot password?" navigation to /reset.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../theme';
@@ -28,7 +28,20 @@ export default function LoginScreen() {
   const { theme } = useTheme();
   const insets = useScreenInsets();
   const params = useLocalSearchParams<{ notice?: string }>();
+  const status = useAuthStore((s) => s.status);
   const setSession = useAuthStore((s) => s.setSession);
+
+  const hasNavigated = useRef(false);
+
+  // Scenario K (Phase 10c & Decision 0031):
+  // Redirect to /home only when status is "signedIn", never while "loading".
+  // Exactly one router.replace('/home') whether landed on /login while signed in or after form login.
+  useEffect(() => {
+    if (status === 'signedIn' && !hasNavigated.current) {
+      hasNavigated.current = true;
+      router.replace('/home');
+    }
+  }, [status, router]);
 
   // Form state
   const [email, setEmail] = useState('');
@@ -77,15 +90,12 @@ export default function LoginScreen() {
         password,
       });
 
-      // Store tokens and update Zustand state
+      // Store tokens and update Zustand state (triggers status === 'signedIn' redirect to /home)
       await setSession({
         accessToken: response.accessToken,
         refreshToken: response.refreshToken,
         user: response.user,
       });
-
-      // Navigate to /home
-      router.replace('/home');
     } catch (err: unknown) {
       if (err instanceof ApiError) {
         if (err.status === 401) {

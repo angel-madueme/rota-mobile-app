@@ -5,7 +5,7 @@
  */
 
 import React, { useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
 import { isSpikesEnabled } from '../config/env';
 import { useTheme } from '../theme';
@@ -462,6 +462,112 @@ export default function ComponentShowcaseScreen() {
             </Alert>
           </View>
         )}
+      </View>
+
+      {/* Deep link tests (Phase 10c & Decision 0031) */}
+      <View style={styles.section}>
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              fontFamily: theme.typography.titleLarge.fontFamily,
+              fontSize: theme.typography.titleLarge.fontSize,
+              color: theme.colors.onBackground,
+            },
+          ]}
+        >
+          Deep Link Tests
+        </Text>
+        <Text
+          style={{
+            fontFamily: theme.typography.bodySmall.fontFamily,
+            fontSize: theme.typography.bodySmall.fontSize,
+            color: theme.colors.onSurfaceVariant,
+            marginBottom: 12,
+          }}
+        >
+          These simulate a warm start only. They never contain a real token. Real cold start testing requires a real email link with the app force-stopped.
+        </Text>
+
+        <View style={{ gap: 8 }}>
+          <Button
+            size="medium"
+            variant="outlined"
+            testID="deep-link-test-login"
+            onPress={() => Linking.openURL('rota://login')}
+          >
+            rota://login
+          </Button>
+
+          <Button
+            size="medium"
+            variant="outlined"
+            testID="deep-link-test-reset-no-token"
+            onPress={() => Linking.openURL('rota://reset')}
+          >
+            rota://reset (no token)
+          </Button>
+
+          <Button
+            size="medium"
+            variant="outlined"
+            testID="deep-link-test-reset-empty-token"
+            onPress={() => Linking.openURL('rota://reset?token=')}
+          >
+            rota://reset?token=
+          </Button>
+
+          <Button
+            size="medium"
+            variant="outlined"
+            testID="deep-link-test-reset-bad-token"
+            onPress={() => Linking.openURL('rota://reset?token=badtoken')}
+          >
+            rota://reset?token=badtoken
+          </Button>
+
+          <Button
+            size="medium"
+            variant="outlined"
+            testID="deep-link-test-magic-no-token"
+            onPress={() => Linking.openURL('rota://magic')}
+          >
+            rota://magic (no token)
+          </Button>
+
+          <Button
+            size="medium"
+            variant="outlined"
+            testID="deep-link-test-magic-empty-token"
+            onPress={() => Linking.openURL('rota://magic?token=')}
+          >
+            rota://magic?token=
+          </Button>
+
+          <Button
+            size="medium"
+            variant="outlined"
+            testID="deep-link-test-magic-bad-token"
+            onPress={() => Linking.openURL('rota://magic?token=badtoken')}
+          >
+            rota://magic?token=badtoken
+          </Button>
+
+          <Button
+            size="medium"
+            variant="outlined"
+            testID="deep-link-test-whatever"
+            onPress={() => Linking.openURL('rota://whatever')}
+          >
+            rota://whatever
+          </Button>
+        </View>
+
+        <View style={{ marginTop: 12 }}>
+          <Alert tone="info" title="Rate limit notice">
+            rota://reset?token=badtoken and rota://magic?token=badtoken call the server. The reset check route allows 20 requests per hour per IP, and after that the server answers 429 (too many requests) and the app falls back to the form.
+          </Alert>
+        </View>
       </View>
 
       {/* Progress & Icons */}
