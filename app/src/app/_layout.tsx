@@ -35,14 +35,14 @@ export default function RootLayout() {
 
   });
 
-  // Keep native splash screen visible until both fonts are loaded and auth status is resolved (no screen flash)
+  // Keep native splash screen visible until bundled fonts are ready (Rule: design-system.md §4)
   useEffect(() => {
-    if ((fontsLoaded || fontError) && status !== 'loading') {
+    if (fontsLoaded || fontError) {
       SplashScreen.hideAsync().catch(() => {
         // Ignore failure to hide splash screen
       });
     }
-  }, [fontsLoaded, fontError, status]);
+  }, [fontsLoaded, fontError]);
 
   // React when store flips to signedOut mid-session (e.g. token refresh failure or session termination)
   useEffect(() => {
@@ -51,6 +51,7 @@ export default function RootLayout() {
     const isPublicRoute =
       pathname === '/login' ||
       pathname === '/signup' ||
+      pathname === '/onboarding' ||
       pathname === '/check-email' ||
       pathname === '/verify-email-needed' ||
       pathname === '/magic' ||
@@ -97,6 +98,7 @@ export default function RootLayout() {
       <ThemeProvider>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="index" />
+          <Stack.Screen name="onboarding" options={{ headerShown: false }} />
           <Stack.Screen name="home" />
           <Stack.Screen name="login" />
           <Stack.Screen name="signup" />

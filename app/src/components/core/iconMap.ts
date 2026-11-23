@@ -27,6 +27,9 @@ import {
   Laptop,
   CalendarX,
   Filter,
+  CalendarDays,
+  BellRing,
+  User,
 } from 'lucide-react-native';
 
 /**
@@ -73,6 +76,17 @@ export const iconMap: Record<string, LucideIconComponent> = {
   laptop: Laptop,
   'calendar-x': CalendarX,
   filter: Filter,
+  Clock,
+  ArrowLeftRight,
+  'arrow-left-right': ArrowLeftRight,
+  User,
+  user: User,
+  CalendarDays,
+  'calendar-days': CalendarDays,
+  BellRing,
+  'bell-ring': BellRing,
+  CircleCheck,
+  CheckCircle: CircleCheck,
 
   // Material Symbols Outlined legacy aliases for backward compatibility
   visibility: Eye,

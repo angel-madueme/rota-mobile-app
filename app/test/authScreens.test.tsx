@@ -157,7 +157,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
   });
 
   describe('1. Auth Gate (IndexScreen)', () => {
-    it('renders loading spinner when auth status is loading', async () => {
+    it('renders splash screen when auth status is loading', async () => {
       await act(async () => {
         useAuthStore.setState({ status: 'loading' });
       });
@@ -171,11 +171,12 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       });
 
       expect(mockRouter.replace).not.toHaveBeenCalled();
-      const progress = activeComponent!.root.findByProps({ accessibilityRole: 'progressbar' });
-      expect(progress).toBeDefined();
+      const splash = activeComponent!.root.findByProps({ testID: 'auth-gate-splash' });
+      expect(splash).toBeDefined();
     });
 
-    it('redirects to /home when auth status is signedIn', async () => {
+    it('redirects to /home when auth status is signedIn after splash hold', async () => {
+      jest.useFakeTimers();
       await act(async () => {
         useAuthStore.setState({
           status: 'signedIn',
@@ -191,10 +192,17 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
 
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+
       expect(mockRouter.replace).toHaveBeenCalledWith('/home');
+      jest.useRealTimers();
     });
 
-    it('redirects to /login when auth status is signedOut', async () => {
+    it('redirects to /login when auth status is signedOut and onboarding seen', async () => {
+      jest.useFakeTimers();
+      mockSecureStorage.set('rota.onboarding.v1.seen', 'true');
       await act(async () => {
         useAuthStore.setState({ status: 'signedOut' });
       });
@@ -207,7 +215,35 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
 
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+
       expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+      jest.useRealTimers();
+    });
+
+    it('redirects to /onboarding when auth status is signedOut and onboarding unseen', async () => {
+      jest.useFakeTimers();
+      mockSecureStorage.delete('rota.onboarding.v1.seen');
+      await act(async () => {
+        useAuthStore.setState({ status: 'signedOut' });
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <IndexScreen />
+          </ThemeProvider>
+        );
+      });
+
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+
+      expect(mockRouter.replace).toHaveBeenCalledWith('/onboarding');
+      jest.useRealTimers();
     });
 
     it('allows /magic and /reset when signed out and signed in (gate reachability)', async () => {
