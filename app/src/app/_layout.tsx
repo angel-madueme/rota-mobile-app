@@ -58,7 +58,8 @@ export default function RootLayout() {
       pathname === '/reset' ||
       pathname === '/showcase' ||
       pathname === '/spike-push' ||
-      pathname === '/spike-s3';
+      pathname === '/spike-s3' ||
+      pathname === '/+not-found';
 
     if (status === 'signedOut' && !isPublicRoute && pathname !== '/') {
       router.replace('/login');
@@ -109,6 +110,7 @@ export default function RootLayout() {
           <Stack.Screen name="spike-s3" options={{ headerShown: false }} />
           <Stack.Screen name="magic" options={{ headerShown: false }} />
           <Stack.Screen name="reset" options={{ headerShown: false }} />
+          <Stack.Screen name="+not-found" options={{ headerShown: false }} />
         </Stack>
       </ThemeProvider>
     </SafeAreaProvider>
