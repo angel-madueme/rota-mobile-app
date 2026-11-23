@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.7 (audited against PRD v1.4) |
+| Version | 2.8 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.8 | 2026-11-23 | Updated onboarding carousel to Designer Version: full-height illustration stage with SVG dot pattern, fitScale uniform scaling, AvatarSlot components, SwapIllustration (FR-SWAP-01/02) replacing offline mock, 34dp headline token with fit proof, and dedicated onboarding tint tokens (decision record 0030). |
 | 2.7 | 2026-11-22 | Added cold-launch BrandMark, Splash component with 600ms hold time, 3-screen onboarding carousel (/onboarding) with swappable illustrations, and cold-start gate routing (decision record 0030). |
 | 2.6 | 2026-11-21 | Added server-side password rule enforcement matching the app (length 10-128, uppercase, lowercase, number, symbol, and no whitespace anywhere), inline error on whitespace, and updated API contract (decision record 0029). |
 | 2.5 | 2026-11-21 | Removed magic link sign-in toggle and TopAppBar from login UI, eliminated native stack headers, and unified single Lucide back arrow across all screens (decision record 0028). |

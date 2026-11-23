@@ -1,13 +1,17 @@
 /**
  * ROTA — Onboarding Screen (/onboarding)
- * 3-screen design-led onboarding carousel introducing shift creation, notifications, and offline sync.
  *
- * Visual hierarchy:
- * 1. Top row: Segmented progress indicator on left (3 animated segments) + Skip text button on right (Pages 1 & 2).
- * 2. Headline: Exactly two lines (single shared onboardingTitle token, 30dp bold), left-aligned.
+ * 3-screen design-led onboarding carousel introducing shift creation, notifications, and shift swaps.
+ *
+ * Visual hierarchy (all 3 pages):
+ * 1. Top row: 3-segment progress indicator on left (animated) + Skip on right (Pages 1 & 2 ONLY).
+ * 2. Headline: Exactly two lines (single shared onboardingTitle token, 34dp bold), left-aligned.
  * 3. Body text: 2-3 lines of muted copy.
- * 4. Illustration: Swappable mock component anchored to the bottom and cropped by screen edge.
- * 5. Pinned bottom buttons: CTA 48dp button (Next / Create account) + secondary login button on page 3.
+ * 4. Illustration stage: Rounded rectangle (28dp radius) with deeper tint and SVG dot pattern (flex 1).
+ *    Uniformly scales the 328 x 400 reference artboard using fitScale, centered.
+ * 5. Bottom buttons directly on page tint:
+ *    - Pages 1 & 2: Full-width primary "Next" button (48dp pill).
+ *    - Page 3: Primary "Create an account" + text button "Already have an account? Log in".
  *
  * Hardware back:
  * - Pages 2 & 3: scrolls to previous page.
@@ -33,9 +37,10 @@ import { StatusBar } from 'expo-status-bar';
 import { useTheme } from '../theme';
 import { Button } from '../components/actions/Button';
 import { SegmentedProgress } from '../components/onboarding/SegmentedProgress';
+import { IllustrationStage } from '../components/onboarding/IllustrationStage';
 import { ScheduleIllustration } from '../components/onboarding/illustrations/ScheduleIllustration';
 import { NotifyIllustration } from '../components/onboarding/illustrations/NotifyIllustration';
-import { OfflineIllustration } from '../components/onboarding/illustrations/OfflineIllustration';
+import { SwapIllustration } from '../components/onboarding/illustrations/SwapIllustration';
 import { setOnboardingSeen } from '../lib/onboardingStore';
 
 export interface OnboardingPageData {
@@ -59,10 +64,10 @@ export const ONBOARDING_PAGES: OnboardingPageData[] = [
     Illustration: NotifyIllustration,
   },
   {
-    id: 'offline',
-    title: 'Built for patchy\nnetworks.',
-    body: 'Your shifts stay available offline and sync as soon as you reconnect.',
-    Illustration: OfflineIllustration,
+    id: 'swap',
+    title: 'Swap shifts\nwithout chaos.',
+    body: 'Request a swap with a colleague. Your manager approves it and the schedule updates.',
+    Illustration: SwapIllustration,
   },
 ];
 
@@ -76,17 +81,29 @@ export default function OnboardingScreen(): React.ReactElement {
   const [currentIndex, setCurrentIndex] = useState(0);
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
-  // Background tints per page
+  // Background and content color tokens per page
   const pageTints = [
-    theme.colors.primaryContainer,
-    theme.colors.secondaryContainer,
-    theme.colors.tertiaryContainer,
+    theme.colors.onboardingPage1Bg,
+    theme.colors.onboardingPage2Bg,
+    theme.colors.onboardingPage3Bg,
+  ];
+
+  const stageTints = [
+    theme.colors.onboardingPage1Stage,
+    theme.colors.onboardingPage2Stage,
+    theme.colors.onboardingPage3Stage,
+  ];
+
+  const dotTints = [
+    theme.colors.onboardingPage1Dots,
+    theme.colors.onboardingPage2Dots,
+    theme.colors.onboardingPage3Dots,
   ];
 
   const contentColors = [
-    theme.colors.onPrimaryContainer,
-    theme.colors.onSecondaryContainer,
-    theme.colors.onTertiaryContainer,
+    theme.colors.onboardingPage1Text,
+    theme.colors.onboardingPage2Text,
+    theme.colors.onboardingPage3Text,
   ];
 
   // Hardware back button navigation
@@ -171,8 +188,10 @@ export default function OnboardingScreen(): React.ReactElement {
       >
         {ONBOARDING_PAGES.map((page, index) => {
           const PageIllustration = page.Illustration;
-          const tint = pageTints[index];
-          const textPrimary = contentColors[index];
+          const pageBg = pageTints[index];
+          const stageBg = stageTints[index];
+          const dotsColor = dotTints[index];
+          const headlineColor = contentColors[index];
 
           return (
             <View
@@ -182,22 +201,22 @@ export default function OnboardingScreen(): React.ReactElement {
                 styles.page,
                 {
                   width,
-                  backgroundColor: tint,
+                  backgroundColor: pageBg,
                   paddingTop: insets.top,
                   paddingBottom: insets.bottom,
                 },
               ]}
             >
-              {/* Top Navigation Row: Progress (left) + Skip (right) */}
+              {/* Top Navigation Row: Progress (left) + Skip (right on pages 1 & 2 ONLY) */}
               <View style={styles.topRow}>
                 <SegmentedProgress
                   totalSegments={3}
                   currentIndex={currentIndex}
-                  activeColor={textPrimary}
+                  activeColor={headlineColor}
                   testID={`segmented-progress-page-${index + 1}`}
                 />
 
-                {index < 2 ? (
+                {index < 2 && (
                   <Pressable
                     testID={`onboarding-skip-button-${index + 1}`}
                     accessibilityRole="button"
@@ -210,7 +229,7 @@ export default function OnboardingScreen(): React.ReactElement {
                       style={[
                         styles.skipText,
                         {
-                          color: textPrimary,
+                          color: headlineColor,
                           fontFamily: theme.typography.labelLarge.fontFamily,
                         },
                       ]}
@@ -218,8 +237,6 @@ export default function OnboardingScreen(): React.ReactElement {
                       Skip
                     </Text>
                   </Pressable>
-                ) : (
-                  <View style={styles.skipPlaceholder} />
                 )}
               </View>
 
@@ -230,7 +247,7 @@ export default function OnboardingScreen(): React.ReactElement {
                   style={[
                     styles.title,
                     {
-                      color: textPrimary,
+                      color: headlineColor,
                       fontFamily: theme.typography.onboardingTitle.fontFamily,
                       fontSize: theme.typography.onboardingTitle.fontSize,
                       lineHeight: theme.typography.onboardingTitle.lineHeight,
@@ -246,7 +263,7 @@ export default function OnboardingScreen(): React.ReactElement {
                   style={[
                     styles.body,
                     {
-                      color: textPrimary,
+                      color: headlineColor,
                       opacity: 0.82,
                       fontFamily: theme.typography.bodyLarge.fontFamily,
                       fontSize: theme.typography.bodyLarge.fontSize,
@@ -258,12 +275,16 @@ export default function OnboardingScreen(): React.ReactElement {
                 </Text>
               </View>
 
-              {/* Illustration Area: fills between text and bottom buttons */}
-              <View style={styles.illustrationContainer}>
+              {/* Illustration Stage: Fills remaining space, scaled via fitScale */}
+              <IllustrationStage
+                stageBg={stageBg}
+                dotsColor={dotsColor}
+                patternId={page.id}
+              >
                 <PageIllustration />
-              </View>
+              </IllustrationStage>
 
-              {/* Bottom Actions */}
+              {/* Bottom Actions sitting directly on page tint */}
               <View style={styles.bottomSection}>
                 {index < 2 ? (
                   <Button
@@ -291,7 +312,10 @@ export default function OnboardingScreen(): React.ReactElement {
                       variant="text"
                       fullWidth
                       testID="onboarding-login-button"
-                      style={{ height: theme.components.buttonHeightCta, marginTop: 8 }}
+                      style={{
+                        height: theme.components.buttonHeightCta,
+                        marginTop: 8,
+                      }}
                       onPress={handleLogin}
                     >
                       Already have an account? Log in
@@ -339,29 +363,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
-  skipPlaceholder: {
-    height: 48,
-    width: 48,
-  },
   skipText: {
     fontSize: 14,
     fontWeight: '600',
   },
   headerSection: {
-    marginTop: 16,
+    marginTop: 12,
   },
   title: {
     fontWeight: '700',
   },
   body: {
-    marginTop: 12,
-  },
-  illustrationContainer: {
-    flex: 1,
-    width: '100%',
-    justifyContent: 'flex-end',
-    overflow: 'hidden',
-    marginVertical: 12,
+    marginTop: 8,
   },
   bottomSection: {
     paddingBottom: 16,

@@ -26,6 +26,7 @@ import {
 } from '../src/lib/onboardingStore';
 import { BrandMark } from '../src/components/brand/BrandMark';
 import { Splash } from '../src/components/brand/Splash';
+import { AvatarSlot } from '../src/components/onboarding/AvatarSlot';
 import OnboardingScreen, { ONBOARDING_PAGES } from '../src/app/onboarding';
 import IndexScreen from '../src/app/index';
 import * as SecureStore from 'expo-secure-store';
@@ -307,8 +308,8 @@ describe('Phase 10b-6: Splash and Onboarding', () => {
           body: 'Staff get a notification the moment a shift is added or changed.',
         },
         {
-          title: 'Built for patchy networks.',
-          body: 'Your shifts stay available offline and sync as soon as you reconnect.',
+          title: 'Swap shifts without chaos.',
+          body: 'Request a swap with a colleague. Your manager approves it and the schedule updates.',
         },
       ];
 
@@ -357,7 +358,8 @@ describe('Phase 10b-6: Splash and Onboarding', () => {
       const title3 = activeComponent!.root.findByProps({ testID: 'onboarding-title-3' });
       const flatTitle3 = StyleSheet.flatten(title3.props.style);
       expect(flatTitle3.fontSize).toBe(lightTheme.typography.onboardingTitle.fontSize);
-      expect(activeComponent!.root.findByProps({ testID: 'onboarding-illustration-offline' })).toBeDefined();
+      expect(flatTitle3.fontSize).toBe(34);
+      expect(activeComponent!.root.findByProps({ testID: 'onboarding-illustration-swap' })).toBeDefined();
     });
 
     it('hides decorative illustration elements from the accessibility tree', async () => {
@@ -543,6 +545,49 @@ describe('Phase 10b-6: Splash and Onboarding', () => {
 
       await clearOnboardingSeen();
       expect(await hasSeenOnboarding()).toBe(false);
+    });
+  });
+
+  describe('7. AvatarSlot Component', () => {
+    it('shows vector placeholder when source is null', () => {
+      let tree: renderer.ReactTestRenderer | undefined;
+      act(() => {
+        tree = renderer.create(
+          <TestWrapper>
+            <AvatarSlot slotId="avatar-1" size={40} />
+          </TestWrapper>
+        );
+      });
+
+      const placeholder = tree!.root.findByProps({
+        testID: 'avatar-placeholder-avatar-1',
+      });
+      expect(placeholder).toBeDefined();
+      expect(
+        tree!.root.findAllByProps({ testID: 'avatar-image-avatar-1' }).length
+      ).toBe(0);
+    });
+
+    it('shows Image component when source is set', () => {
+      let tree: renderer.ReactTestRenderer | undefined;
+      const fakeSource = { uri: 'https://example.com/avatar.jpg' };
+      act(() => {
+        tree = renderer.create(
+          <TestWrapper>
+            <AvatarSlot slotId="avatar-2" size={40} source={fakeSource} />
+          </TestWrapper>
+        );
+      });
+
+      const image = tree!.root.findByProps({
+        testID: 'avatar-image-avatar-2',
+      });
+      expect(image).toBeDefined();
+      expect(image.props.source).toEqual(fakeSource);
+      expect(
+        tree!.root.findAllByProps({ testID: 'avatar-placeholder-avatar-2' })
+          .length
+      ).toBe(0);
     });
   });
 });

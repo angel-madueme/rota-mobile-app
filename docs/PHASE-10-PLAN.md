@@ -233,12 +233,13 @@ flowchart TD
   - Centered on app background; integrates server wake notice (`useServerWakeNotice`) if session restore takes > 5s.
   - Held for at least 600ms on cold launch to eliminate flicker during bootstrap and storage flag resolution.
   - Native splash (`app.json`) is kept unchanged and hides once bundled fonts load (`fontsLoaded || fontError`).
-- 3-screen horizontally paged carousel (`app/src/app/onboarding.tsx`):
-  - Distinct soft container tint per page (`primaryContainer`, `secondaryContainer`, `tertiaryContainer`).
-  - Top navigation row: animated 3-segment progress indicator (`SegmentedProgress.tsx`, respects system reduce-motion) + 48dp Skip button on pages 1 & 2.
-  - Exactly two lines of title using fixed 30dp bold `onboardingTitle` token (calculated for 360dp width).
-  - Swappable vector illustrations (`ScheduleIllustration.tsx`, `NotifyIllustration.tsx`, `OfflineIllustration.tsx`, `ShiftRowMock.tsx`) built only from Views, design tokens, and Lucide icons; decorative elements hidden from accessibility tree.
-  - Pinned bottom CTA buttons: "Next" on pages 1 & 2 (48dp height); "Create an account" (goes to `/signup`) and "Already have an account? Log in" (goes to `/login`) on page 3.
+- 3-screen horizontally paged carousel (`app/src/app/onboarding.tsx`) - Designer Version:
+  - Distinct soft container tints per page (pale cyan, pale lavender, pale mint) with matching deeper stage tints and SVG pattern dots (`react-native-svg` `<Pattern>`).
+  - Top navigation row: animated 3-segment progress indicator (`SegmentedProgress.tsx`, respects system reduce-motion) + 48dp Skip button on pages 1 & 2 ONLY (Page 3 has no Skip button).
+  - Exactly two lines of title using fixed 34dp bold `onboardingTitle` token (40dp lineHeight; mathematically proven to fit "Everyone knows" on 360dp width).
+  - Illustration stage fills remaining vertical space (`flex: 1`), uniformly scaling a 328 x 400 reference artboard using pure `fitScale` utility.
+  - Swappable vector illustrations (`ScheduleIllustration.tsx`, `NotifyIllustration.tsx`, `SwapIllustration.tsx`, `ShiftRowMock.tsx`, `AvatarSlot.tsx`) built only from Views, design tokens, Lucide icons, and `react-native-svg`; decorative elements and mock text hidden from accessibility tree.
+  - Pinned bottom CTA buttons directly on page tint: "Next" on pages 1 & 2 (48dp height); "Create an account" (goes to `/signup`) and text button "Already have an account? Log in" (goes to `/login`) on page 3.
   - Android hardware back button: navigates to previous page on pages 2 & 3; leaves the app on page 1.
 - Cold start gate in `app/src/app/index.tsx`:
   - Signed in -> `/home`.
@@ -247,7 +248,7 @@ flowchart TD
   - Stored flag `rota.onboarding.v1.seen` in `expo-secure-store`; fails safe (unseen) on error.
   - Deep links skip onboarding directly to destination routes.
   - Dev-only "Replay onboarding" button on showcase screen (`/showcase`).
-- Tests: `app/test/onboarding.test.tsx` (19 tests) and updated `app/test/authScreens.test.tsx` (75 tests). Decision 0030.
+- Tests: `app/test/onboarding.test.tsx` (21 tests), `app/test/fitScale.test.ts` (7 tests), and updated `app/test/authScreens.test.tsx` (75 tests). Decision 0030.
 
 ---
 
