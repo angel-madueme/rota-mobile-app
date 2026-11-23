@@ -415,6 +415,20 @@ export interface ColorTheme {
   roleManagerFg: string;
   roleStaffBg: string;
   roleStaffFg: string;
+
+  // Onboarding page tokens (Phase 10b-6 Designer Version)
+  onboardingPage1Bg: string;
+  onboardingPage1Stage: string;
+  onboardingPage1Dots: string;
+  onboardingPage1Text: string;
+  onboardingPage2Bg: string;
+  onboardingPage2Stage: string;
+  onboardingPage2Dots: string;
+  onboardingPage2Text: string;
+  onboardingPage3Bg: string;
+  onboardingPage3Stage: string;
+  onboardingPage3Dots: string;
+  onboardingPage3Text: string;
 }
 
 /**
@@ -540,6 +554,20 @@ export const lightColors: ColorTheme = {
   roleManagerFg: '#443798',
   roleStaffBg: '#E7E8EE',
   roleStaffFg: '#64748B',
+
+  // Onboarding page tokens (Light)
+  onboardingPage1Bg: tonalPalettes.primary[96], // #E2F7FF (pale cyan)
+  onboardingPage1Stage: tonalPalettes.primary[90], // #B0ECFF (cyan stage tint)
+  onboardingPage1Dots: tonalPalettes.primary[50], // #00829B (cyan pattern dots)
+  onboardingPage1Text: tonalPalettes.primary[20], // #003641 (dark teal)
+  onboardingPage2Bg: tonalPalettes.secondary[96], // #F6F1FF (pale lavender)
+  onboardingPage2Stage: tonalPalettes.secondary[90], // #E5DEFF (lavender stage tint)
+  onboardingPage2Dots: tonalPalettes.secondary[50], // #756ACD (lavender pattern dots)
+  onboardingPage2Text: tonalPalettes.secondary[20], // #2D1C81 (deep purple)
+  onboardingPage3Bg: tonalPalettes.success[98], // #E8FFEE (pale mint)
+  onboardingPage3Stage: tonalPalettes.success[94], // #AFFFD1 (mint stage tint)
+  onboardingPage3Dots: tonalPalettes.success[50], // #008859 (mint pattern dots)
+  onboardingPage3Text: tonalPalettes.success[20], // #003822 (deep green)
 };
 
 /**
@@ -666,4 +694,18 @@ export const darkColors: ColorTheme = {
   roleManagerFg: '#E5DEFF',
   roleStaffBg: '#32353A',
   roleStaffFg: '#BFC7D5',
+
+  // Onboarding page tokens (Dark)
+  onboardingPage1Bg: tonalPalettes.primary[10], // #001F27 (dark cyan-slate)
+  onboardingPage1Stage: tonalPalettes.primary[17], // #002F39 (tinted dark stage)
+  onboardingPage1Dots: tonalPalettes.primary[80], // #57D6F7 (cyan dots)
+  onboardingPage1Text: tonalPalettes.primary[90], // #B0ECFF (light cyan text)
+  onboardingPage2Bg: tonalPalettes.secondary[10], // #180065 (dark purple-slate)
+  onboardingPage2Stage: tonalPalettes.secondary[17], // #26137B (tinted dark stage)
+  onboardingPage2Dots: tonalPalettes.secondary[80], // #C7BFFF (lavender dots)
+  onboardingPage2Text: tonalPalettes.secondary[90], // #E5DEFF (light lavender text)
+  onboardingPage3Bg: tonalPalettes.success[10], // #002112 (dark green-slate)
+  onboardingPage3Stage: tonalPalettes.success[17], // #00311D (tinted dark stage)
+  onboardingPage3Dots: tonalPalettes.success[80], // #62DDA1 (mint dots)
+  onboardingPage3Text: tonalPalettes.success[90], // #80FABC (light mint text)
 };
