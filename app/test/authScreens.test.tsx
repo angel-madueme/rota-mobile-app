@@ -30,6 +30,7 @@ import MagicScreen from '../src/app/magic';
 import ResetScreen from '../src/app/reset';
 import NotFoundScreen from '../src/app/+not-found';
 import RootLayout from '../src/app/_layout';
+import * as queryClientModule from '../src/lib/queryClient';
 import { TopAppBar, TOP_APP_BAR_HEIGHT } from '../src/components';
 
 // In-memory mock storage
@@ -1651,6 +1652,41 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       });
       expect(mockRouter.replace).toHaveBeenCalledWith('/home');
       expect(useAuthStore.getState().user?.id).toBe('old_signed_in_user');
+    });
+
+    it('clears query cache before setSession when previous user in store has a different id', async () => {
+      mockSearchParams = { token: 'valid-test-token-diff-user' };
+      useAuthStore.setState({
+        status: 'signedOut',
+        user: { id: 'old_user_id', email: 'old@example.com' },
+        accessToken: null,
+      });
+
+      const clearQuerySpy = jest.spyOn(queryClientModule, 'clearQueryClient');
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          data: {
+            accessToken: 'new-access-token',
+            refreshToken: 'new-refresh-token',
+            user: { id: 'new_different_user', email: 'new@example.com' },
+          },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(clearQuerySpy).toHaveBeenCalledTimes(1);
+      expect(useAuthStore.getState().user?.id).toBe('new_different_user');
+      clearQuerySpy.mockRestore();
     });
 
     it('handles 429 RATE_LIMITED: displays rate limit alert with retry action', async () => {
