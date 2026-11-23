@@ -28,8 +28,8 @@ import VerifyEmailNeededScreen from '../src/app/verify-email-needed';
 import HomeScreen from '../src/app/home';
 import MagicScreen from '../src/app/magic';
 import ResetScreen from '../src/app/reset';
+import NotFoundScreen from '../src/app/+not-found';
 import RootLayout from '../src/app/_layout';
-import * as queryClientModule from '../src/lib/queryClient';
 import { TopAppBar, TOP_APP_BAR_HEIGHT } from '../src/components';
 
 // In-memory mock storage
@@ -76,6 +76,10 @@ jest.mock('expo-router', () => {
     usePathname: () => mockPathname,
     Link: MockLink,
     Stack: MockStack,
+    Redirect: function MockRedirect({ href }: { href: string }) {
+      mockRouter.replace(href);
+      return null;
+    },
   };
 });
 
@@ -109,12 +113,18 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
   });
 
   beforeEach(async () => {
+    if (activeComponent) {
+      await act(async () => {
+        activeComponent?.unmount();
+      });
+      activeComponent = undefined;
+    }
+
     jest.clearAllMocks();
     mockSecureStorage.clear();
     mockSearchParams = {};
     mockPathname = '/';
     mockRouter.canGoBack.mockReturnValue(true);
-    activeComponent = undefined;
 
     mockFetch = jest.fn(async (url: string) => {
       if (typeof url === 'string' && url.includes('/api/v1/auth/password-reset/check')) {
@@ -647,6 +657,87 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       const json = JSON.stringify(activeComponent!.toJSON());
       expect(json).not.toContain("Passwords can't contain spaces.");
       expect(submitBtn.props.disabled).toBe(false);
+    });
+
+    it('redirects to /home when status is signedIn and does not redirect while loading (Scenario K & Decision 0031)', async () => {
+      // 1. Loading status: does not redirect
+      await act(async () => {
+        useAuthStore.setState({ status: 'loading', user: null, accessToken: null });
+      });
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/home');
+
+      // 2. Signed-in status: redirects to /home
+      await act(async () => {
+        useAuthStore.setState({
+          status: 'signedIn',
+          user: { id: 'usr_already_in', email: 'already@example.com' },
+          accessToken: 'valid-token',
+        });
+      });
+
+      await act(async () => {
+        activeComponent?.update(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home');
+    });
+
+    it('normal successful login navigates to /home exactly once without duplicate calls', async () => {
+      await act(async () => {
+        useAuthStore.setState({ status: 'signedOut', user: null, accessToken: null });
+      });
+      mockRouter.replace.mockClear();
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          data: {
+            accessToken: 'mock-access',
+            refreshToken: 'mock-refresh',
+            user: { id: 'usr_login_ok', email: 'ok@example.com' },
+          },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const emailInput = activeComponent!.root.findByProps({ testID: 'login-email-input' });
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'login-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'login-submit-button' });
+
+      await act(async () => {
+        emailInput.props.onChangeText('ok@example.com');
+        passwordInput.props.onChangeText('ValidPassword123');
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      const replaceCalls = mockRouter.replace.mock.calls.filter((c: any) => c[0] === '/home');
+      expect(replaceCalls.length).toBe(1);
     });
   });
 
@@ -1293,7 +1384,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
   });
 
   describe('7. MagicScreen (/magic)', () => {
-    it('redirects to /login immediately when token is missing, array, or invalid format (Decision 0022 & D)', async () => {
+    it('renders InvalidLink component with "Back to sign in" when token is missing, empty, or invalid format (Decision 0031 & Scenario G)', async () => {
       // 1. Missing token
       mockSearchParams = {};
       await act(async () => {
@@ -1303,11 +1394,21 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
           </ThemeProvider>
         );
       });
+      expect(mockFetch).not.toHaveBeenCalled();
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('This link is no longer valid');
+      const actionBtn = activeComponent!.root.findByProps({ testID: 'magic-invalid-link-action-button' });
+      await act(async () => {
+        actionBtn.props.onPress();
+      });
       expect(mockRouter.replace).toHaveBeenCalledWith('/login');
 
-      // 2. Array token
+      // 2. Empty token
       jest.clearAllMocks();
-      mockSearchParams = { token: ['token1', 'token2'] };
+      await act(async () => {
+        clearMagicAttempt();
+      });
+      mockSearchParams = { token: '' };
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
@@ -1315,10 +1416,15 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
           </ThemeProvider>
         );
       });
-      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+      expect(mockFetch).not.toHaveBeenCalled();
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('This link is no longer valid');
 
       // 3. Invalid characters
       jest.clearAllMocks();
+      await act(async () => {
+        clearMagicAttempt();
+      });
       mockSearchParams = { token: 'invalid!token@123' };
       await act(async () => {
         activeComponent = renderer.create(
@@ -1327,7 +1433,29 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
           </ThemeProvider>
         );
       });
-      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+      expect(mockFetch).not.toHaveBeenCalled();
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('This link is no longer valid');
+    });
+
+    it('waits for session bootstrap: displays loading state and never redeems token while status is loading (Decision 0031)', async () => {
+      await act(async () => {
+        clearMagicAttempt();
+        useAuthStore.setState({ status: 'loading', user: null, accessToken: null });
+      });
+      mockSearchParams = { token: 'valid-test-token_12345' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <MagicScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockFetch).not.toHaveBeenCalled();
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Signing you in');
     });
 
     it('strips token from route immediately, redeems via POST /auth/magic-link/verify, and navigates to /home', async () => {
@@ -1491,7 +1619,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(mockRouter.replace).toHaveBeenCalledWith('/home');
     });
 
-    it('clears the query cache before setSession when a different signed-in user exists', async () => {
+    it('displays "You\'re already signed in" notice and does not redeem token when status is signedIn (Scenario C & Decision 0031)', async () => {
       mockSearchParams = { token: 'valid-test-token-diff-user' };
 
       await act(async () => {
@@ -1502,21 +1630,6 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         });
       });
 
-      const clearQuerySpy = jest.spyOn(queryClientModule, 'clearQueryClient');
-
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: new Headers({ 'Content-Type': 'application/json' }),
-        json: async () => ({
-          data: {
-            accessToken: 'new-access-token',
-            refreshToken: 'new-refresh-token',
-            user: { id: 'new_different_user', email: 'new@example.com' },
-          },
-        }),
-      });
-
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
@@ -1525,9 +1638,19 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
 
-      expect(clearQuerySpy).toHaveBeenCalledTimes(1);
-      expect(useAuthStore.getState().user?.id).toBe('new_different_user');
-      clearQuerySpy.mockRestore();
+      // Server is NOT called to preserve the unconsumed one-time token
+      expect(mockFetch).not.toHaveBeenCalled();
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain("You're already signed in");
+      expect(json).toContain('Sign out first if this link is for a different account.');
+
+      const homeBtn = activeComponent!.root.findByProps({ testID: 'magic-already-signed-in-action-button' });
+      await act(async () => {
+        homeBtn.props.onPress();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home');
+      expect(useAuthStore.getState().user?.id).toBe('old_signed_in_user');
     });
 
     it('handles 429 RATE_LIMITED: displays rate limit alert with retry action', async () => {
@@ -1750,7 +1873,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(json).toContain('This link is no longer valid');
     });
 
-    it('handles remount after router.replace without token: signed-in user opening 410 link sees invalid-link and session stays untouched', async () => {
+    it('signed-in user opening magic link sees already-signed-in state and token is never burned (Scenario C & Decision 0031)', async () => {
       await act(async () => {
         useAuthStore.setState({
           status: 'signedIn',
@@ -1761,13 +1884,6 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       mockSearchParams = { token: 'used-token-while-signed-in' };
 
-      let resolveVerify: (val: any) => void;
-      const verifyPromise = new Promise((resolve) => {
-        resolveVerify = resolve;
-      });
-      mockFetch.mockReturnValueOnce(verifyPromise);
-
-      // 1. Initial mount with token
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
@@ -1776,38 +1892,10 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
 
-      // 2. Unmount and mount fresh instance with NO token param
-      await act(async () => {
-        activeComponent?.unmount();
-      });
-      mockSearchParams = {};
-      mockRouter.replace.mockClear();
-
-      await act(async () => {
-        activeComponent = renderer.create(
-          <ThemeProvider>
-            <MagicScreen />
-          </ThemeProvider>
-        );
-      });
-
-      expect(mockRouter.replace).not.toHaveBeenCalledWith('/login');
-
-      // 3. Server responds with 410 TOKEN_USED
-      await act(async () => {
-        resolveVerify!({
-          ok: false,
-          status: 410,
-          headers: new Headers({ 'Content-Type': 'application/json' }),
-          json: async () => ({
-            error: { code: 'TOKEN_USED', message: 'Link already used' },
-          }),
-        });
-      });
-
-      expect(mockRouter.replace).not.toHaveBeenCalledWith('/login');
+      expect(mockFetch).not.toHaveBeenCalled();
       const json = JSON.stringify(activeComponent!.toJSON());
-      expect(json).toContain('This link is no longer valid');
+      expect(json).toContain("You're already signed in");
+      expect(json).toContain('Sign out first if this link is for a different account.');
       // Existing session stays untouched
       expect(useAuthStore.getState().status).toBe('signedIn');
       expect(useAuthStore.getState().user).toEqual({ id: 'usr-logged-in', email: 'loggedin@example.com' });
@@ -1975,6 +2063,23 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       const jsonAfter = JSON.stringify(activeComponent!.toJSON());
       expect(jsonAfter).toContain('Reset your password');
+    });
+
+    it('renders InvalidLink component when token param is an empty string (token=) and makes no network call (Decision 0031 & Scenario G)', async () => {
+      mockSearchParams = { token: '' };
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      expect(mockFetch).not.toHaveBeenCalled();
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('This link is no longer valid');
+      expect(json).toContain('The password reset link is invalid or malformed.');
     });
 
     it('strips token from route immediately and displays confirm new password form', async () => {
@@ -2911,12 +3016,39 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       });
       expect(mockRouter.replace).toHaveBeenCalledWith('/login');
       expect(mockRouter.back).not.toHaveBeenCalled();
+
+      // 3. Without navigation history and signedIn -> router.replace('/home') (Decision 0031)
+      await act(async () => {
+        useAuthStore.setState({
+          status: 'signedIn',
+          user: { id: 'usr_signed_in', email: 'user@example.com' },
+          accessToken: 'token',
+        });
+      });
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        topAppBars[0].props.onNav!();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home');
     });
 
-    it('magic back control falls back to /login when there is no history (Decision 0028)', async () => {
+    it('magic back control falls back to /login when there is no history (Decision 0028 & 0031)', async () => {
+      await act(async () => {
+        clearMagicAttempt();
+        useAuthStore.setState({ status: 'signedOut', user: null, accessToken: null });
+      });
+
       // 1. With navigation history -> router.back()
       mockSearchParams = { token: 'sample-magic-token-xyz' };
       mockRouter.canGoBack.mockReturnValue(true);
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 410,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ error: { code: 'TOKEN_USED', message: 'Used' } }),
+      });
 
       await act(async () => {
         activeComponent = renderer.create(
@@ -2954,6 +3086,33 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       });
       expect(mockRouter.replace).toHaveBeenCalledWith('/login');
       expect(mockRouter.back).not.toHaveBeenCalled();
+
+      // 3. Without navigation history and signedIn -> router.replace('/home') (Decision 0031)
+      await act(async () => {
+        useAuthStore.setState({
+          status: 'signedIn',
+          user: { id: 'usr_signed_in_magic', email: 'magicuser@example.com' },
+          accessToken: 'token',
+        });
+      });
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        topAppBars[0].props.onNav!();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home');
+    });
+  });
+
+  describe('9. NotFoundScreen (+not-found)', () => {
+    it('redirects unknown path cleanly to "/" root gate without crashing (Scenario H & Decision 0031)', async () => {
+      mockRouter.replace.mockClear();
+
+      await act(async () => {
+        activeComponent = renderer.create(<NotFoundScreen />);
+      });
+
+      expect(mockRouter.replace).toHaveBeenCalledWith('/');
     });
   });
 });
