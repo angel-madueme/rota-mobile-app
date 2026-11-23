@@ -246,7 +246,7 @@ flowchart TD
   - Not signed in and onboarding unseen -> `/onboarding`.
   - Not signed in and onboarding seen -> `/login`.
   - Stored flag `rota.onboarding.v1.seen` in `expo-secure-store`; fails safe (unseen) on error.
-  - Deep links skip onboarding directly to destination routes.
+  - Deep links bypass index.tsx and are permitted by isPublicRoute in _layout.tsx, skipping onboarding directly to destination routes.
   - Dev-only "Replay onboarding" button on showcase screen (`/showcase`).
 - Tests: `app/test/onboarding.test.tsx` (21 tests), `app/test/fitScale.test.ts` (7 tests), and updated `app/test/authScreens.test.tsx` (75 tests). Decision 0030.
 
@@ -265,8 +265,8 @@ flowchart TD
   - **Token sanitization**: Immediately strips token parameter from route state (`router.setParams({ token: undefined })`) so tokens never linger in URL history or navigation stacks.
   - **Navigation fallbacks**: Android hardware back button and top app bar back control inspect `router.canGoBack()`. If `false`, falls back to `/home` if signed in, or `/login` if signed out.
   - **Login screen navigation (Scenario K)**: `/login` redirects to `/home` only when `status === 'signedIn'` (never while `loading`), ensuring both deep links and form logins navigate to `/home` exactly once.
-  - **Showcase test harness**: Six live deep link triggers added to `/showcase` behind `isSpikesEnabled()` for physical device verification.
-- Tests: `app/test/deepLinkParams.test.ts` (15 tests) and updated `app/test/authScreens.test.tsx` (80 tests). Decision 0031.
+  - **Showcase test harness**: Eight live deep link triggers added to `/showcase` behind `isSpikesEnabled()` for physical device verification.
+- Tests: `app/test/deepLinkParams.test.ts` (15 tests) and updated `app/test/authScreens.test.tsx` (81 tests). Decision 0031.
 
 ---
 
