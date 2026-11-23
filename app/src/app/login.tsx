@@ -21,6 +21,7 @@ import { apiClient, ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
 import { setPendingEmail } from '../lib/pendingEmailStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
+import { formatRetryAfter } from '../lib/formatRetryAfter';
 import { isSpikesEnabled } from '../config/env';
 
 export default function LoginScreen() {
@@ -108,7 +109,7 @@ export default function LoginScreen() {
         } else if (err.status === 429) {
           const waitTime = err.retryAfter ?? 60;
           setCooldown(waitTime);
-          setErrorMsg(`Too many attempts. Please try again in ${waitTime} seconds.`);
+          setErrorMsg(`Too many attempts. Try again in ${formatRetryAfter(waitTime)}.`);
         } else if (err.status === 503) {
           setErrorMsg('Service temporarily unavailable. Please try again later.');
         } else if (err.status === 500) {
