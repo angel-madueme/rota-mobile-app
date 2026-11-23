@@ -63,7 +63,7 @@ Deliberate visual line breaks are embedded in headlines; copy comparisons in tes
 - **Body style**: `bodyLarge` (16dp fontSize, 24dp lineHeight, regular), fitting in 2 to 3 lines on 360dp viewports with high readability.
 - **Illustration Stage (`IllustrationStage.tsx`)**:
   - Rounded rectangle using `theme.shape.extraLarge` (28dp radius).
-  - Fills all space between body text and buttons (`flex: 1`, `marginTop: 24`, `marginBottom: 16`).
+  - Fills all space between body text and buttons (`flex: 1`, `marginTop: 32`, `marginBottom: 32`).
   - Background has a slightly deeper tint than the page and a subtle vector dot pattern rendered via `react-native-svg` `<Pattern>`.
   - Measures layout via `onLayout` and uniformly scales the 328 x 400 dp reference artboard using `fitScale`:
     `scale = Math.min(stageWidth / 328, stageHeight / 400)`, clamped between 0.6 and 1.15. Never stretches.

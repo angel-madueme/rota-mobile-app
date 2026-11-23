@@ -8,8 +8,8 @@
  * - Faint vector dotted grid pattern rendered via react-native-svg Pattern.
  * - Measures its own layout dimensions via onLayout and uniformly scales
  *   the 328 x 400 dp reference artboard using fitScale (centered, never stretched).
- * - Fills all space (flex: 1) between body copy and bottom buttons with 24dp top
- *   and 16dp bottom gaps.
+ * - Fills all space (flex: 1) between body copy and bottom buttons with 32dp top
+ *   and 32dp bottom gaps.
  */
 
 import React, { useState, useCallback } from 'react';
@@ -133,8 +133,8 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     overflow: 'hidden',
-    marginTop: 24,
-    marginBottom: 16,
+    marginTop: 32,
+    marginBottom: 32,
     alignItems: 'center',
     justifyContent: 'center',
   },
