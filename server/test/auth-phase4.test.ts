@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 import { pinoHttp, stdSerializers } from 'pino-http';
@@ -717,6 +717,265 @@ describe('Auth Phase 4: Login, Magic Links & Session Issuance Tests', () => {
       expect(blockedMagic.header['retry-after']).toBeDefined();
     } finally {
       // Clean up only the exact keys created by this test
+      await redis.del(...keysToCleanup);
+    }
+  });
+
+  // 12b. Login Rate Limit Reset on Successful Login (Decision 0032)
+  it('4 wrong passwords, then 1 correct login, then 4 more wrong passwords: the last request is NOT blocked (counter reset)', async () => {
+    const app = createTestApp();
+    const email = `test-p4-reset-succ-${Date.now()}-${nanoid(6)}@example.com`.toLowerCase();
+    const password = 'ValidPassword123!';
+    const passwordHash = await hashPassword(password);
+    const uniqueOctet = Math.floor(Math.random() * 200) + 10;
+    const clientIp = (n: number) => `198.51.${uniqueOctet}.${n}`;
+    const xff = (ip: string) => `${ip}, 162.158.1.1, 10.0.1.2`;
+
+    await db.user.create({
+      data: {
+        id: nanoid(),
+        email,
+        passwordHash,
+        emailVerifiedAt: new Date(),
+      },
+    });
+
+    const loginAccountKey = `ratelimit:id:login:${email}`;
+    const keysToCleanup = [loginAccountKey];
+
+    try {
+      // 1-4: 4 wrong password attempts (different IPs so IP limit 10 is not hit)
+      for (let i = 1; i <= 4; i++) {
+        const ip = clientIp(i);
+        keysToCleanup.push(`ratelimit:ip:login:${ip}`);
+        const res = await request(app)
+          .post('/api/v1/auth/login')
+          .set('X-Forwarded-For', xff(ip))
+          .send({ email, password: 'WrongPassword999!' });
+        expect(res.status).toBe(401);
+      }
+
+      // 5: 1 correct login succeeds and resets the email rate limit counter
+      const ip5 = clientIp(5);
+      keysToCleanup.push(`ratelimit:ip:login:${ip5}`);
+      const successRes = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', xff(ip5))
+        .send({ email, password });
+      expect(successRes.status).toBe(200);
+      expect(successRes.body.data.accessToken).toBeDefined();
+
+      // 6-9: 4 more wrong password attempts
+      for (let i = 6; i <= 9; i++) {
+        const ip = clientIp(i);
+        keysToCleanup.push(`ratelimit:ip:login:${ip}`);
+        const res = await request(app)
+          .post('/api/v1/auth/login')
+          .set('X-Forwarded-For', xff(ip))
+          .send({ email, password: 'WrongPassword999!' });
+        expect(res.status).toBe(401); // NOT 429
+      }
+    } finally {
+      await redis.del(...keysToCleanup);
+    }
+  });
+
+  it('5 wrong passwords, then the correct password on the 6th: still 429', async () => {
+    const app = createTestApp();
+    const email = `test-p4-block-first-${Date.now()}-${nanoid(6)}@example.com`.toLowerCase();
+    const password = 'ValidPassword123!';
+    const passwordHash = await hashPassword(password);
+    const uniqueOctet = Math.floor(Math.random() * 200) + 10;
+    const clientIp = (n: number) => `198.51.${uniqueOctet}.${n}`;
+    const xff = (ip: string) => `${ip}, 162.158.1.1, 10.0.1.2`;
+
+    await db.user.create({
+      data: {
+        id: nanoid(),
+        email,
+        passwordHash,
+        emailVerifiedAt: new Date(),
+      },
+    });
+
+    const loginAccountKey = `ratelimit:id:login:${email}`;
+    const keysToCleanup = [loginAccountKey];
+
+    try {
+      // 1-5: 5 wrong passwords exhaust the per-email limit
+      for (let i = 1; i <= 5; i++) {
+        const ip = clientIp(i);
+        keysToCleanup.push(`ratelimit:ip:login:${ip}`);
+        const res = await request(app)
+          .post('/api/v1/auth/login')
+          .set('X-Forwarded-For', xff(ip))
+          .send({ email, password: 'WrongPassword999!' });
+        expect(res.status).toBe(401);
+      }
+
+      // 6th attempt with correct password is still blocked (cannot reset counter when already blocked)
+      const ip6 = clientIp(6);
+      keysToCleanup.push(`ratelimit:ip:login:${ip6}`);
+      const blockedRes = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', xff(ip6))
+        .send({ email, password });
+      expect(blockedRes.status).toBe(429);
+      expect(blockedRes.body.error.code).toBe('RATE_LIMITED');
+      expect(blockedRes.body.error.message).toContain('account');
+    } finally {
+      await redis.del(...keysToCleanup);
+    }
+  });
+
+  it('an unverified-email login (403) does not reset the counter', async () => {
+    const app = createTestApp();
+    const email = `test-p4-unverified-no-reset-${Date.now()}-${nanoid(6)}@example.com`.toLowerCase();
+    const password = 'ValidPassword123!';
+    const passwordHash = await hashPassword(password);
+    const uniqueOctet = Math.floor(Math.random() * 200) + 10;
+    const clientIp = (n: number) => `198.51.${uniqueOctet}.${n}`;
+    const xff = (ip: string) => `${ip}, 162.158.1.1, 10.0.1.2`;
+
+    await db.user.create({
+      data: {
+        id: nanoid(),
+        email,
+        passwordHash,
+        emailVerifiedAt: null, // unverified
+      },
+    });
+
+    const loginAccountKey = `ratelimit:id:login:${email}`;
+    const keysToCleanup = [loginAccountKey];
+
+    try {
+      // 1-4: 4 wrong passwords
+      for (let i = 1; i <= 4; i++) {
+        const ip = clientIp(i);
+        keysToCleanup.push(`ratelimit:ip:login:${ip}`);
+        const res = await request(app)
+          .post('/api/v1/auth/login')
+          .set('X-Forwarded-For', xff(ip))
+          .send({ email, password: 'WrongPassword999!' });
+        expect(res.status).toBe(401);
+      }
+
+      // 5th attempt: correct password on unverified email -> 403 EMAIL_NOT_VERIFIED (must NOT reset counter)
+      const ip5 = clientIp(5);
+      keysToCleanup.push(`ratelimit:ip:login:${ip5}`);
+      const res403 = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', xff(ip5))
+        .send({ email, password });
+      expect(res403.status).toBe(403);
+      expect(res403.body.error.code).toBe('EMAIL_NOT_VERIFIED');
+
+      // 6th attempt: hits rate limit (429) because the 403 did not reset the counter
+      const ip6 = clientIp(6);
+      keysToCleanup.push(`ratelimit:ip:login:${ip6}`);
+      const blockedRes = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', xff(ip6))
+        .send({ email, password: 'WrongPassword999!' });
+      expect(blockedRes.status).toBe(429);
+      expect(blockedRes.body.error.code).toBe('RATE_LIMITED');
+    } finally {
+      await redis.del(...keysToCleanup);
+    }
+  });
+
+  it('the per-IP limit still counts successful logins: 10 successful logins from one IP with different emails, then the 11th returns 429', async () => {
+    const app = createTestApp();
+    const password = 'ValidPassword123!';
+    const passwordHash = await hashPassword(password);
+    const uniqueOctet = Math.floor(Math.random() * 200) + 10;
+    const sharedIp = `198.51.${uniqueOctet}.1`;
+    const xff = `${sharedIp}, 162.158.1.1, 10.0.1.2`;
+
+    const users: Array<{ id: string; email: string }> = [];
+    const keysToCleanup = [`ratelimit:ip:login:${sharedIp}`];
+
+    for (let i = 1; i <= 11; i++) {
+      const email = `test-p4-ip-limit-${Date.now()}-${i}-${nanoid(6)}@example.com`.toLowerCase();
+      keysToCleanup.push(`ratelimit:id:login:${email}`);
+      users.push({ id: nanoid(), email });
+      await db.user.create({
+        data: {
+          id: users[i - 1].id,
+          email,
+          passwordHash,
+          emailVerifiedAt: new Date(),
+        },
+      });
+    }
+
+    try {
+      // 1-10: 10 successful logins from the same IP using different accounts
+      for (let i = 0; i < 10; i++) {
+        const res = await request(app)
+          .post('/api/v1/auth/login')
+          .set('X-Forwarded-For', xff)
+          .send({ email: users[i].email, password });
+        expect(res.status).toBe(200);
+      }
+
+      // 11th login from the same IP is blocked by the IP limit (even with valid credentials for user 11)
+      const res11 = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', xff)
+        .send({ email: users[10].email, password });
+      expect(res11.status).toBe(429);
+      expect(res11.body.error.code).toBe('RATE_LIMITED');
+      expect(res11.body.error.message).toContain('IP');
+    } finally {
+      await redis.del(...keysToCleanup);
+    }
+  });
+
+  it('Redis delete failure after a successful login: the login still succeeds', async () => {
+    const app = createTestApp();
+    const email = `test-p4-del-fail-${Date.now()}-${nanoid(6)}@example.com`.toLowerCase();
+    const password = 'ValidPassword123!';
+    const passwordHash = await hashPassword(password);
+    const uniqueOctet = Math.floor(Math.random() * 200) + 10;
+    const clientIp = `198.51.${uniqueOctet}.1`;
+    const xff = `${clientIp}, 162.158.1.1, 10.0.1.2`;
+
+    await db.user.create({
+      data: {
+        id: nanoid(),
+        email,
+        passwordHash,
+        emailVerifiedAt: new Date(),
+      },
+    });
+
+    const loginAccountKey = `ratelimit:id:login:${email}`;
+    const keysToCleanup = [loginAccountKey, `ratelimit:ip:login:${clientIp}`];
+
+    // Spy on redis.del to simulate failure when attempting to reset the rate limit key
+    const realDel = redis.del.bind(redis);
+    const delSpy = vi.spyOn(redis, 'del').mockImplementation(async (...args: Parameters<typeof redis.del>) => {
+      const keys = args as (string | Buffer)[];
+      if (keys.some((k) => typeof k === 'string' && k.includes('ratelimit:id:login:'))) {
+        throw new Error('Redis connection drop during key deletion');
+      }
+      return realDel(...args);
+    });
+
+    try {
+      const res = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', xff)
+        .send({ email, password });
+
+      // Login must still succeed with 200 OK and tokens returned
+      expect(res.status).toBe(200);
+      expect(res.body.data.accessToken).toBeDefined();
+      expect(res.body.data.user.email).toBe(email);
+    } finally {
+      delSpy.mockRestore();
       await redis.del(...keysToCleanup);
     }
   });
