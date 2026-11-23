@@ -511,6 +511,15 @@ export default function ComponentShowcaseScreen() {
           <Button
             size="medium"
             variant="outlined"
+            testID="deep-link-test-reset-empty-token"
+            onPress={() => Linking.openURL('rota://reset?token=')}
+          >
+            rota://reset?token=
+          </Button>
+
+          <Button
+            size="medium"
+            variant="outlined"
             testID="deep-link-test-reset-bad-token"
             onPress={() => Linking.openURL('rota://reset?token=badtoken')}
           >
@@ -524,6 +533,15 @@ export default function ComponentShowcaseScreen() {
             onPress={() => Linking.openURL('rota://magic')}
           >
             rota://magic (no token)
+          </Button>
+
+          <Button
+            size="medium"
+            variant="outlined"
+            testID="deep-link-test-magic-empty-token"
+            onPress={() => Linking.openURL('rota://magic?token=')}
+          >
+            rota://magic?token=
           </Button>
 
           <Button
