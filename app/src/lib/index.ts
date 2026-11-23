@@ -10,4 +10,5 @@ export * from './logger';
 export * from './pendingEmailStore';
 export * from './magicAttemptStore';
 export * from './resetAttemptStore';
+export * from './deepLinkParams';
 
