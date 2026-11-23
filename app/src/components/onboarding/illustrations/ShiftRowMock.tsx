@@ -1,38 +1,40 @@
 /**
  * ROTA — ShiftRowMock Component
+ *
  * Reusable visual mock for an individual shift card used across onboarding illustrations.
- * Built only from Views and design tokens with no real text (gray text bars).
+ * Built from design tokens, Lucide Clock icon, and decorative text.
  * Marked as decorative and hidden from screen readers.
  */
 
 import React from 'react';
-import { View, StyleSheet, StyleProp, ViewStyle } from 'react-native';
+import { View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { useTheme } from '../../../theme';
+import { Icon } from '../../core/Icon';
 
 export interface ShiftRowMockProps {
-  /** Color of the accent bar on the left edge */
+  /** Color of the accent vertical bar on the left edge */
   barColor?: string;
-  /** Whether this mock is rendered at an enlarged scale (e.g. for page 3) */
-  large?: boolean;
+  /** Shift time range string (e.g. "09:00 – 17:00") */
+  timeText?: string;
+  /** Custom element rendered on the right side (e.g. AvatarSlots, chips) */
+  rightElement?: React.ReactNode;
+  /** Whether the entire row is rendered at reduced opacity (e.g. page 3 faded row) */
+  faded?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
 export function ShiftRowMock({
   barColor,
-  large = false,
+  timeText = '09:00 – 17:00',
+  rightElement,
+  faded = false,
   style,
   testID,
 }: ShiftRowMockProps): React.ReactElement {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
 
   const accent = barColor ?? theme.colors.primary;
-  const barWidth = large ? 6 : 4;
-  const avatarSize = large ? 36 : 28;
-  const titleHeight = large ? 10 : 8;
-  const subtitleHeight = large ? 8 : 6;
-  const titleWidth = large ? '65%' : '55%';
-  const subtitleWidth = large ? '45%' : '35%';
 
   return (
     <View
@@ -43,62 +45,69 @@ export function ShiftRowMock({
       style={[
         styles.container,
         {
-          backgroundColor: theme.colors.surface,
+          backgroundColor: isDark
+            ? theme.colors.surfaceContainerHigh
+            : theme.colors.surface,
           borderColor: theme.colors.outlineVariant,
-          borderRadius: large ? 16 : 12,
-          padding: large ? 16 : 10,
+          borderRadius: 14,
+          opacity: faded ? 0.35 : 1,
+          shadowColor: theme.shadowColor,
         },
         style,
       ]}
     >
+      {/* Left accent color bar */}
       <View
         style={[
           styles.leftBar,
           {
-            width: barWidth,
             backgroundColor: accent,
-            borderRadius: barWidth / 2,
+            borderRadius: 2,
           },
         ]}
       />
 
-      <View style={styles.content}>
-        <View
-          style={[
-            styles.textBar,
-            {
-              width: titleWidth,
-              height: titleHeight,
-              backgroundColor: theme.colors.outlineVariant,
-            },
-          ]}
-        />
-        <View
-          style={[
-            styles.textBar,
-            {
-              width: subtitleWidth,
-              height: subtitleHeight,
-              marginTop: large ? 8 : 6,
-              backgroundColor: theme.colors.outlineVariant,
-              opacity: 0.7,
-            },
-          ]}
-        />
+      {/* Center content: placeholder bars + time row */}
+      <View style={styles.centerContent}>
+        <View style={styles.textBarsGroup}>
+          <View
+            style={[
+              styles.textBarPrimary,
+              { backgroundColor: theme.colors.outlineVariant },
+            ]}
+          />
+          <View
+            style={[
+              styles.textBarSecondary,
+              { backgroundColor: theme.colors.outlineVariant },
+            ]}
+          />
+        </View>
+
+        <View style={styles.timeRow}>
+          <Icon
+            name="Clock"
+            size={11}
+            color={theme.colors.onSurfaceVariant}
+          />
+          <Text
+            style={[
+              styles.timeText,
+              {
+                color: theme.colors.onSurfaceVariant,
+                fontFamily: theme.typography.labelSmall.fontFamily,
+              },
+            ]}
+          >
+            {timeText}
+          </Text>
+        </View>
       </View>
 
-      <View
-        style={[
-          styles.avatar,
-          {
-            width: avatarSize,
-            height: avatarSize,
-            borderRadius: avatarSize / 2,
-            backgroundColor: theme.colors.surfaceContainerHigh,
-            borderColor: theme.colors.outlineVariant,
-          },
-        ]}
-      />
+      {/* Right side element (avatars or status badge) */}
+      {rightElement && (
+        <View style={styles.rightContainer}>{rightElement}</View>
+      )}
     </View>
   );
 }
@@ -107,22 +116,50 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderWidth: 1,
-    overflow: 'hidden',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 1,
   },
   leftBar: {
-    alignSelf: 'stretch',
+    width: 4,
+    height: 38,
     marginRight: 10,
   },
-  content: {
+  centerContent: {
     flex: 1,
     justifyContent: 'center',
   },
-  textBar: {
-    borderRadius: 4,
+  textBarsGroup: {
+    marginBottom: 6,
   },
-  avatar: {
-    borderWidth: 1,
-    marginLeft: 10,
+  textBarPrimary: {
+    width: 90,
+    height: 6,
+    borderRadius: 3,
+    marginBottom: 4,
+  },
+  textBarSecondary: {
+    width: 60,
+    height: 5,
+    borderRadius: 2.5,
+    opacity: 0.65,
+  },
+  timeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  timeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    marginLeft: 4,
+  },
+  rightContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 8,
   },
 });

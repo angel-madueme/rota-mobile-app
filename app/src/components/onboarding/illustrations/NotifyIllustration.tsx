@@ -1,118 +1,175 @@
 /**
  * ROTA — NotifyIllustration Component (Onboarding Page 2)
- * Two stacked notification cards. The front card has a BellRing icon in a tinted circle with an unread dot
- * and two gray text bars. The back card sits offset behind it, slightly dimmed. The stack runs off the bottom edge.
- * Swappable file for onboarding illustration.
+ *
+ * Visual illustration for "Everyone knows their shift."
+ * Structure:
+ * - Hub and spoke layout.
+ * - Center hub: deep purple circle with white BellRing icon and red unread dot,
+ *   surrounded by a concentric lighter halo ring.
+ * - 6 team avatars arranged around the hub (3 left, 3 right, varied sizes)
+ *   with white ring borders.
+ * - Thin dashed spokes connecting the center hub to each avatar.
+ *
+ * Accessible image role with one descriptive label; all inner elements hidden.
  */
 
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
+import Svg, { Line } from 'react-native-svg';
 import { useTheme } from '../../../theme';
+import { tonalPalettes } from '../../../theme/colors';
 import { Icon } from '../../core/Icon';
+import { AvatarSlot } from '../AvatarSlot';
 
-export interface NotifyIllustrationProps {
-  testID?: string;
-}
+export function NotifyIllustration(): React.ReactElement {
+  const { theme, isDark } = useTheme();
 
-export function NotifyIllustration({
-  testID = 'onboarding-illustration-notify',
-}: NotifyIllustrationProps): React.ReactElement {
-  const { theme } = useTheme();
+  // Spoke line color from secondary palette
+  const spokeColor = isDark
+    ? tonalPalettes.secondary[60]
+    : tonalPalettes.secondary[40];
 
   return (
     <View
-      testID={testID}
+      testID="onboarding-illustration-notify"
       accessible={true}
       accessibilityRole="image"
-      accessibilityLabel="Push notification cards showing instant shift change alert"
-      style={styles.wrapper}
+      accessibilityLabel="Shift notifications dispatched from central system to team members"
+      style={styles.artboard}
     >
       <View
         accessible={false}
         accessibilityElementsHidden={true}
         importantForAccessibility="no-hide-descendants"
-        style={styles.innerContainer}
+        style={styles.container}
       >
-        {/* Back card (offset, scaled down, dimmed) */}
+        {/* Dashed Spoke Lines */}
+        <Svg width="328" height="400" style={StyleSheet.absoluteFill}>
+          <Line
+            x1={164}
+            y1={200}
+            x2={70}
+            y2={115}
+            stroke={spokeColor}
+            strokeWidth="1.5"
+            strokeDasharray="3 3"
+            opacity={0.5}
+          />
+          <Line
+            x1={164}
+            y1={200}
+            x2={52}
+            y2={200}
+            stroke={spokeColor}
+            strokeWidth="1.5"
+            strokeDasharray="3 3"
+            opacity={0.5}
+          />
+          <Line
+            x1={164}
+            y1={200}
+            x2={72}
+            y2={285}
+            stroke={spokeColor}
+            strokeWidth="1.5"
+            strokeDasharray="3 3"
+            opacity={0.5}
+          />
+          <Line
+            x1={164}
+            y1={200}
+            x2={258}
+            y2={115}
+            stroke={spokeColor}
+            strokeWidth="1.5"
+            strokeDasharray="3 3"
+            opacity={0.5}
+          />
+          <Line
+            x1={164}
+            y1={200}
+            x2={276}
+            y2={200}
+            stroke={spokeColor}
+            strokeWidth="1.5"
+            strokeDasharray="3 3"
+            opacity={0.5}
+          />
+          <Line
+            x1={164}
+            y1={200}
+            x2={256}
+            y2={285}
+            stroke={spokeColor}
+            strokeWidth="1.5"
+            strokeDasharray="3 3"
+            opacity={0.5}
+          />
+        </Svg>
+
+        {/* Center Hub: Halo Ring + Filled Circle */}
         <View
           style={[
-            styles.backCard,
+            styles.haloRing,
             {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outlineVariant,
-              opacity: 0.6,
+              backgroundColor: isDark
+                ? tonalPalettes.secondary[20]
+                : tonalPalettes.secondary[90],
             },
           ]}
         >
           <View
             style={[
-              styles.avatarPlaceholder,
-              { backgroundColor: theme.colors.surfaceContainerHigh },
+              styles.centerCircle,
+              {
+                backgroundColor: isDark
+                  ? tonalPalettes.secondary[40]
+                  : tonalPalettes.secondary[30],
+                shadowColor: theme.shadowColor,
+              },
             ]}
-          />
-          <View style={styles.textColumn}>
+          >
+            <Icon name="BellRing" size={38} color="#FFFFFF" />
+
+            {/* Red Unread Notification Dot */}
             <View
               style={[
-                styles.barLong,
-                { backgroundColor: theme.colors.outlineVariant },
-              ]}
-            />
-            <View
-              style={[
-                styles.barShort,
-                { backgroundColor: theme.colors.outlineVariant, marginTop: 6 },
+                styles.unreadDot,
+                { backgroundColor: theme.colors.error },
               ]}
             />
           </View>
         </View>
 
-        {/* Front card (full opacity, BellRing in tinted circle with unread dot) */}
-        <View
-          style={[
-            styles.frontCard,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outlineVariant,
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.bellCircle,
-              { backgroundColor: theme.colors.secondaryContainer },
-            ]}
-          >
-            <Icon
-              name="BellRing"
-              size={22}
-              color={theme.colors.onSecondaryContainer}
-            />
-            {/* Unread notification dot */}
-            <View
-              style={[
-                styles.unreadDot,
-                {
-                  backgroundColor: theme.colors.error,
-                  borderColor: theme.colors.surface,
-                },
-              ]}
-            />
-          </View>
+        {/* 6 Peripheral Avatars */}
+        {/* Top-Left Avatar */}
+        <View style={[styles.avatarPosition, { left: 47, top: 92 }]}>
+          <AvatarSlot slotId="avatar-1" size={42} ringWidth={2} />
+        </View>
 
-          <View style={styles.textColumn}>
-            <View
-              style={[
-                styles.barPrimary,
-                { backgroundColor: theme.colors.outlineVariant },
-              ]}
-            />
-            <View
-              style={[
-                styles.barSecondary,
-                { backgroundColor: theme.colors.outlineVariant, marginTop: 8 },
-              ]}
-            />
-          </View>
+        {/* Mid-Left Avatar */}
+        <View style={[styles.avatarPosition, { left: 33, top: 181 }]}>
+          <AvatarSlot slotId="avatar-2" size={34} ringWidth={2} />
+        </View>
+
+        {/* Bottom-Left Avatar */}
+        <View style={[styles.avatarPosition, { left: 48, top: 261 }]}>
+          <AvatarSlot slotId="avatar-3" size={44} ringWidth={2} />
+        </View>
+
+        {/* Top-Right Avatar */}
+        <View style={[styles.avatarPosition, { left: 235, top: 92 }]}>
+          <AvatarSlot slotId="avatar-4" size={42} ringWidth={2} />
+        </View>
+
+        {/* Mid-Right Avatar */}
+        <View style={[styles.avatarPosition, { left: 257, top: 181 }]}>
+          <AvatarSlot slotId="avatar-5" size={34} ringWidth={2} />
+        </View>
+
+        {/* Bottom-Right Avatar */}
+        <View style={[styles.avatarPosition, { left: 232, top: 261 }]}>
+          <AvatarSlot slotId="avatar-6" size={44} ringWidth={2} />
         </View>
       </View>
     </View>
@@ -120,84 +177,49 @@ export function NotifyIllustration({
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    width: '100%',
-    height: '100%',
-    justifyContent: 'flex-end',
-    overflow: 'hidden',
-  },
-  innerContainer: {
-    width: '100%',
-    alignItems: 'center',
-    paddingBottom: 0,
-    marginBottom: -24, // Runs off the bottom edge
-  },
-  backCard: {
-    width: '82%',
-    height: 72,
-    borderRadius: 16,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    transform: [{ translateY: 18 }, { scale: 0.94 }],
-    elevation: 1,
-  },
-  frontCard: {
-    width: '90%',
-    height: 88,
-    borderRadius: 20,
-    borderWidth: 1,
-    paddingHorizontal: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    elevation: 4,
-  },
-  bellCircle: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+  artboard: {
+    width: 328,
+    height: 400,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 14,
+  },
+  container: {
+    width: 328,
+    height: 400,
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  haloRing: {
+    width: 116,
+    height: 116,
+    borderRadius: 58,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  centerCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 4,
   },
   unreadDot: {
     position: 'absolute',
-    top: 0,
-    right: 0,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 2,
+    top: 20,
+    right: 20,
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
   },
-  avatarPlaceholder: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    marginRight: 12,
-  },
-  textColumn: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  barLong: {
-    width: '70%',
-    height: 8,
-    borderRadius: 4,
-  },
-  barShort: {
-    width: '40%',
-    height: 6,
-    borderRadius: 3,
-  },
-  barPrimary: {
-    width: '75%',
-    height: 10,
-    borderRadius: 5,
-  },
-  barSecondary: {
-    width: '50%',
-    height: 8,
-    borderRadius: 4,
+  avatarPosition: {
+    position: 'absolute',
   },
 });
