@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.11 (audited against PRD v1.4) |
+| Version | 2.12 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -636,7 +636,7 @@ If a rules file or skill you need does not exist yet, say so and continue using 
 
 ## 19. Spikes and milestones
 
-Milestones M0 to M7 are in PRD section 18. Work in order. Do not start a milestone until the one before it has its exit evidence and Angel has said go.
+Milestones M0 to M7 are in PRD section 18. Work in order. Do not start a milestone until the one before it has its exit note and Angel has said go.
 
 | Milestone | Theme |
 |---|---|
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.12 | 2026-11-24 | Relaxed milestone exit requirements for personal project: milestones close with a half-page exit note instead of per-requirement evidence matrices; tests, typecheck, and lint stay required (decision record 0034). |
 | 2.11 | 2026-11-24 | Updated login rate limit window from 15 to 10 minutes (600s) and auto-cleared rate limit banner on cooldown expiration in login screen (decision record 0033). |
 | 2.10 | 2026-11-23 | Reset login per-email rate limit counter on successful login so legitimate users are not locked out; added formatRetryAfter pure helper and updated login 429 countdown copy (decision record 0032). |
 | 2.9 | 2026-11-23 | Added pure deep link token validation (parseTokenParam), dedicated +not-found handler, cold-start bootstrap guards, signed-in magic link non-redemption guard, token param stripping, and hardware back fallbacks (decision record 0031). |

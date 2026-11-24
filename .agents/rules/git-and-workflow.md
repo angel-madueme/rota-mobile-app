@@ -130,7 +130,7 @@ Never apply a change to a locked decision before the record is accepted.
 ## 7. Milestones (PRD section 18)
 
 - Work in order M0 to M7. Do not start a milestone until the previous one meets its Definition of Done and Angel says go.
-- Each milestone ends with a short summary: what the Definition of Done said, the evidence for each item, and what is not done.
+- Each milestone ends with a short exit note (half a page at most, stored in `docs/milestones/`): what is done, what is deferred to later milestones, and known open issues (decision record 0034).
 - Cuts come from the end of M7, never from M0 to M5 (R-07).
 - No dates are fixed. Order is fixed.
 
