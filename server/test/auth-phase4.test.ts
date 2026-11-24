@@ -668,7 +668,7 @@ describe('Auth Phase 4: Login, Magic Links & Session Issuance Tests', () => {
     const keysToCleanup = [loginAccountKey, magicAccountKey];
 
     try {
-      // Login limit is 5 per 15 min per email
+      // Login limit is 5 per 10 min per email
       for (let i = 1; i <= 5; i++) {
         const ip = clientIp(i);
         keysToCleanup.push(`ratelimit:ip:login:${ip}`);

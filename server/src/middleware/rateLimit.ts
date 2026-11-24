@@ -131,16 +131,19 @@ export function extractEmailIdentifier(req: Request): string | undefined {
 }
 
 /**
- * Login rate limiter: 10 per 15 min per IP, 5 per 15 min per email (fail-closed).
- * PRD Section 12.5 line 784: "| Login | 10 per 15 min | 5 per 15 min per email |"
- * security.md line 116: "| Login | 10 per 15 min | 5 per 15 min per email |"
+ * Login rate limiter: 10 per 10 min per IP, 5 per 10 min per email (fail-closed).
+ * PRD Section 12.5: "| Login | 10 attempts per 10 minutes per IP | 5 failed attempts per 10 minutes per email |"
+ * security.md Section 6: "| Login | 10 per 10 min | 5 per 10 min per email |"
+ * Decision 0033.
  */
+export const LOGIN_RATE_LIMIT_WINDOW_SECONDS = 600; // 10 minutes (Decision 0033)
+
 export const loginRateLimit = createRateLimiter({
   endpointGroup: 'login',
   ipLimit: 10,
-  ipWindowSeconds: 900,
+  ipWindowSeconds: LOGIN_RATE_LIMIT_WINDOW_SECONDS,
   identityLimit: 5,
-  identityWindowSeconds: 900,
+  identityWindowSeconds: LOGIN_RATE_LIMIT_WINDOW_SECONDS,
   getIdentifier: extractEmailIdentifier,
   failClosed: true,
 });
