@@ -1127,6 +1127,103 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       json = JSON.stringify(activeComponent!.toJSON());
       expect(json).toContain('Request timed out');
     });
+
+    it('handles 429 cooldown lifecycle: auto-clears message and enables button after cooldown without input', async () => {
+      jest.useFakeTimers();
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '3' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <SignUpScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const emailInput = activeComponent!.root.findByProps({ testID: 'signup-email-input' });
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'signup-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'signup-submit-button' });
+
+      await act(async () => {
+        emailInput.props.onChangeText('cooldown-signup@example.com');
+        passwordInput.props.onChangeText(VALID_TEST_PASSWORD);
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      // 1. After 429 with retry-after 3: wait message is visible and button is disabled
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Too many requests. Please wait 3 seconds before trying again.');
+      expect(json).toContain('Try again in 3s');
+      expect(submitBtn.props.disabled).toBe(true);
+
+      // 2. Advance timers past 3 seconds without input event or focus: message is gone and button is enabled
+      for (let i = 0; i < 4; i++) {
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+      }
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('Too many requests');
+      expect(json).toContain('Create account');
+      expect(submitBtn.props.disabled).toBe(false);
+
+      // 3. Another kind of error (500) is NOT removed when timers advance
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ error: { code: 'INTERNAL', message: 'Internal server error' } }),
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('An unexpected error occurred. Please try again later.');
+
+      for (let i = 0; i < 5; i++) {
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+      }
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('An unexpected error occurred. Please try again later.');
+
+      // 4. A second 429 shows the message and countdown again
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '3' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+        }),
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Too many requests. Please wait 3 seconds before trying again.');
+      expect(json).toContain('Try again in 3s');
+      expect(submitBtn.props.disabled).toBe(true);
+
+      jest.useRealTimers();
+    });
   });
 
   describe('4. CheckEmailScreen (/check-email)', () => {
@@ -1337,6 +1434,98 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(json).not.toContain('Resend link in');
       expect(resendBtn.props.disabled).toBe(false);
     });
+
+    it('handles 429 cooldown lifecycle: auto-clears message and enables button after cooldown without input', async () => {
+      jest.useFakeTimers();
+      setPendingEmail('check-cooldown@example.com');
+      mockSearchParams = { context: 'signup' };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '3' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CheckEmailScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const resendBtn = activeComponent!.root.findByProps({ testID: 'check-email-resend-button' });
+
+      await act(async () => {
+        resendBtn.props.onPress();
+      });
+
+      // 1. After 429 with retry-after 3: wait message is visible and button is disabled
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Too many requests. Please wait 3 seconds before requesting another link.');
+      expect(json).toContain('Resend link in 3s');
+      expect(resendBtn.props.disabled).toBe(true);
+
+      // 2. Advance timers past 3 seconds without input event or focus: message is gone and button is enabled
+      for (let i = 0; i < 4; i++) {
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+      }
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('Too many requests');
+      expect(json).toContain('Resend link');
+      expect(resendBtn.props.disabled).toBe(false);
+
+      // 3. Another kind of error (500) is NOT removed when timers advance
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ error: { code: 'INTERNAL', message: 'Internal server error' } }),
+      });
+
+      await act(async () => {
+        resendBtn.props.onPress();
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('An unexpected error occurred. Please try again later.');
+
+      for (let i = 0; i < 5; i++) {
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+      }
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('An unexpected error occurred. Please try again later.');
+
+      // 4. A second 429 shows the message and countdown again
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '3' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+        }),
+      });
+
+      await act(async () => {
+        resendBtn.props.onPress();
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Too many requests. Please wait 3 seconds before requesting another link.');
+      expect(json).toContain('Resend link in 3s');
+      expect(resendBtn.props.disabled).toBe(true);
+
+      jest.useRealTimers();
+    });
   });
 
   describe('5. VerifyEmailNeededScreen (/verify-email-needed)', () => {
@@ -1442,6 +1631,98 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(mockRouter.push).not.toHaveBeenCalled();
       json = JSON.stringify(activeComponent!.toJSON());
       expect(json).toContain('Request timed out');
+    });
+
+    it('handles 429 cooldown lifecycle: auto-clears message and enables button after cooldown without input', async () => {
+      jest.useFakeTimers();
+      setPendingEmail('verify-cooldown@example.com');
+      mockSearchParams = { email: 'verify-cooldown@example.com' };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '3' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <VerifyEmailNeededScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const sendBtn = activeComponent!.root.findByProps({ testID: 'verify-email-magic-button' });
+
+      await act(async () => {
+        sendBtn.props.onPress();
+      });
+
+      // 1. After 429 with retry-after 3: wait message is visible and button is disabled
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Too many requests. Please wait 3 seconds before trying again.');
+      expect(json).toContain('Try again in 3s');
+      expect(sendBtn.props.disabled).toBe(true);
+
+      // 2. Advance timers past 3 seconds without input event or focus: message is gone and button is enabled
+      for (let i = 0; i < 4; i++) {
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+      }
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('Too many requests');
+      expect(json).toContain('Email me a sign-in link');
+      expect(sendBtn.props.disabled).toBe(false);
+
+      // 3. Another kind of error (500) is NOT removed when timers advance
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ error: { code: 'INTERNAL', message: 'Internal server error' } }),
+      });
+
+      await act(async () => {
+        sendBtn.props.onPress();
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('An unexpected error occurred. Please try again later.');
+
+      for (let i = 0; i < 5; i++) {
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+      }
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('An unexpected error occurred. Please try again later.');
+
+      // 4. A second 429 shows the message and countdown again
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '3' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+        }),
+      });
+
+      await act(async () => {
+        sendBtn.props.onPress();
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Too many requests. Please wait 3 seconds before trying again.');
+      expect(json).toContain('Try again in 3s');
+      expect(sendBtn.props.disabled).toBe(true);
+
+      jest.useRealTimers();
     });
   });
 
@@ -2216,6 +2497,102 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         pathname: '/check-email',
         params: { context: 'reset' },
       });
+    });
+
+    it('handles 429 cooldown lifecycle on request flow: auto-clears message and enables button after cooldown without input', async () => {
+      jest.useFakeTimers();
+      mockSearchParams = {};
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '3' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <ResetScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const emailInput = activeComponent!.root.findByProps({ testID: 'reset-request-email-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'reset-request-submit-button' });
+
+      await act(async () => {
+        emailInput.props.onChangeText('reset-cooldown@example.com');
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      // 1. After 429 with retry-after 3: wait message is visible and button is disabled
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Too many requests. Please wait 3 seconds before trying again.');
+      expect(json).toContain('Try again in 3s');
+      expect(submitBtn.props.disabled).toBe(true);
+
+      // 2. Advance timers past 3 seconds without input event or focus: message is gone and button is enabled
+      for (let i = 0; i < 4; i++) {
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+      }
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('Too many requests');
+      expect(json).toContain('Send reset link');
+      expect(submitBtn.props.disabled).toBe(false);
+
+      // 3. Another kind of error (500) is NOT removed when timers advance
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ error: { code: 'INTERNAL', message: 'Internal server error' } }),
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('An unexpected error occurred. Please try again later.');
+
+      for (let i = 0; i < 5; i++) {
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+      }
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('An unexpected error occurred. Please try again later.');
+
+      // 4. A second 429 shows the message and countdown again
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '3' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+        }),
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Too many requests. Please wait 3 seconds before trying again.');
+      expect(json).toContain('Try again in 3s');
+      expect(submitBtn.props.disabled).toBe(true);
+
+      jest.useRealTimers();
     });
 
     it('renders InvalidLink component when token param is invalid format or array', async () => {

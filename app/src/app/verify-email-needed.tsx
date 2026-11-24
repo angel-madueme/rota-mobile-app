@@ -43,6 +43,13 @@ export default function VerifyEmailNeededScreen() {
     return () => clearTimeout(timer);
   }, [cooldown]);
 
+  // Derived rate-limit message: shown strictly while cooldown > 0, auto-clearing when cooldown hits 0
+  const rateLimitMsg =
+    cooldown > 0
+      ? `Too many requests. Please wait ${formatRetryAfter(cooldown)} before trying again.`
+      : null;
+  const displayError = rateLimitMsg ?? errorMsg;
+
   const handleRequestMagicLink = async () => {
     if (!email || loading || cooldown > 0) return;
 
@@ -64,7 +71,7 @@ export default function VerifyEmailNeededScreen() {
         if (err.status === 429) {
           const waitTime = err.retryAfter ?? 60;
           setCooldown(waitTime);
-          setErrorMsg(`Too many requests. Please wait ${formatRetryAfter(waitTime)} before trying again.`);
+          setErrorMsg(null);
         } else if (err.status === 503) {
           setErrorMsg('Service temporarily unavailable. Please try again.');
         } else if (err.status === 500) {
@@ -144,9 +151,9 @@ export default function VerifyEmailNeededScreen() {
       </View>
 
       {/* Dynamic error alert */}
-      {errorMsg && (
+      {displayError && (
         <View style={styles.alertWrapper}>
-          <Alert tone="error" title={errorMsg} onClose={() => setErrorMsg(null)} />
+          <Alert tone="error" title={displayError} onClose={() => setErrorMsg(null)} />
         </View>
       )}
 

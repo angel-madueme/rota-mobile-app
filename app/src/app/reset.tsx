@@ -138,6 +138,13 @@ export default function ResetScreen() {
     return () => clearTimeout(timer);
   }, [requestCooldown]);
 
+  // Derived rate-limit message: shown strictly while requestCooldown > 0, auto-clearing when requestCooldown hits 0
+  const requestRateLimitMsg =
+    requestCooldown > 0
+      ? `Too many requests. Please wait ${formatRetryAfter(requestCooldown)} before trying again.`
+      : null;
+  const displayRequestError = requestRateLimitMsg ?? requestError;
+
   // Pre-flight check and token stripping
   useEffect(() => {
     const parsed = parseTokenParam(params.token);
@@ -203,7 +210,7 @@ export default function ResetScreen() {
         if (err.status === 429) {
           const waitTime = err.retryAfter ?? 60;
           setRequestCooldown(waitTime);
-          setRequestError(`Too many requests. Please wait ${formatRetryAfter(waitTime)} before trying again.`);
+          setRequestError(null);
         } else if (err.status === 503) {
           setRequestError('Service temporarily unavailable. Please try again.');
         } else if (err.status === 500) {
@@ -455,12 +462,12 @@ export default function ResetScreen() {
           </View>
         )}
 
-        {requestError && (
+        {displayRequestError && (
           <View style={styles.alertWrapper}>
             <Alert
               testID="reset-request-error-alert"
               tone="error"
-              title={requestError}
+              title={displayRequestError}
               onClose={() => setRequestError(null)}
             />
           </View>

@@ -22,8 +22,6 @@ Status: Closed (pending Angel's sign-off)
 - **FR-SYS-08**: Sentry error reporting on server and app (`docs/PRD.md:821`: "Sentry runs on the server and in the app, tagged with release and environment") is deferred to Milestone 7 hardening (`docs/PRD.md:1051`: Milestone 7 Definition of Done).
 
 ## Still Open
-- Route-table Zod test walking the Express router to statically assert schema attachment on every route (`FR-SEC-03`).
 - EAS preview build standalone APK checks: cold start from a killed app, deep link token surviving cold start, and native splash/icon with the real logo.
 - Large-font accessibility layout verification on onboarding titles at 1.15 and 1.3 font scales.
 - Intermittent 500 error on simultaneous magic-link redemption with unknown cause.
-- Four auth screens (`check-email.tsx`, `reset.tsx`, `signup.tsx`, and `verify-email-needed.tsx`) keep a rate limit message after the wait ends (magic.tsx has no wait timer, so it is not affected).
