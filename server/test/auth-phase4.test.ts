@@ -14,7 +14,7 @@ import { hashPassword } from '../src/lib/password.js';
 import { createLogger, REDACTED_PATHS, sanitizeUrl } from '../src/lib/logger.js';
 import { errorHandler } from '../src/middleware/errorHandler.js';
 import { requestIdMiddleware } from '../src/middleware/requestId.js';
-import { generalIpRateLimit } from '../src/middleware/rateLimit.js';
+import { generalIpRateLimit, LOGIN_RATE_LIMIT_WINDOW_SECONDS } from '../src/middleware/rateLimit.js';
 
 describe('Auth Phase 4: Login, Magic Links & Session Issuance Tests', () => {
   const db = getGlobal('write');
@@ -976,6 +976,67 @@ describe('Auth Phase 4: Login, Magic Links & Session Issuance Tests', () => {
       expect(res.body.data.user.email).toBe(email);
     } finally {
       delSpy.mockRestore();
+      await redis.del(...keysToCleanup);
+    }
+  });
+
+  // 12c. Login rate limit window is 600 seconds (10 minutes) (Decision 0033)
+  it('proves login rate limit window is 600 seconds (10 minutes): verifies Redis TTLs for email and IP keys and Retry-After header', async () => {
+    const app = createTestApp();
+    const email = `test-p4-window-${Date.now()}-${nanoid(6)}@example.com`.toLowerCase();
+    const uniqueOctet = Math.floor(Math.random() * 200) + 10;
+    const clientIp = `198.51.${uniqueOctet}.${Math.floor(Math.random() * 200) + 10}`;
+    const xff = `${clientIp}, 162.158.1.1, 10.0.1.2`;
+
+    const emailKey = `ratelimit:id:login:${email}`;
+    const ipKey = `ratelimit:ip:login:${clientIp}`;
+    const keysToCleanup = [emailKey, ipKey];
+
+    // Ensure clean state before starting
+    await redis.del(...keysToCleanup);
+
+    try {
+      // 1. One failed login for test email
+      const res1 = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', xff)
+        .send({ email, password: 'WrongPassword123!' });
+      expect(res1.status).toBe(401);
+
+      // 2. Read TTL of key ratelimit:id:login:<normalizedEmail> and assert it is between 590 and 600
+      const emailTtl = await redis.ttl(emailKey);
+      expect(emailTtl).toBeGreaterThanOrEqual(590);
+      expect(emailTtl).toBeLessThanOrEqual(600);
+
+      // 3. Read TTL of key ratelimit:ip:login:<ip> and assert it is between 590 and 600
+      const ipTtl = await redis.ttl(ipKey);
+      expect(ipTtl).toBeGreaterThanOrEqual(590);
+      expect(ipTtl).toBeLessThanOrEqual(600);
+
+      // 4. Send attempts 2 to 5 with wrong password (email limit is 5 failed attempts)
+      for (let i = 2; i <= 5; i++) {
+        const res = await request(app)
+          .post('/api/v1/auth/login')
+          .set('X-Forwarded-For', xff)
+          .send({ email, password: 'WrongPassword123!' });
+        expect(res.status).toBe(401);
+      }
+
+      // 5. 6th attempt hits 429 RATE_LIMITED
+      const res6 = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', xff)
+        .send({ email, password: 'WrongPassword123!' });
+
+      expect(res6.status).toBe(429);
+      expect(res6.body.error.code).toBe('RATE_LIMITED');
+
+      // 6. Assert Retry-After header is 600 or less
+      const retryAfter = Number(res6.header['retry-after']);
+      expect(retryAfter).toBeGreaterThan(0);
+      expect(retryAfter).toBeLessThanOrEqual(LOGIN_RATE_LIMIT_WINDOW_SECONDS);
+      expect(LOGIN_RATE_LIMIT_WINDOW_SECONDS).toBe(600);
+    } finally {
       await redis.del(...keysToCleanup);
     }
   });
