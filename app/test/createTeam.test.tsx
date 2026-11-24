@@ -77,6 +77,11 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
     mockSecureStorage.clear();
     queryClient.clear();
 
+    jest.spyOn(apiClient, 'get').mockResolvedValue({
+      user: { id: 'usr_owner_123', email: 'owner@example.com', emailVerifiedAt: null, createdAt: '' },
+      memberships: [],
+    });
+
     await act(async () => {
       useAuthStore.setState({
         status: 'signedIn',
@@ -94,6 +99,9 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       });
       activeComponent = undefined;
     }
+    queryClient.clear();
+    jest.clearAllTimers();
+    jest.useRealTimers();
   });
 
   describe('1. Name Validation & Error Display', () => {
@@ -430,6 +438,48 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
         'Unable to connect to server. Please check your internet connection.',
       );
     });
+
+    it('handles 401 response on create team without displaying local form alert (delegates to auth flow)', async () => {
+      jest.spyOn(apiClient, 'post').mockRejectedValueOnce(
+        new ApiError({
+          code: 'UNAUTHENTICATED',
+          message: 'Access token expired or invalid',
+          status: 401,
+        }),
+      );
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      await act(async () => {
+        nameInput.props.onChangeText('Acme Corp');
+      });
+
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
+      let caughtError: unknown;
+      await act(async () => {
+        try {
+          await submitBtn.props.onPress();
+        } catch (e) {
+          caughtError = e;
+        }
+      });
+
+      expect(caughtError).toBeInstanceOf(ApiError);
+      expect((caughtError as ApiError).status).toBe(401);
+
+      // No local error alert displayed; 401 is rethrown for apiClient/root auth flow
+      const alerts = activeComponent!.root.findAllByProps({ testID: 'create-team-alert' });
+      expect(alerts.length).toBe(0);
+      const updatedInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      expect(updatedInput.props.error).toBeNull();
+    });
   });
 
   describe('6. Post-Auth Team Routing', () => {
@@ -526,6 +576,10 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       });
 
       expect(mockRouter.replace).toHaveBeenCalledWith('/create-team');
+      await act(async () => {
+        activeComponent?.unmount();
+      });
+      activeComponent = undefined;
       jest.useRealTimers();
     });
 
@@ -557,6 +611,99 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
 
       expect(mockRouter.replace).toHaveBeenCalledWith('/home');
       expect(useAuthStore.getState().activeTeamId).toBe('team_beta');
+      await act(async () => {
+        activeComponent?.unmount();
+      });
+      activeComponent = undefined;
+      jest.useRealTimers();
+    });
+
+    it('renders splash screen while /me query is loading (never flashes wrong screen)', async () => {
+      jest.useFakeTimers();
+      // Simulate /me query loading (no query data set, default initial state)
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <IndexScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const splash = activeComponent!.root.findByProps({ testID: 'auth-gate-splash' });
+      expect(splash).toBeDefined();
+      expect(mockRouter.replace).not.toHaveBeenCalled();
+      await act(async () => {
+        activeComponent?.unmount();
+      });
+      activeComponent = undefined;
+      jest.useRealTimers();
+    });
+
+    it('clears /me query cache on logout so a second user signing in never sees first user team', async () => {
+      // User 1 signs in and caches their team in queryClient
+      queryClient.setQueryData(ME_QUERY_KEY, {
+        user: { id: 'usr_user_1', email: 'user1@example.com' },
+        memberships: [
+          {
+            id: 'mem_1',
+            teamId: 'team_user_1',
+            role: 'OWNER',
+            team: { id: 'team_user_1', name: 'User 1 Bakery', timeZone: 'UTC', status: 'ACTIVE' },
+          },
+        ],
+      });
+      useAuthStore.setState({
+        status: 'signedIn',
+        user: { id: 'usr_user_1', email: 'user1@example.com' },
+        activeTeamId: 'team_user_1',
+      });
+
+      // Verify User 1 data is in query cache and store
+      expect(queryClient.getQueryData(ME_QUERY_KEY)).toBeDefined();
+      expect(useAuthStore.getState().activeTeamId).toBe('team_user_1');
+
+      // User 1 logs out
+      await act(async () => {
+        await useAuthStore.getState().logout();
+      });
+
+      // QueryClient is wiped and activeTeamId reset to null
+      expect(queryClient.getQueryData(ME_QUERY_KEY)).toBeUndefined();
+      expect(useAuthStore.getState().activeTeamId).toBeNull();
+      expect(useAuthStore.getState().status).toBe('signedOut');
+
+      // User 2 signs in with no team memberships
+      queryClient.setQueryData(ME_QUERY_KEY, {
+        user: { id: 'usr_user_2', email: 'user2@example.com' },
+        memberships: [],
+      });
+      useAuthStore.setState({
+        status: 'signedIn',
+        user: { id: 'usr_user_2', email: 'user2@example.com' },
+        activeTeamId: null,
+      });
+
+      // Render IndexScreen for User 2
+      jest.useFakeTimers();
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <IndexScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+
+      // User 2 is routed to /create-team and never sees User 1's team
+      expect(mockRouter.replace).toHaveBeenCalledWith('/create-team');
+      expect(useAuthStore.getState().activeTeamId).toBeNull();
+      await act(async () => {
+        activeComponent?.unmount();
+      });
+      activeComponent = undefined;
       jest.useRealTimers();
     });
   });
