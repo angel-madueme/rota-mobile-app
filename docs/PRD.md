@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.12 (audited against Spikes S1–S4, M0 deploy results, preview build retest, and decision records 0001–0023, see Appendix C) |
+| Version | 1.7 (audited against Spikes S1–S4, M0 deploy results, preview build retest, and decision records 0001–0023, see Appendix C) |
 | Owner | Angel |
 | Project | Rota mobile app |
 | Repo | `rota-mobile-app` (monorepo) |
