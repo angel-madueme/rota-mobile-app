@@ -16,6 +16,12 @@ enum TeamStatus {
   RESTRICTED
 }
 
+enum Role {
+  OWNER
+  MANAGER
+  STAFF
+}
+
 enum OneTimeTokenType {
   MAGIC
   RESET
@@ -27,9 +33,12 @@ model Team {
   name       String
   timeZone   String     @map("time_zone")
   ownerId    String     @map("owner_id")
-  status     TeamStatus @default(PENDING_PAYMENT)
+  status     TeamStatus @default(ACTIVE)
   shardIndex Int        @map("shard_index")
   createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamp(3)
+
+  memberships Membership[]
+  invites     Invite[]
 
   @@index([ownerId])
   @@map("teams")
@@ -44,6 +53,7 @@ model User {
 
   sessions        AuthSession[]
   oneTimeTokens   OneTimeToken[]
+  memberships     Membership[]
 
   @@map("users")
 }
@@ -88,4 +98,36 @@ model OneTimeToken {
 
   @@index([userId])
   @@map("one_time_tokens")
+}
+
+model Membership {
+  id        String   @id
+  teamId    String   @map("team_id")
+  userId    String   @map("user_id")
+  role      Role
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(3)
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+model Invite {
+  id         String    @id
+  teamId     String    @map("team_id")
+  email      String
+  role       Role
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamp(3)
+  acceptedAt DateTime? @map("accepted_at") @db.Timestamp(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamp(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamp(3)
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, email])
+  @@map("invites")
 }
