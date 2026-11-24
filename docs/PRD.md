@@ -1056,7 +1056,7 @@ Each milestone ends with a **Definition of Done**. Work in thin vertical slices.
 - **M1 Gate**: Revisit email transport due to Render free SMTP port blocks (25, 465, 587) (email transport was revisited. Brevo SMTP over port 2525 delivers from Render free (decision record 0021), and a real verification email from the live server reached an inbox on 2026-10-28 from a free Gmail sender address (decision record 0023)); visible "Open Rota" fallback button and 2-second delayed notice on landing page verified on physical device (decision records 0017, 0018, 0023).
 - **M4 Gate**: Implement plan for sleeping server in-process background workers and cron (evaluating external keep-alive ping, paid tier, or wake catch-up job); evaluate persistent Redis for BullMQ jobs due to Render Key Value being in-memory only (decision record 0018).
 - **M5 Gate**: Revisit Flutterwave webhook arrival at a sleeping server, relying on provider retries, idempotency, and reconciliation sweep on wake (decision record 0018).
-- **M5 Gate**: Switch new teams to PENDING_PAYMENT and enable the team status gate (decision record 0035).
+- **M5 Gate**: Switch new teams to PENDING_PAYMENT and enable the team status gate: flip TEAM_INITIAL_STATUS and reset the teams.status schema default with a new migration (decision record 0035).
 - **M6 Gate**: Create a Neon read replica compute before Milestone 6 and configure its pooled address in `DATABASE_READ_URL`, `SHARD_0_READ_URL`, and `SHARD_1_READ_URL` to prove read routing with separate read clients and read-your-own-writes (FR-SYS-01, FR-SYS-02).
 
 ---

@@ -16,9 +16,10 @@ However, billing is scheduled for Milestone 5 (`FR-BILL-01` through `FR-BILL-08`
 
 ## Why
 - Enables building and fully testing Milestone 2 team creation, team context, role-based authorization, roster viewing, and invites without premature dependency on the payment system.
-- Confines the status change to a single, easily auditable constant so Milestone 5 can activate `PENDING_PAYMENT` with zero schema refactoring.
+- Confines the status change so Milestone 5 can activate `PENDING_PAYMENT` with one constant plus one migration.
 
 ## Consequences
 - Local Prisma schema sets `teams.status` default to `ACTIVE`.
+- The database default for `teams.status` was also set to `ACTIVE` in the Phase 12 migration (`ALTER TABLE "teams" ALTER COLUMN "status" SET DEFAULT 'ACTIVE'`), so Milestone 5 must flip `TEAM_INITIAL_STATUS` AND add a new migration that resets the schema default.
 - `POST /api/v1/teams` creates teams with status `ACTIVE`.
 - Milestone Spike Follow-ups and Gates in `docs/PRD.md` updated with an explicit M5 gate item.
