@@ -7,14 +7,37 @@ interface DiscoveredRoute {
   hasValidationMiddleware: boolean;
 }
 
+interface ExpressRouteLayer {
+  handle?: { toString(): string };
+}
+
+interface ExpressLayer {
+  name?: string;
+  route?: {
+    path: string;
+    methods: Record<string, boolean>;
+    stack: ExpressRouteLayer[];
+  };
+  handle?: {
+    stack?: ExpressLayer[];
+  };
+  regexp: RegExp & { fast_slash?: boolean };
+}
+
+interface ExpressAppWithRouter {
+  _router?: {
+    stack?: ExpressLayer[];
+  };
+}
+
 /**
  * Extracts all registered routes and their middleware from the Express application stack.
  */
-export function extractRoutes(expressApp: any): DiscoveredRoute[] {
+export function extractRoutes(expressApp: unknown): DiscoveredRoute[] {
   const routes: DiscoveredRoute[] = [];
 
-  function cleanPrefix(regexp: RegExp): string {
-    if ((regexp as any).fast_slash) return '';
+  function cleanPrefix(regexp: RegExp & { fast_slash?: boolean }): string {
+    if (regexp.fast_slash) return '';
     const src = regexp.source;
     return src
       .replace(/^\^/, '')
@@ -26,7 +49,7 @@ export function extractRoutes(expressApp: any): DiscoveredRoute[] {
       .replace(/\/+$/, '');
   }
 
-  function walkStack(stack: any[], currentPrefix: string) {
+  function walkStack(stack: ExpressLayer[], currentPrefix: string) {
     for (const layer of stack) {
       if (layer.route) {
         const routePath = (currentPrefix + layer.route.path).replace(/\/+/g, '/').replace(/\/$/, '') || '/';
@@ -34,7 +57,7 @@ export function extractRoutes(expressApp: any): DiscoveredRoute[] {
           .filter((m) => layer.route.methods[m])
           .map((m) => m.toUpperCase());
 
-        const hasValidationMiddleware = layer.route.stack.some((handlerLayer: any) => {
+        const hasValidationMiddleware = layer.route.stack.some((handlerLayer: ExpressRouteLayer) => {
           const fnStr = handlerLayer.handle ? handlerLayer.handle.toString() : '';
           return fnStr.includes('safeParse') || fnStr.includes('VALIDATION_ERROR');
         });
@@ -53,8 +76,9 @@ export function extractRoutes(expressApp: any): DiscoveredRoute[] {
     }
   }
 
-  if (expressApp._router && Array.isArray(expressApp._router.stack)) {
-    walkStack(expressApp._router.stack, '');
+  const typedApp = expressApp as ExpressAppWithRouter;
+  if (typedApp._router && Array.isArray(typedApp._router.stack)) {
+    walkStack(typedApp._router.stack, '');
   }
 
   return routes;
