@@ -34,6 +34,7 @@ export default function CheckEmailScreen() {
   const [resending, setResending] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const [cooldown, setCooldown] = useState(0);
+  const [isRateLimited, setIsRateLimited] = useState(false);
 
   const wakingServer = useServerWakeNotice(resending);
 
@@ -45,6 +46,16 @@ export default function CheckEmailScreen() {
     }, 1000);
     return () => clearTimeout(timer);
   }, [cooldown]);
+
+  // Derived rate-limit feedback: active strictly while cooldown > 0 after a 429 response
+  const rateLimitFeedback: { tone: 'error'; message: string } | null =
+    cooldown > 0 && isRateLimited
+      ? {
+          tone: 'error',
+          message: `Too many requests. Please wait ${formatRetryAfter(cooldown)} before requesting another link.`,
+        }
+      : null;
+  const displayFeedback = rateLimitFeedback ?? feedback;
 
   const handleResend = async () => {
     if (!email || resending || cooldown > 0) return;
@@ -65,6 +76,7 @@ export default function CheckEmailScreen() {
         });
       }
 
+      setIsRateLimited(false);
       setCooldown(60);
       setFeedback({
         tone: 'success',
@@ -75,27 +87,29 @@ export default function CheckEmailScreen() {
         if (err.status === 429) {
           const waitTime = err.retryAfter ?? 60;
           setCooldown(waitTime);
-          setFeedback({
-            tone: 'error',
-            message: `Too many requests. Please wait ${formatRetryAfter(waitTime)} before requesting another link.`,
-          });
+          setIsRateLimited(true);
+          setFeedback(null);
         } else if (err.status === 503) {
+          setIsRateLimited(false);
           setFeedback({
             tone: 'error',
             message: 'Service temporarily unavailable. Please try again later.',
           });
         } else if (err.status === 500) {
+          setIsRateLimited(false);
           setFeedback({
             tone: 'error',
             message: 'An unexpected error occurred. Please try again later.',
           });
         } else {
+          setIsRateLimited(false);
           setFeedback({
             tone: 'error',
             message: err.message || 'Failed to resend link. Please try again.',
           });
         }
       } else {
+        setIsRateLimited(false);
         const isTimeout =
           err instanceof Error &&
           (err.name === 'AbortError' || err.message.toLowerCase().includes('time'));
@@ -153,12 +167,15 @@ export default function CheckEmailScreen() {
       )}
 
       {/* Result feedback */}
-      {feedback && (
+      {displayFeedback && (
         <View style={styles.alertWrapper}>
           <Alert
-            tone={feedback.tone}
-            title={feedback.message}
-            onClose={() => setFeedback(null)}
+            tone={displayFeedback.tone}
+            title={displayFeedback.message}
+            onClose={() => {
+              setFeedback(null);
+              setIsRateLimited(false);
+            }}
           />
         </View>
       )}

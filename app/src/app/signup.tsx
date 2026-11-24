@@ -49,13 +49,20 @@ export default function SignUpScreen() {
     const timer = setTimeout(() => {
       setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
-    return () => clearInterval(timer);
+    return () => clearTimeout(timer);
   }, [cooldown]);
 
   const emailValid = /^\S+@\S+\.\S+$/.test(email.trim());
   const showPasswordRules = passwordFocused || password.length > 0;
   const passwordRules = validatePasswordRules(password);
   const passwordValid = isPasswordValid(password);
+
+  // Derived rate-limit message: shown strictly while cooldown > 0, auto-clearing when cooldown hits 0
+  const rateLimitMsg =
+    cooldown > 0
+      ? `Too many requests. Please wait ${formatRetryAfter(cooldown)} before trying again.`
+      : null;
+  const displayError = rateLimitMsg ?? errorMsg;
 
   const handleSignUp = async () => {
     if (!emailValid || !passwordValid || loading || cooldown > 0) {
@@ -91,7 +98,7 @@ export default function SignUpScreen() {
         if (err.status === 429) {
           const waitTime = err.retryAfter ?? 60;
           setCooldown(waitTime);
-          setErrorMsg(`Too many requests. Please wait ${formatRetryAfter(waitTime)} before trying again.`);
+          setErrorMsg(null);
         } else if (err.status === 503) {
           setErrorMsg('Service temporarily unavailable. Please try again.');
         } else if (err.status === 500) {
@@ -177,12 +184,12 @@ export default function SignUpScreen() {
       )}
 
       {/* Error alert */}
-      {errorMsg && (
+      {displayError && (
         <View style={styles.alertWrapper}>
           <Alert
             testID="signup-error-alert"
             tone="error"
-            title={errorMsg}
+            title={displayError}
             onClose={() => setErrorMsg(null)}
           />
         </View>
