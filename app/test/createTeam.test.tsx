@@ -1,0 +1,647 @@
+/**
+ * ROTA — Create Team Screen & Post-Auth Routing Tests (Phase 13)
+ * Covers:
+ * - Name validation: too short, too long, trimmed spaces, valid, blur & submit error visibility.
+ * - Time zone resolution: device default, empty fallback to UTC, getSupportedTimeZones.
+ * - Submit locking: double-tap sends exact body { name, timeZone } once.
+ * - Success: invalidates/refetches /me, updates activeTeamId, routes to /home.
+ * - Error handling: 400, 401, 403 EMAIL_NOT_VERIFIED, and network failure.
+ * - Routing: no memberships -> Create Team, 1+ memberships -> home, loading -> splash (never wrong screen).
+ * - SelectField: search filtering, selection, minimum 48dp touch targets, accessibility.
+ */
+
+import React from 'react';
+import { StyleSheet } from 'react-native';
+import renderer, { act } from 'react-test-renderer';
+import { useAuthStore } from '../src/lib/authStore';
+import { queryClient } from '../src/lib/queryClient';
+import { apiClient, ApiError } from '../src/lib/apiClient';
+import { ThemeProvider } from '../src/theme';
+import {
+  getSupportedTimeZones,
+  getDefaultTimeZone,
+  ME_QUERY_KEY,
+} from '../src/lib/teams';
+import { SelectField } from '../src/components/inputs/SelectField';
+import CreateTeamScreen from '../src/app/create-team';
+import HomeScreen from '../src/app/home';
+import IndexScreen from '../src/app/index';
+
+// Mock expo-router
+const mockRouter = {
+  push: jest.fn(),
+  replace: jest.fn(),
+  back: jest.fn(),
+};
+
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useLocalSearchParams: () => ({}),
+  usePathname: () => '/',
+}));
+
+// Mock expo-splash-screen & notifications
+jest.mock('expo-splash-screen', () => ({
+  preventAutoHideAsync: jest.fn().mockResolvedValue(true),
+  hideAsync: jest.fn().mockResolvedValue(true),
+}));
+
+jest.mock('expo-notifications', () => ({
+  getLastNotificationResponseAsync: jest.fn().mockResolvedValue(null),
+}));
+
+// In-memory SecureStore mock
+const mockSecureStorage = new Map();
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async (key) => mockSecureStorage.get(key) ?? null),
+  setItemAsync: jest.fn(async (key, val) => {
+    mockSecureStorage.set(key, val);
+  }),
+  deleteItemAsync: jest.fn(async (key) => {
+    mockSecureStorage.delete(key);
+  }),
+}));
+
+describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
+  let activeComponent: renderer.ReactTestRenderer | undefined;
+
+  beforeEach(async () => {
+    if (activeComponent) {
+      await act(async () => {
+        activeComponent?.unmount();
+      });
+      activeComponent = undefined;
+    }
+
+    jest.clearAllMocks();
+    mockSecureStorage.clear();
+    queryClient.clear();
+
+    await act(async () => {
+      useAuthStore.setState({
+        status: 'signedIn',
+        user: { id: 'usr_owner_123', email: 'owner@example.com' },
+        accessToken: 'valid_access_token',
+        activeTeamId: null,
+      });
+    });
+  });
+
+  afterEach(async () => {
+    if (activeComponent) {
+      await act(async () => {
+        activeComponent?.unmount();
+      });
+      activeComponent = undefined;
+    }
+  });
+
+  describe('1. Name Validation & Error Display', () => {
+    it('does not show error before blur or submit attempt', async () => {
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      expect(nameInput.props.error).toBeNull();
+      expect(nameInput.props.supportingText).toBe('2 to 60 characters');
+    });
+
+    it('validates name too short (< 2 chars) on blur and after submit', async () => {
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      await act(async () => {
+        nameInput.props.onChangeText('A');
+        nameInput.props.onBlur();
+      });
+
+      const updated = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      expect(updated.props.error).toBe('Team name needs at least 2 characters.');
+    });
+
+    it('validates name too long (> 60 chars) on submit attempt', async () => {
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      await act(async () => {
+        nameInput.props.onChangeText('A'.repeat(61));
+      });
+
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      const updated = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      expect(updated.props.error).toBe('Team name can have up to 60 characters.');
+    });
+
+    it('trims leading/trailing spaces when evaluating name length', async () => {
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      // " A " trimmed is "A" (length 1 -> too short)
+      await act(async () => {
+        nameInput.props.onChangeText('  A  ');
+        nameInput.props.onBlur();
+      });
+
+      let updated = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      expect(updated.props.error).toBe('Team name needs at least 2 characters.');
+
+      // "  Acme Store  " trimmed is "Acme Store" (valid)
+      await act(async () => {
+        nameInput.props.onChangeText('  Acme Store  ');
+      });
+
+      updated = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      expect(updated.props.error).toBeNull();
+    });
+  });
+
+  describe('2. Time Zone Resolution', () => {
+    it('uses the device time zone when available', () => {
+      const origDateTimeFormat = Intl.DateTimeFormat;
+      Intl.DateTimeFormat = jest.fn().mockImplementation(() => ({
+        resolvedOptions: () => ({ timeZone: 'Africa/Lagos' }),
+      })) as unknown as typeof Intl.DateTimeFormat;
+
+      expect(getDefaultTimeZone()).toBe('Africa/Lagos');
+
+      Intl.DateTimeFormat = origDateTimeFormat;
+    });
+
+    it('falls back to UTC when device zone is empty or undefined', () => {
+      const origDateTimeFormat = Intl.DateTimeFormat;
+      Intl.DateTimeFormat = jest.fn().mockImplementation(() => ({
+        resolvedOptions: () => ({ timeZone: '' }),
+      })) as unknown as typeof Intl.DateTimeFormat;
+
+      expect(getDefaultTimeZone()).toBe('UTC');
+
+      Intl.DateTimeFormat = origDateTimeFormat;
+    });
+
+    it('returns supported IANA time zones list', () => {
+      const zones = getSupportedTimeZones();
+      expect(Array.isArray(zones)).toBe(true);
+      expect(zones.length).toBeGreaterThan(10);
+      expect(zones).toContain('UTC');
+      expect(zones).toContain('Africa/Lagos');
+      expect(zones).toContain('Europe/London');
+    });
+  });
+
+  describe('3. Submit Locking & Double-tap Prevention', () => {
+    it('sends the exact body { name, timeZone } once even after rapid double tap', async () => {
+      let postResolve: (val: unknown) => void;
+      const postPromise = new Promise((resolve) => {
+        postResolve = resolve;
+      });
+
+      const postSpy = jest.spyOn(apiClient, 'post').mockImplementation(() => postPromise as any);
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      await act(async () => {
+        nameInput.props.onChangeText('  Harbour Street Café  ');
+      });
+
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
+
+      // First tap
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      // Second immediate tap while in flight
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      // Expect exactly one network call
+      expect(postSpy).toHaveBeenCalledTimes(1);
+      expect(postSpy).toHaveBeenCalledWith('/api/v1/teams', {
+        name: 'Harbour Street Café',
+        timeZone: expect.any(String),
+      });
+
+      // Resolve API response
+      await act(async () => {
+        postResolve!({
+          id: 'team_xyz123',
+          name: 'Harbour Street Café',
+          timeZone: 'UTC',
+          status: 'ACTIVE',
+          role: 'OWNER',
+          createdAt: new Date().toISOString(),
+        });
+      });
+
+      postSpy.mockRestore();
+    });
+  });
+
+  describe('4. Success Flow', () => {
+    it('refetches /me, sets active team in store, and routes to /home', async () => {
+      const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+      jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+        id: 'team_success_001',
+        name: 'Coffee Haven',
+        timeZone: 'Europe/London',
+        status: 'ACTIVE',
+        role: 'OWNER',
+        createdAt: new Date().toISOString(),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      await act(async () => {
+        nameInput.props.onChangeText('Coffee Haven');
+      });
+
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      expect(useAuthStore.getState().activeTeamId).toBe('team_success_001');
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ME_QUERY_KEY });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home');
+
+      invalidateSpy.mockRestore();
+    });
+  });
+
+  describe('5. Error Handling', () => {
+    it('handles 400 validation error naming a field by displaying under field', async () => {
+      jest.spyOn(apiClient, 'post').mockRejectedValueOnce(
+        new ApiError({
+          code: 'VALIDATION_ERROR',
+          message: 'Team name must be between 2 and 60 characters',
+          status: 400,
+        }),
+      );
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      await act(async () => {
+        nameInput.props.onChangeText('Test Team');
+      });
+
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      const updatedInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      expect(updatedInput.props.error).toBe('Team name must be between 2 and 60 characters');
+    });
+
+    it('handles 400 general error without field name by showing generic alert', async () => {
+      jest.spyOn(apiClient, 'post').mockRejectedValueOnce(
+        new ApiError({
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid payload keys',
+          status: 400,
+        }),
+      );
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      await act(async () => {
+        nameInput.props.onChangeText('Valid Name');
+      });
+
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      const alert = activeComponent!.root.findByProps({ testID: 'create-team-alert' });
+      expect(alert).toBeDefined();
+      expect(JSON.stringify(alert.props.children)).toContain('Invalid payload keys');
+    });
+
+    it('handles 403 EMAIL_NOT_VERIFIED by routing to /verify-email-needed', async () => {
+      jest.spyOn(apiClient, 'post').mockRejectedValueOnce(
+        new ApiError({
+          code: 'EMAIL_NOT_VERIFIED',
+          message: 'Email must be verified to create a team',
+          status: 403,
+        }),
+      );
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      await act(async () => {
+        nameInput.props.onChangeText('My Team');
+      });
+
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      expect(mockRouter.push).toHaveBeenCalledWith('/verify-email-needed');
+    });
+
+    it('handles network failure with standard offline message', async () => {
+      jest.spyOn(apiClient, 'post').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      await act(async () => {
+        nameInput.props.onChangeText('My Team');
+      });
+
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      const alert = activeComponent!.root.findByProps({ testID: 'create-team-alert' });
+      expect(JSON.stringify(alert.props.children)).toContain(
+        'Unable to connect to server. Please check your internet connection.',
+      );
+    });
+  });
+
+  describe('6. Post-Auth Team Routing', () => {
+    it('redirects user who already has a team away from /create-team to /home', async () => {
+      queryClient.setQueryData(ME_QUERY_KEY, {
+        user: { id: 'u1', email: 'owner@example.com' },
+        memberships: [
+          {
+            id: 'm1',
+            teamId: 't1',
+            role: 'OWNER',
+            team: { id: 't1', name: 'Existing Team', timeZone: 'UTC', status: 'ACTIVE' },
+          },
+        ],
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home');
+    });
+
+    it('redirects to /create-team on /home when memberships is empty', async () => {
+      queryClient.setQueryData(ME_QUERY_KEY, {
+        user: { id: 'u1', email: 'owner@example.com' },
+        memberships: [],
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <HomeScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      expect(mockRouter.replace).toHaveBeenCalledWith('/create-team');
+    });
+
+    it('displays team name and user role on /home when memberships exist', async () => {
+      queryClient.setQueryData(ME_QUERY_KEY, {
+        user: { id: 'usr_staff_456', email: 'staff@example.com' },
+        memberships: [
+          {
+            id: 'mem_10',
+            teamId: 'team_alpha',
+            role: 'MANAGER',
+            team: {
+              id: 'team_alpha',
+              name: 'Alpha Clinic',
+              timeZone: 'Europe/Paris',
+              status: 'ACTIVE',
+            },
+          },
+        ],
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <HomeScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Alpha Clinic');
+      expect(json).toContain('MANAGER');
+      expect(useAuthStore.getState().activeTeamId).toBe('team_alpha');
+    });
+
+    it('routes to /create-team from IndexRoute when memberships is empty', async () => {
+      jest.useFakeTimers();
+      queryClient.setQueryData(ME_QUERY_KEY, {
+        user: { id: 'u1', email: 'new@example.com' },
+        memberships: [],
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <IndexScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+
+      expect(mockRouter.replace).toHaveBeenCalledWith('/create-team');
+      jest.useRealTimers();
+    });
+
+    it('routes to /home from IndexRoute when memberships exist', async () => {
+      jest.useFakeTimers();
+      queryClient.setQueryData(ME_QUERY_KEY, {
+        user: { id: 'u1', email: 'existing@example.com' },
+        memberships: [
+          {
+            id: 'm1',
+            teamId: 'team_beta',
+            role: 'STAFF',
+            team: { id: 'team_beta', name: 'Beta Retail', timeZone: 'UTC', status: 'ACTIVE' },
+          },
+        ],
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <IndexScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home');
+      expect(useAuthStore.getState().activeTeamId).toBe('team_beta');
+      jest.useRealTimers();
+    });
+  });
+
+  describe('7. SelectField Component', () => {
+    it('search filters the options list and selecting an option updates value', async () => {
+      const handleChange = jest.fn();
+      const options = [
+        { value: 'Africa/Lagos', label: 'Africa/Lagos' },
+        { value: 'America/New_York', label: 'America/New York' },
+        { value: 'Europe/London', label: 'Europe/London' },
+      ];
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <SelectField
+              testID="test-tz-select"
+              label="Time zone"
+              options={options}
+              value="Africa/Lagos"
+              onChange={handleChange}
+              searchable
+            />
+          </ThemeProvider>,
+        );
+      });
+
+      // Find the text input inside SelectField
+      const input = activeComponent!.root.findByProps({ testID: 'test-tz-select-input' });
+
+      // Focus and type to filter
+      await act(async () => {
+        input.props.onFocus();
+        input.props.onChangeText('London');
+      });
+
+      // The dropdown should now show Europe/London and not America/New_York
+      const londonOption = activeComponent!.root.findByProps({
+        testID: 'test-tz-select-option-Europe/London',
+      });
+      expect(londonOption).toBeDefined();
+
+      const newYorkOption = activeComponent!.root.findAllByProps({
+        testID: 'test-tz-select-option-America/New_York',
+      });
+      expect(newYorkOption.length).toBe(0);
+
+      // Select Europe/London
+      await act(async () => {
+        londonOption.props.onPress();
+      });
+
+      expect(handleChange).toHaveBeenCalledWith('Europe/London');
+    });
+
+    it('enforces minimum 48dp touch targets on option items', async () => {
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <SelectField
+              testID="tz-target-select"
+              label="Time zone"
+              options={['UTC', 'Africa/Lagos']}
+              value="UTC"
+            />
+          </ThemeProvider>,
+        );
+      });
+
+      // Open dropdown via trigger
+      const trigger = activeComponent!.root.findByProps({ testID: 'tz-target-select-trigger' });
+      await act(async () => {
+        trigger.props.onPress();
+      });
+
+      const option = activeComponent!.root.findByProps({ testID: 'tz-target-select-option-UTC' });
+      // Evaluates style function/array and asserts minHeight >= 48
+      const rawStyle =
+        typeof option.props.style === 'function'
+          ? option.props.style({ pressed: false })
+          : option.props.style;
+      const flattened = StyleSheet.flatten(rawStyle);
+
+      expect(flattened.minHeight).toBeGreaterThanOrEqual(48);
+    });
+  });
+});

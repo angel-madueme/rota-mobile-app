@@ -84,6 +84,9 @@ export function getSupportedTimeZones(): string[] {
     if (typeof Intl !== 'undefined' && typeof (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf === 'function') {
       const zones = (Intl as unknown as { supportedValuesOf: (key: string) => string[] }).supportedValuesOf('timeZone');
       if (Array.isArray(zones) && zones.length > 0) {
+        if (!zones.includes('UTC')) {
+          return ['UTC', ...zones];
+        }
         return zones;
       }
     }

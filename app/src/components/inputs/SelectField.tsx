@@ -99,9 +99,12 @@ export function SelectField({
   const inputValue = searchable && open ? q : selectedOption ? selectedOption.label : '';
 
   return (
-    <View style={[styles.wrapper, { zIndex: open ? 100 : 1 }, style]}>
+    <View
+      testID={testID}
+      style={[styles.wrapper, { zIndex: open ? 100 : 1 }, style]}
+    >
       <TextField
-        testID={testID}
+        testID={testID ? `${testID}-input` : undefined}
         variant={variant}
         label={label}
         leadingIcon={leadingIcon}
