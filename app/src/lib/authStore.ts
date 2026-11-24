@@ -24,6 +24,7 @@ export interface AuthState {
   status: AuthStatus;
   user: AuthUser | null;
   accessToken: string | null;
+  activeTeamId: string | null;
 
   bootstrap: () => Promise<void>;
   setSession: (session: {
@@ -32,6 +33,7 @@ export interface AuthState {
     user: AuthUser;
   }) => Promise<void>;
   setAccessToken: (token: string) => void;
+  setActiveTeamId: (teamId: string | null) => void;
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
   clearSessionLocally: () => Promise<void>;
@@ -41,6 +43,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'loading',
   user: null,
   accessToken: null,
+  activeTeamId: null,
+
+  setActiveTeamId(activeTeamId: string | null) {
+    set({ activeTeamId });
+  },
 
   async bootstrap() {
     set({ status: 'loading' });
@@ -150,6 +157,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       status: 'signedOut',
       user: null,
       accessToken: null,
+      activeTeamId: null,
     });
   },
 }));
