@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.12 (audited against PRD v1.4) |
+| Version | 2.13 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.13 | 2026-11-24 | Added router-walking route-table Zod validation test (FR-SEC-03) and auto-cleared rate limit banner on cooldown expiration across remaining auth screens (check-email, reset, signup, verify-email-needed). |
 | 2.12 | 2026-11-24 | Relaxed milestone exit requirements for personal project: milestones close with a half-page exit note instead of per-requirement evidence matrices; tests, typecheck, and lint stay required (decision record 0034). |
 | 2.11 | 2026-11-24 | Updated login rate limit window from 15 to 10 minutes (600s) and auto-cleared rate limit banner on cooldown expiration in login screen (decision record 0033). |
 | 2.10 | 2026-11-23 | Reset login per-email rate limit counter on successful login so legitimate users are not locked out; added formatRetryAfter pure helper and updated login 429 countdown copy (decision record 0032). |
