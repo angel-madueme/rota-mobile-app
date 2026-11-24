@@ -634,6 +634,112 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(json).toContain('Try again in 9:29');
     });
 
+    it('handles 429 cooldown lifecycle: auto-clears message and enables button after cooldown without input', async () => {
+      jest.useFakeTimers();
+
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '3' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const emailInput = activeComponent!.root.findByProps({ testID: 'login-email-input' });
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'login-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'login-submit-button' });
+
+      await act(async () => {
+        emailInput.props.onChangeText('cooldown@example.com');
+        passwordInput.props.onChangeText('Password123');
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      // 1. After a 429 with retry-after 3, the message and the disabled button are visible
+      let json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Too many attempts. Try again in 3 seconds.');
+      expect(json).toContain('Try again in 3s');
+      expect(submitBtn.props.disabled).toBe(true);
+
+      // 2. After advancing the timers past 3 seconds, with NO input event or focus,
+      // the message is gone and the button reads "Log in" and is enabled
+      for (let i = 0; i < 4; i++) {
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+      }
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).not.toContain('Too many attempts');
+      expect(json).toContain('Log in');
+      expect(submitBtn.props.disabled).toBe(false);
+
+      // 3. A 401 wrong password message is not removed by the cooldown ending
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          error: { code: 'UNAUTHENTICATED', message: 'Email or password is incorrect' },
+        }),
+      });
+
+      await act(async () => {
+        passwordInput.props.onChangeText('WrongPassword123');
+      });
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Email or password is incorrect');
+
+      for (let i = 0; i < 5; i++) {
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+      }
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Email or password is incorrect');
+
+      // 4. A second 429 after the first cooldown shows the message again
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '3' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+        }),
+      });
+
+      await act(async () => {
+        passwordInput.props.onChangeText('Password123');
+      });
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Too many attempts. Try again in 3 seconds.');
+      expect(json).toContain('Try again in 3s');
+      expect(submitBtn.props.disabled).toBe(true);
+
+      jest.useRealTimers();
+    });
+
     it('renders Component showcase link on /login when isSpikesEnabled is true', async () => {
       await act(async () => {
         activeComponent = renderer.create(

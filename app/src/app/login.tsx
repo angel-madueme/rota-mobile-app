@@ -67,6 +67,11 @@ export default function LoginScreen() {
 
   const emailValid = /^\S+@\S+\.\S+$/.test(email.trim());
 
+  // Derived rate-limit message: shown strictly while cooldown > 0, auto-clearing when cooldown hits 0
+  const rateLimitMsg =
+    cooldown > 0 ? `Too many attempts. Try again in ${formatRetryAfter(cooldown)}.` : null;
+  const displayError = rateLimitMsg ?? errorMsg;
+
   const handlePasswordLogin = async () => {
     if (!email.trim() || !password || password.length > 128 || loading || cooldown > 0) {
       if (password.length > 128) {
@@ -110,7 +115,7 @@ export default function LoginScreen() {
         } else if (err.status === 429) {
           const waitTime = err.retryAfter ?? 60;
           setCooldown(waitTime);
-          setErrorMsg(`Too many attempts. Try again in ${formatRetryAfter(waitTime)}.`);
+          setErrorMsg(null);
         } else if (err.status === 503) {
           setErrorMsg('Service temporarily unavailable. Please try again later.');
         } else if (err.status === 500) {
@@ -196,12 +201,12 @@ export default function LoginScreen() {
       )}
 
       {/* Error alert */}
-      {errorMsg && (
+      {displayError && (
         <View style={styles.alertWrapper}>
           <Alert
             testID="login-error-alert"
             tone="error"
-            title={errorMsg}
+            title={displayError}
             onClose={() => setErrorMsg(null)}
           />
         </View>
