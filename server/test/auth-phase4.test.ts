@@ -889,8 +889,9 @@ describe('Auth Phase 4: Login, Magic Links & Session Issuance Tests', () => {
     const app = createTestApp();
     const password = 'ValidPassword123!';
     const passwordHash = await hashPassword(password);
-    const uniqueOctet = Math.floor(Math.random() * 200) + 10;
-    const sharedIp = `198.51.${uniqueOctet}.1`;
+    const octet3 = Math.floor(Math.random() * 240) + 10;
+    const octet4 = Math.floor(Math.random() * 240) + 10;
+    const sharedIp = `198.51.${octet3}.${octet4}`;
     const xff = `${sharedIp}, 162.158.1.1, 10.0.1.2`;
 
     const users: Array<{ id: string; email: string }> = [];
@@ -909,6 +910,9 @@ describe('Auth Phase 4: Login, Magic Links & Session Issuance Tests', () => {
         },
       });
     }
+
+    // Clean up every Redis rate limit key this test relies on before starting
+    await redis.del(...keysToCleanup);
 
     try {
       // 1-10: 10 successful logins from the same IP using different accounts
