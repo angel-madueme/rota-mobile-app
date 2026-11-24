@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.10 (audited against PRD v1.11) |
+| Version | 2.10 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
