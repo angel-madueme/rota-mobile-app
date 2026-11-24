@@ -17,6 +17,7 @@ import { Alert } from '../components/feedback/Alert';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { usePendingEmailStore, setPendingEmail } from '../lib/pendingEmailStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
+import { formatRetryAfter } from '../lib/formatRetryAfter';
 
 export default function VerifyEmailNeededScreen() {
   const router = useRouter();
@@ -63,7 +64,7 @@ export default function VerifyEmailNeededScreen() {
         if (err.status === 429) {
           const waitTime = err.retryAfter ?? 60;
           setCooldown(waitTime);
-          setErrorMsg(`Too many requests. Please wait ${waitTime} seconds before trying again.`);
+          setErrorMsg(`Too many requests. Please wait ${formatRetryAfter(waitTime)} before trying again.`);
         } else if (err.status === 503) {
           setErrorMsg('Service temporarily unavailable. Please try again.');
         } else if (err.status === 500) {

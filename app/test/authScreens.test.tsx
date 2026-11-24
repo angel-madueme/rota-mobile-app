@@ -1747,7 +1747,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       const json = JSON.stringify(activeComponent!.toJSON());
       expect(json).toContain('Too many requests');
-      expect(json).toContain('Please wait 60 seconds before trying again.');
+      expect(json).toContain('Please wait 1 minute before trying again.');
       expect(activeComponent!.root.findByProps({ testID: 'magic-retry-button' })).toBeDefined();
     });
 

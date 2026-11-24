@@ -29,6 +29,7 @@ import { useServerWakeNotice } from '../lib/useServerWakeNotice';
 import { useMagicAttemptStore, clearMagicAttempt } from '../lib/magicAttemptStore';
 import { clearPendingEmail } from '../lib/pendingEmailStore';
 import { parseTokenParam } from '../lib/deepLinkParams';
+import { formatRetryAfter } from '../lib/formatRetryAfter';
 
 export default function MagicScreen() {
   const router = useRouter();
@@ -115,7 +116,7 @@ export default function MagicScreen() {
             useMagicAttemptStore.getState().setError({
               status: 429,
               title: 'Too many requests',
-              message: `Please wait ${waitTime} seconds before trying again.`,
+              message: `Please wait ${formatRetryAfter(waitTime)} before trying again.`,
             });
           } else if (err.status === 503) {
             useMagicAttemptStore.getState().setError({
