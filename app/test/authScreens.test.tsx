@@ -631,7 +631,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       const json = JSON.stringify(activeComponent!.toJSON());
       expect(json).toContain('Too many attempts. Try again in 10 minutes.');
-      expect(json).toContain('Try again in 569s');
+      expect(json).toContain('Try again in 9:29');
     });
 
     it('renders Component showcase link on /login when isSpikesEnabled is true', async () => {

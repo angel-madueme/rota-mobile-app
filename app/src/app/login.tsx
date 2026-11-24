@@ -22,6 +22,7 @@ import { useAuthStore } from '../lib/authStore';
 import { setPendingEmail } from '../lib/pendingEmailStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
 import { formatRetryAfter } from '../lib/formatRetryAfter';
+import { formatCountdown } from '../lib/formatCountdown';
 import { isSpikesEnabled } from '../config/env';
 
 export default function LoginScreen() {
@@ -274,7 +275,7 @@ export default function LoginScreen() {
           disabled={isSubmitDisabled}
           onPress={handlePasswordLogin}
         >
-          {cooldown > 0 ? `Try again in ${cooldown}s` : 'Log in'}
+          {cooldown > 0 ? `Try again in ${formatCountdown(cooldown)}` : 'Log in'}
         </Button>
 
         <View style={styles.divider} />
