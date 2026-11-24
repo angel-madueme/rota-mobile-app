@@ -682,3 +682,179 @@ To ensure developers and automated agents reference this contract, it should be 
 3. [`.agents/rules/mobile-app.md`](file:///c:/Users/AngelMadueme/Desktop/Rota-mobile-app/.agents/rules/mobile-app.md): As the source of truth for Phase 10 mobile client screen implementations and TanStack Query API hooks.
 4. [`.agents/rules/backend-architecture.md`](file:///c:/Users/AngelMadueme/Desktop/Rota-mobile-app/.agents/rules/backend-architecture.md): In Section 7 (Errors and Responses) as the baseline for response envelope and error code conventions.
 5. Future `docs/ARCHITECTURE.md`: Under Section 12 (Backend Standard) upon Milestone 7 delivery.
+
+---
+
+## 9. Milestone 2: Teams, Roles & Memberships
+
+### 9.1 Team Context & Authorization Model
+All team-scoped endpoints live strictly under `/api/v1/teams/:teamId/...`. The `teamId` path parameter is the sole source of truth; request bodies are never trusted for team identity.
+
+Every request to a team-scoped route executes the team context pipeline:
+1. `requireAuth`: Validates short-lived JWT access token and verifies session is not in Redis revocation set.
+2. `validateParams(teamIdParamSchema)`: Validates that `:teamId` is a non-empty string using Zod.
+3. `requireTeamContext`: Loads the caller's membership from the primary global database (`rota_global`).
+   - If the caller is not a member of `:teamId` (or if `:teamId` does not exist), the server responds with HTTP `404 NOT_FOUND` (`{ error: { code: "NOT_FOUND", message: "Team not found" } }`). The server never returns `403` to a non-member, ensuring team existence is never leaked (PRD FR-PERM-02, Rule N-05).
+   - Membership is **never cached**; deleting or changing a membership immediately affects the subsequent request (Rule N-13).
+4. `requireRole(minimumRole)`: Enforces role hierarchy `OWNER` (3) > `MANAGER` (2) > `STAFF` (1). If the caller's role is below the endpoint's minimum required role, returns HTTP `403 FORBIDDEN` (`{ error: { code: "FORBIDDEN", message: "Insufficient permissions" } }`).
+
+### 9.2 Endpoints Specification
+
+#### 1. `POST /api/v1/teams`
+Creates a new team and assigns the caller as `OWNER`.
+- **Minimum Role**: Any authenticated user with a verified email (PRD FR-TEAM-01, FR-AUTH-07).
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Request Body** (`application/json`):
+  ```json
+  {
+    "name": "Harbour Street Café",
+    "timeZone": "Europe/London"
+  }
+  ```
+  - `name`: String, 2 to 60 characters (trimmed).
+  - `timeZone`: String, valid IANA time zone (e.g. `Europe/London`, `America/New_York`, `Africa/Lagos`).
+  - Unknown fields rejected with `400 VALIDATION_ERROR`.
+- **Response** (`201 Created`):
+  ```json
+  {
+    "data": {
+      "id": "team_abc123",
+      "name": "Harbour Street Café",
+      "timeZone": "Europe/London",
+      "status": "ACTIVE",
+      "role": "OWNER",
+      "createdAt": "2026-11-24T14:00:00.000Z"
+    }
+  }
+  ```
+- **Errors**:
+  - `400 VALIDATION_ERROR`: Name < 2 or > 60 chars, invalid IANA time zone, or unexpected payload keys.
+  - `401 UNAUTHENTICATED`: Missing or invalid bearer token.
+  - `403 EMAIL_NOT_VERIFIED`: Caller's account email has not been verified (`emailVerifiedAt` is null).
+
+#### 2. `GET /api/v1/me`
+Fetches the authenticated user's profile and list of all team memberships with team details.
+- **Minimum Role**: Authenticated user.
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Request Body**: None.
+- **Response** (`200 OK`):
+  ```json
+  {
+    "data": {
+      "user": {
+        "id": "usr_xyz789",
+        "email": "owner@example.com",
+        "emailVerifiedAt": "2026-11-24T12:00:00.000Z",
+        "createdAt": "2026-11-24T12:00:00.000Z"
+      },
+      "memberships": [
+        {
+          "id": "mem_001",
+          "teamId": "team_abc123",
+          "role": "OWNER",
+          "createdAt": "2026-11-24T14:00:00.000Z",
+          "team": {
+            "id": "team_abc123",
+            "name": "Harbour Street Café",
+            "timeZone": "Europe/London",
+            "status": "ACTIVE",
+            "createdAt": "2026-11-24T14:00:00.000Z"
+          }
+        }
+      ]
+    }
+  }
+  ```
+- **Errors**:
+  - `401 UNAUTHENTICATED`: Missing or invalid bearer token.
+
+#### 3. `GET /api/v1/teams/:teamId`
+Fetches details of a specific team.
+- **Minimum Role**: Any team member (`STAFF`, `MANAGER`, or `OWNER`).
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId` (String).
+- **Request Body**: None.
+- **Response** (`200 OK`):
+  ```json
+  {
+    "data": {
+      "id": "team_abc123",
+      "name": "Harbour Street Café",
+      "timeZone": "Europe/London",
+      "status": "ACTIVE",
+      "createdAt": "2026-11-24T14:00:00.000Z"
+    }
+  }
+  ```
+- **Errors**:
+  - `401 UNAUTHENTICATED`: Missing or invalid bearer token.
+  - `404 NOT_FOUND`: Team does not exist or caller is not a member.
+
+#### 4. `PATCH /api/v1/teams/:teamId`
+Updates a team's name and/or time zone.
+- **Minimum Role**: `OWNER` only.
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId` (String).
+- **Request Body** (`application/json`):
+  ```json
+  {
+    "name": "Harbour Street Café & Bakery",
+    "timeZone": "Europe/Dublin"
+  }
+  ```
+  - At least one field (`name` or `timeZone`) must be present.
+  - Unknown fields rejected with `400 VALIDATION_ERROR`.
+- **Response** (`200 OK`):
+  ```json
+  {
+    "data": {
+      "id": "team_abc123",
+      "name": "Harbour Street Café & Bakery",
+      "timeZone": "Europe/Dublin",
+      "status": "ACTIVE",
+      "createdAt": "2026-11-24T14:00:00.000Z"
+    }
+  }
+  ```
+- **Errors**:
+  - `400 VALIDATION_ERROR`: Empty body, name length violation, invalid IANA zone, or extra keys.
+  - `401 UNAUTHENTICATED`: Missing or invalid bearer token.
+  - `403 FORBIDDEN`: Caller is a `MANAGER` or `STAFF` member.
+  - `404 NOT_FOUND`: Team does not exist or caller is not a member.
+
+#### 5. `GET /api/v1/teams/:teamId/members`
+Fetches the team roster (all active members).
+- **Minimum Role**: Any team member (`STAFF`, `MANAGER`, or `OWNER`).
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId` (String).
+- **Request Body**: None.
+- **Response** (`200 OK`):
+  ```json
+  {
+    "data": [
+      {
+        "id": "mem_001",
+        "userId": "usr_owner1",
+        "role": "OWNER",
+        "createdAt": "2026-11-24T14:00:00.000Z",
+        "user": {
+          "id": "usr_owner1",
+          "email": "owner@example.com"
+        }
+      },
+      {
+        "id": "mem_002",
+        "userId": "usr_mgr1",
+        "role": "MANAGER",
+        "createdAt": "2026-11-24T14:05:00.000Z",
+        "user": {
+          "id": "usr_mgr1",
+          "email": "manager@example.com"
+        }
+      }
+    ]
+  }
+  ```
+- **Errors**:
+  - `401 UNAUTHENTICATED`: Missing or invalid bearer token.
+  - `404 NOT_FOUND`: Team does not exist or caller is not a member.

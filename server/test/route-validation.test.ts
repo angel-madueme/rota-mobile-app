@@ -96,6 +96,7 @@ export const ALLOWLISTED_ROUTES: Record<string, string> = {
   'GET /l/landing.js': 'Client redirect script: serves static JavaScript asset, accepting no server-side input.',
   'POST /api/v1/auth/logout': 'Authenticated session logout: reads identity from JWT Authorization header, accepting no body, query, or path input.',
   'POST /api/v1/auth/logout-all': 'Authenticated global logout: reads identity from JWT Authorization header, accepting no body, query, or path input.',
+  'GET /api/v1/me': 'Authenticated user profile: reads identity from JWT Authorization header, accepting no body, query, or path input.',
 };
 
 /**
@@ -110,6 +111,10 @@ export const KNOWN_VALIDATED_ROUTES = new Set([
   'POST /api/v1/auth/password-reset/request',
   'POST /api/v1/auth/password-reset/check',
   'POST /api/v1/auth/password-reset/confirm',
+  'POST /api/v1/teams',
+  'GET /api/v1/teams/:teamId',
+  'PATCH /api/v1/teams/:teamId',
+  'GET /api/v1/teams/:teamId/members',
 ]);
 
 describe('FR-SEC-03: Route Table Zod Validation Audit', () => {

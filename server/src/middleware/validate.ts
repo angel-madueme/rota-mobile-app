@@ -18,3 +18,16 @@ export function validateBody<T>(schema: ZodSchema<T>) {
     next();
   };
 }
+
+export function validateParams<T>(schema: ZodSchema<T>) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    const result = schema.safeParse(req.params);
+    if (!result.success) {
+      const message = formatZodError(result.error);
+      next(new AppError('VALIDATION_ERROR', 400, message));
+      return;
+    }
+    req.params = result.data as Record<string, string>;
+    next();
+  };
+}
