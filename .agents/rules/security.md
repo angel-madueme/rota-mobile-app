@@ -115,7 +115,7 @@ Limits live in **Redis**. Counters are atomic: a Lua script, or `INCR` with `EXP
 | Endpoint group | Per IP | Per identity |
 |---|---|---|
 | Sign-up | 20 per hour | 5 per hour per email |
-| Login | 10 per 15 min (every attempt counts) | 5 failed attempts per 15 min per email (successful login resets counter) |
+| Login | 10 per 10 min (every attempt counts) | 5 failed attempts per 10 min per email (successful login resets counter) |
 | Magic link and password reset request | 20 per hour | 5 per hour per email |
 | Invite creation | 60 per hour | 20 per hour per Owner, 50 per day per team |
 | Payment initiation and quote | 30 per hour | 5 per minute per user, 20 per hour per team |

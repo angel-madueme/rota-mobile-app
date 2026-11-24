@@ -242,19 +242,52 @@ describe('Milestone 1 API Contract Verification & Regression Tests', () => {
 
     for (const tc of tableCases) {
       it(tc.desc, async () => {
-        const uniqueOctet = Math.floor(Math.random() * 200) + 10;
-        const res = await request(app)
-          .post(tc.endpoint)
-          .set('X-Forwarded-For', `198.51.${uniqueOctet}.1, 162.158.0.1, 10.0.0.1`)
-          .send(tc.payload);
+        const octet3 = Math.floor(Math.random() * 240) + 10;
+        const octet4 = Math.floor(Math.random() * 240) + 10;
+        const clientIp = `198.51.${octet3}.${octet4}`;
 
-        expect(res.status).toBe(400);
-        expect(res.body).toEqual({
-          error: {
-            code: 'VALIDATION_ERROR',
-            message: expect.any(String),
-          },
-        });
+        const keysToCleanup = [
+          `ratelimit:ip:signup:${clientIp}`,
+          `ratelimit:ip:login:${clientIp}`,
+          `ratelimit:ip:magic_link:${clientIp}`,
+          `ratelimit:ip:password_reset_request:${clientIp}`,
+          `ratelimit:ip:password_reset_check:${clientIp}`,
+          `ratelimit:ip:general:${clientIp}`,
+        ];
+        if (
+          typeof tc.payload === 'object' &&
+          tc.payload !== null &&
+          'email' in tc.payload &&
+          typeof (tc.payload as Record<string, unknown>).email === 'string'
+        ) {
+          const rawEmail = ((tc.payload as Record<string, unknown>).email as string).trim().toLowerCase();
+          keysToCleanup.push(
+            `ratelimit:id:signup:${rawEmail}`,
+            `ratelimit:id:login:${rawEmail}`,
+            `ratelimit:id:magic_link:${rawEmail}`,
+            `ratelimit:id:password_reset_request:${rawEmail}`,
+          );
+        }
+
+        // Clean up every Redis rate limit key this test relies on before starting
+        await redis.del(...keysToCleanup);
+
+        try {
+          const res = await request(app)
+            .post(tc.endpoint)
+            .set('X-Forwarded-For', `${clientIp}, 162.158.0.1, 10.0.0.1`)
+            .send(tc.payload);
+
+          expect(res.status).toBe(400);
+          expect(res.body).toEqual({
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: expect.any(String),
+            },
+          });
+        } finally {
+          await redis.del(...keysToCleanup);
+        }
       });
     }
   });

@@ -83,5 +83,7 @@ The response time of magic link and password reset requests differs slightly bet
 - (c) The "audited against" headers in AGENTS.md and the rules files must be updated once at the end of Milestone 1.
 - (d) Logout removing the device push token (FR-PUSH-01) is pending until the push token table exists.
 
+*Note: Login rate limit window later changed to 10 minutes, see decision 0033.*
+
 
 

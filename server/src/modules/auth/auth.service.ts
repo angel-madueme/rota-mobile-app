@@ -161,7 +161,7 @@ export class AuthService {
 
   /**
    * Flow 2: Password login (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)
-   * - Mounted with loginRateLimit (10 per 15 min per IP, 5 per 15 min per email)
+   * - Mounted with loginRateLimit (10 per 10 min per IP, 5 per 10 min per email)
    * - Unknown email still runs dummy bcrypt compare so timing matches
    * - Wrong email or wrong password returns "Email or password is incorrect" (401 UNAUTHENTICATED)
    * - Correct password on unverified email returns 403 EMAIL_NOT_VERIFIED

@@ -47,3 +47,5 @@ The per-email login rate limit must effectively count failed attempts only. A su
 ## Security Considerations & Open Risk
 - **Brute Force Protection Preserved**: An attacker attempting to guess passwords for an account is still locked out after 5 consecutive failed attempts for 15 minutes. Resetting occurs only upon presentation of valid credentials for an active, verified account.
 - **Open Risk (Carrier CGNAT / Shared Mobile IPs)**: The per-IP limit of 10 requests per 15 minutes counts all attempts unconditionally. On mobile carrier networks using Carrier-Grade NAT (CGNAT) or corporate Wi-Fi where hundreds of devices share a public IPv4 address, multiple users signing in simultaneously may consume the shared IP quota. While necessary to prevent distributed credential stuffing without CAPTCHA, this limit may require tuning or IP reputation heuristics in future production milestones if carrier false-positives arise.
+
+*Note: Window later changed to 10 minutes, see decision 0033.*

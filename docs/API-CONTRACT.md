@@ -124,7 +124,7 @@ Rate limits are enforced in Redis using an atomic Lua script (`checkRateLimit`).
 | Route / Group | Window | Per IP Limit | Per Identity (Email / User) Limit | Redis Failure Policy |
 |---|---|---|---|---|
 | `POST /api/v1/auth/signup` | 1 hour | 20 requests | 5 requests per email | **Fail closed (503)** |
-| `POST /api/v1/auth/login` | 15 minutes | 10 requests (every attempt counts) | 5 failed attempts per email (successful login resets counter) | **Fail closed (503)** |
+| `POST /api/v1/auth/login` | 10 minutes | 10 requests (every attempt counts) | 5 failed attempts per email (successful login resets counter) | **Fail closed (503)** |
 | `POST /api/v1/auth/magic-link` | 1 hour | 20 requests | 5 requests per email | **Fail closed (503)** |
 | `POST /api/v1/auth/password-reset/request` | 1 hour | 20 requests | 5 requests per email | **Fail closed (503)** |
 | `POST /api/v1/auth/password-reset/check` | 1 hour | 20 requests | — | **Fail closed (503)** |
@@ -193,7 +193,7 @@ When Redis is down during sign-up, login, magic-link request, or password-reset 
 | `TOKEN_REUSED` | 401 | Already-used refresh token submitted to `POST /refresh` | PRD §8.1 (FR-AUTH-03): *"- AC: Presenting an already-used refresh token revokes that entire token family (all tokens from that login) and returns `401 TOKEN_REUSED`."* | Not specified in PRD | Immediate family revocation. Purge tokens from `expo-secure-store`, clear persisted query cache, and navigate to sign-in screen with security notice. |
 | `EMAIL_NOT_VERIFIED` | 403 | Correct password submitted on account where `emailVerifiedAt` is null | PRD §8.1 (FR-AUTH-01): *"...A correct password on an unverified email returns `403 EMAIL_NOT_VERIFIED`."*<br>PRD §8.1 (FR-AUTH-07): *"Email verification. New password accounts must verify their email before they can log in."* | Not specified in PRD | Navigate user to "Verify Email" screen with email prefilled, offering "Email me a sign-in link" action. |
 | `TOKEN_USED` | 410 | One-time token on `magic-link/verify`, `password-reset/confirm`, or `password-reset/check` is used, expired, unknown, or wrong type | PRD §8.1 (FR-AUTH-01, FR-AUTH-05): *"- AC: Expired or unknown one-time tokens return the same `410 TOKEN_USED` with "This link is no longer valid"."*<br>PRD §8.1 (FR-AUTH-05): *"- AC: Using the token invalidates it. Reusing it returns `410 TOKEN_USED`."* | Display "This link is no longer valid". | Provide action to request a new link or return to sign-in. |
-| `RATE_LIMITED` | 429 | IP or account rate limit threshold exceeded (for login: 10 attempts per 15 min per IP; 5 failed attempts per 15 min per email, reset on successful login) | PRD §12.5 (FR-SYS-05): *"...Responses are `429 RATE_LIMITED` with a `Retry-After` header."* | Not specified in PRD | Read `Retry-After` header, display retry countdown delay, and temporarily disable submit button. |
+| `RATE_LIMITED` | 429 | IP or account rate limit threshold exceeded (for login: 10 attempts per 10 min per IP; 5 failed attempts per 10 min per email, reset on successful login) | PRD §12.5 (FR-SYS-05): *"...Responses are `429 RATE_LIMITED` with a `Retry-After` header."* | Not specified in PRD | Read `Retry-After` header, display retry countdown delay, and temporarily disable submit button. |
 | `INTERNAL` | 503 | Redis unreachable on fail-closed route | PRD §12.5 (FR-SYS-05): *"- Failure mode: if Redis is down, login, sign-up, magic link request, password reset request and payment routes fail closed (503), other routes fail open and log a warning..."* | Not specified in PRD | Display temporary service unavailable notice and allow user to retry. |
 | `INTERNAL` | 500 | Unhandled database or server runtime exception | PRD §11: *"Standard error codes: `VALIDATION_ERROR` (400)... `INTERNAL` (500)."* | Not specified in PRD | Display generic error notice without exposing server internals. |
 
@@ -280,7 +280,7 @@ Authenticates with email and password. Generates an `AuthSession`, issues a 15-m
   - `401 UNAUTHENTICATED`: `"Email or password is incorrect"` (returned identically for non-existent users, wrong passwords, weak passwords, and passwords with spaces via constant-time comparison).
   - `403 EMAIL_NOT_VERIFIED`: `"Please verify your email before logging in"` (returned only when password matches but email has not been verified).
   - `413 VALIDATION_ERROR`: Request payload exceeds 100kb.
-  - `429 RATE_LIMITED`: Exceeded 10 attempts/15min per IP (every attempt counts) or 5 failed attempts/15min per email (a successful login resets the email counter).
+  - `429 RATE_LIMITED`: Exceeded 10 attempts/10min per IP (every attempt counts) or 5 failed attempts/10min per email (a successful login resets the email counter).
   - `503 INTERNAL`: Redis offline (fail closed).
 - **Response Headers**: `Cache-Control: no-store`, `X-Request-Id`.
 - **Verification Evidence**: Tested in `server/test/auth-phase4.test.ts` and `server/test/auth-contract.test.ts`.
