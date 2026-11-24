@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.9 (audited against PRD v1.4) |
+| Version | 2.10 (audited against PRD v1.11) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.10 | 2026-11-23 | Reset login per-email rate limit counter on successful login so legitimate users are not locked out; added formatRetryAfter pure helper and updated login 429 countdown copy (decision record 0032). |
 | 2.9 | 2026-11-23 | Added pure deep link token validation (parseTokenParam), dedicated +not-found handler, cold-start bootstrap guards, signed-in magic link non-redemption guard, token param stripping, and hardware back fallbacks (decision record 0031). |
 | 2.8 | 2026-11-23 | Updated onboarding carousel to Designer Version: full-height illustration stage with SVG dot pattern, fitScale uniform scaling, AvatarSlot components, SwapIllustration (FR-SWAP-01/02) replacing offline mock, 34dp headline token with fit proof, and dedicated onboarding tint tokens (decision record 0030). |
 | 2.7 | 2026-11-22 | Added cold-launch BrandMark, Splash component with 600ms hold time, 3-screen onboarding carousel (/onboarding) with swappable illustrations, and cold-start gate routing (decision record 0030). |
