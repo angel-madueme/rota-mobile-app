@@ -20,6 +20,7 @@ import { EmptyState } from '../components/feedback/EmptyState';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { usePendingEmailStore } from '../lib/pendingEmailStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
+import { formatRetryAfter } from '../lib/formatRetryAfter';
 
 export default function CheckEmailScreen() {
   const router = useRouter();
@@ -76,7 +77,7 @@ export default function CheckEmailScreen() {
           setCooldown(waitTime);
           setFeedback({
             tone: 'error',
-            message: `Too many requests. Please wait ${waitTime} seconds before requesting another link.`,
+            message: `Too many requests. Please wait ${formatRetryAfter(waitTime)} before requesting another link.`,
           });
         } else if (err.status === 503) {
           setFeedback({

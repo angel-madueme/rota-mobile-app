@@ -43,6 +43,7 @@ import {
   clearResetAttempt,
   getResetAttemptToken,
 } from '../lib/resetAttemptStore';
+import { formatRetryAfter } from '../lib/formatRetryAfter';
 import { parseTokenParam } from '../lib/deepLinkParams';
 
 let inFlightCheckToken: string | null = null;
@@ -202,7 +203,7 @@ export default function ResetScreen() {
         if (err.status === 429) {
           const waitTime = err.retryAfter ?? 60;
           setRequestCooldown(waitTime);
-          setRequestError(`Too many requests. Please wait ${waitTime} seconds before trying again.`);
+          setRequestError(`Too many requests. Please wait ${formatRetryAfter(waitTime)} before trying again.`);
         } else if (err.status === 503) {
           setRequestError('Service temporarily unavailable. Please try again.');
         } else if (err.status === 500) {

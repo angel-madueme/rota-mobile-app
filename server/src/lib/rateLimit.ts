@@ -55,3 +55,19 @@ export function normalizeIdentifier(id: string): string {
   if (typeof id !== 'string') return '';
   return id.trim().toLowerCase().slice(0, 254);
 }
+
+/**
+ * Resets an identity rate limit counter by deleting its Redis key.
+ * Used after a successful login to reset the per-email failed attempts counter.
+ * Best effort: errors should be handled by the caller and not fail the operation.
+ */
+export async function resetRateLimitIdentity(
+  endpointGroup: string,
+  identifier: string,
+  redisClient: Redis = getRedis(),
+): Promise<void> {
+  const id = normalizeIdentifier(identifier);
+  if (!id) return;
+  const key = `ratelimit:id:${endpointGroup}:${id}`;
+  await redisClient.del(key);
+}

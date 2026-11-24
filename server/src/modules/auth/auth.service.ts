@@ -1,5 +1,6 @@
 import type { Redis } from 'ioredis';
 import { AppError } from '../../lib/errors.js';
+import { resetRateLimitIdentity } from '../../lib/rateLimit.js';
 import {
   validatePasswordPolicy,
   hashPassword,
@@ -186,7 +187,19 @@ export class AuthService {
       throw new AppError('EMAIL_NOT_VERIFIED', 403, 'Please verify your email before logging in');
     }
 
-    return this.issueSession(user, input.deviceId);
+    const session = await this.issueSession(user, input.deviceId);
+
+    // Reset per-email rate limit counter on successful login (Decision 0032)
+    try {
+      await resetRateLimitIdentity('login', email, this.redisClient);
+    } catch {
+      logger.warn(
+        { event: 'login_rate_limit_reset_failed' },
+        'Failed to reset login rate limit counter after successful login',
+      );
+    }
+
+    return session;
   }
 
   /**

@@ -786,7 +786,7 @@ Limits live in **Redis**, never in a JavaScript object. Counters use an atomic L
 | Endpoint group | Per IP | Per identity |
 |---|---|---|
 | Sign-up | 20 per hour | 5 per hour per email |
-| Login | 10 per 15 min | 5 per 15 min per email |
+| Login | 10 attempts per 15 minutes per IP (every attempt counts) | 5 failed attempts per 15 minutes per email. A successful login resets the email counter. |
 | Magic link and password reset request | 20 per hour | 5 per hour per email |
 | Invite creation | 60 per hour | 20 per hour per Owner, 50 per day per team |
 | Payment initiation and quote | 30 per hour | 5 per minute per user, 20 per hour per team |
@@ -1267,4 +1267,5 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.8 | 2026-11-19 | Remove class and deadline framing from the prose. Facilitator questions Q-01 and Q-09 are owned by Angel. No requirement IDs or Brief tags changed. |
 | 1.9 | 2026-11-21 | Remove magic-link sign-in toggle from the login UI (decision record 0028). Server routes and /magic screen remain for email verification. |
 | 1.10 | 2026-11-21 | Enforce 6-rule password policy (length 10-128, uppercase, lowercase, number, symbol, and no whitespace anywhere) on server sign-up and password reset confirm; reject whitespace with inline error in app and 400 on server (decision records 0027 and 0029). |
+| 1.11 | 2026-11-23 | Update login rate limit (FR-SYS-05): 10 attempts per 15 minutes per IP (every attempt counts); 5 failed attempts per 15 minutes per email; a successful login resets the per-email counter (decision record 0032). |
 

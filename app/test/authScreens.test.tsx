@@ -598,6 +598,42 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(json).toContain('Try again in 45s');
     });
 
+    it('handles 429 RATE_LIMITED with retryAfter of 569: displays "Too many attempts. Try again in 10 minutes."', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '569' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+        }),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>
+        );
+      });
+
+      const emailInput = activeComponent!.root.findByProps({ testID: 'login-email-input' });
+      const passwordInput = activeComponent!.root.findByProps({ testID: 'login-password-input' });
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'login-submit-button' });
+
+      await act(async () => {
+        emailInput.props.onChangeText('rate569@example.com');
+        passwordInput.props.onChangeText('Password123');
+      });
+
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      const json = JSON.stringify(activeComponent!.toJSON());
+      expect(json).toContain('Too many attempts. Try again in 10 minutes.');
+      expect(json).toContain('Try again in 9:29');
+    });
+
     it('renders Component showcase link on /login when isSpikesEnabled is true', async () => {
       await act(async () => {
         activeComponent = renderer.create(
@@ -1711,7 +1747,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       const json = JSON.stringify(activeComponent!.toJSON());
       expect(json).toContain('Too many requests');
-      expect(json).toContain('Please wait 60 seconds before trying again.');
+      expect(json).toContain('Please wait 1 minute before trying again.');
       expect(activeComponent!.root.findByProps({ testID: 'magic-retry-button' })).toBeDefined();
     });
 
