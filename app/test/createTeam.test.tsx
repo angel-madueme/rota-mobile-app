@@ -11,19 +11,22 @@
  */
 
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, ScrollView, Keyboard } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { useAuthStore } from '../src/lib/authStore';
 import { queryClient } from '../src/lib/queryClient';
 import { apiClient, ApiError } from '../src/lib/apiClient';
 import { ThemeProvider } from '../src/theme';
 import {
-  getSupportedTimeZones,
+  CURATED_TIME_ZONES,
+  formatFallbackTimeZoneLabel,
   getDefaultTimeZone,
+  getTimeZoneOptions,
   ME_QUERY_KEY,
 } from '../src/lib/teams';
 import { SelectField } from '../src/components/inputs/SelectField';
 import CreateTeamScreen from '../src/app/create-team';
+import LoginScreen from '../src/app/login';
 import HomeScreen from '../src/app/home';
 import IndexScreen from '../src/app/index';
 
@@ -188,9 +191,145 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       updated = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
       expect(updated.props.error).toBeNull();
     });
+    it('uses the same large 56dp full-width button size as LoginScreen', async () => {
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+      const createBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
+      const createPressable = createBtn.findByProps({ accessibilityRole: 'button' });
+      const createStyle = StyleSheet.flatten(
+        typeof createPressable.props.style === 'function'
+          ? createPressable.props.style({ pressed: false })
+          : createPressable.props.style,
+      );
+
+      let loginTree: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        useAuthStore.setState({ status: 'signedOut', user: null, accessToken: null });
+        loginTree = renderer.create(
+          <ThemeProvider>
+            <LoginScreen />
+          </ThemeProvider>,
+        );
+      });
+      const loginBtn = loginTree!.root.findByProps({ testID: 'login-submit-button' });
+      const loginPressable = loginBtn.findByProps({ accessibilityRole: 'button' });
+      const loginStyle = StyleSheet.flatten(
+        typeof loginPressable.props.style === 'function'
+          ? loginPressable.props.style({ pressed: false })
+          : loginPressable.props.style,
+      );
+
+      expect(createBtn.props.size).toBe(loginBtn.props.size);
+      expect(createBtn.props.size).toBe('large');
+      expect(createBtn.props.fullWidth).toBe(true);
+      expect(createStyle.height).toBe(loginStyle.height);
+      expect(createStyle.height).toBe(56);
+
+      await act(async () => {
+        loginTree?.unmount();
+      });
+    });
+
+    it('keeps Create team inactive when empty, active after 1 char, and tapping <2 chars shows error without sending request', async () => {
+      const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValue({});
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+
+      // Empty name -> button looks inactive and is untappable
+      let submitBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
+      let submitPressable = submitBtn.findByProps({ accessibilityRole: 'button' });
+      expect(submitBtn.props.disabled).toBe(true);
+      expect(submitPressable.props.accessibilityState.disabled).toBe(true);
+      expect(submitPressable.props.onPress).toBeUndefined();
+
+      // Whitespace-only -> still inactive
+      await act(async () => {
+        nameInput.props.onChangeText('   ');
+      });
+      submitBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
+      submitPressable = submitBtn.findByProps({ accessibilityRole: 'button' });
+      expect(submitBtn.props.disabled).toBe(true);
+      expect(submitPressable.props.accessibilityState.disabled).toBe(true);
+      expect(submitPressable.props.onPress).toBeUndefined();
+
+      // 1 non-whitespace character -> button is active and tappable
+      await act(async () => {
+        nameInput.props.onChangeText('A');
+      });
+      submitBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
+      submitPressable = submitBtn.findByProps({ accessibilityRole: 'button' });
+      expect(submitBtn.props.disabled).toBe(false);
+      expect(submitPressable.props.accessibilityState.disabled).toBe(false);
+      expect(typeof submitPressable.props.onPress).toBe('function');
+
+      // Tapping with 1 char shows validation error and sends NO network request
+      await act(async () => {
+        submitPressable.props.onPress();
+      });
+      const updatedInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      expect(updatedInput.props.error).toBe('Team name needs at least 2 characters.');
+      expect(postSpy).not.toHaveBeenCalled();
+
+      postSpy.mockRestore();
+    });
+
+    it('lives inside KeyboardAwareScreen scrolling container and adds keyboard height to bottom padding', async () => {
+      const listeners: Record<string, ((e: any) => void)[]> = {};
+      const addListenerSpy = jest.spyOn(Keyboard, 'addListener').mockImplementation(((
+        event: string,
+        cb: (e: any) => void,
+      ) => {
+        listeners[event] = listeners[event] ?? [];
+        listeners[event].push(cb);
+        return { remove: jest.fn() } as any;
+      }) as any);
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const scrollView = activeComponent!.root.findByType(ScrollView);
+      expect(scrollView).toBeDefined();
+      expect(scrollView.props.keyboardShouldPersistTaps).toBe('handled');
+      expect(scrollView.props.scrollEnabled).toBe(true);
+
+      const showCbs = listeners.keyboardDidShow ?? listeners.keyboardWillShow ?? [];
+      expect(showCbs.length).toBeGreaterThan(0);
+      await act(async () => {
+        showCbs.forEach((cb) => cb({ endCoordinates: { height: 300 } }));
+      });
+
+      const updatedScrollView = activeComponent!.root.findByType(ScrollView);
+      const flatContentStyle = StyleSheet.flatten(updatedScrollView.props.contentContainerStyle);
+      expect(flatContentStyle.paddingBottom).toBeGreaterThanOrEqual(300);
+
+      const hideCbs = listeners.keyboardDidHide ?? listeners.keyboardWillHide ?? [];
+      await act(async () => {
+        hideCbs.forEach((cb) => cb({}));
+      });
+
+      addListenerSpy.mockRestore();
+    });
   });
 
-  describe('2. Time Zone Resolution', () => {
+  describe('2. Time Zone Resolution & Curated List', () => {
     it('uses the device time zone when available', () => {
       const origDateTimeFormat = Intl.DateTimeFormat;
       Intl.DateTimeFormat = jest.fn().mockImplementation(() => ({
@@ -213,13 +352,109 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       Intl.DateTimeFormat = origDateTimeFormat;
     });
 
-    it('returns supported IANA time zones list', () => {
-      const zones = getSupportedTimeZones();
-      expect(Array.isArray(zones)).toBe(true);
-      expect(zones.length).toBeGreaterThan(10);
-      expect(zones).toContain('UTC');
-      expect(zones).toContain('Africa/Lagos');
-      expect(zones).toContain('Europe/London');
+    it('curated list has 70 to 90 alphabetically sorted entries, no duplicate ids, valid IANA zones, and required cities', () => {
+      expect(CURATED_TIME_ZONES.length).toBeGreaterThanOrEqual(70);
+      expect(CURATED_TIME_ZONES.length).toBeLessThanOrEqual(90);
+
+      const ids = CURATED_TIME_ZONES.map((z) => z.id);
+      expect(new Set(ids).size).toBe(ids.length);
+
+      for (const entry of CURATED_TIME_ZONES) {
+        expect(() => new Intl.DateTimeFormat(undefined, { timeZone: entry.id })).not.toThrow();
+      }
+
+      const labels = CURATED_TIME_ZONES.map((z) => z.label);
+      const sortedLabels = [...labels].sort((a, b) =>
+        a.localeCompare(b, 'en', { sensitivity: 'base' }),
+      );
+      expect(labels).toEqual(sortedLabels);
+
+      expect(ids).toContain('Africa/Lagos');
+      expect(ids).toContain('Europe/London');
+      expect(ids).toContain('America/New_York');
+      expect(ids).toContain('Asia/Kolkata');
+      expect(ids).toContain('Australia/Sydney');
+      expect(ids).toContain('UTC');
+
+      const utcEntry = CURATED_TIME_ZONES.find((z) => z.id === 'UTC');
+      expect(utcEntry?.label).toBe('UTC (Coordinated Universal Time)');
+    });
+
+    it('adds a device zone outside the curated list with formatted label and keeps it selectable', () => {
+      expect(formatFallbackTimeZoneLabel('Pacific/Port_Moresby')).toBe('Pacific, Port Moresby');
+
+      const options = getTimeZoneOptions('Pacific/Port_Moresby');
+      const custom = options.find((o) => o.value === 'Pacific/Port_Moresby');
+      expect(custom).toBeDefined();
+      expect(custom?.label).toBe('Pacific, Port Moresby');
+    });
+
+    it('search by "uk" finds London, search by "nigeria" finds Lagos, and selecting sends canonical id in POST body', async () => {
+      const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+        id: 'team_tz_001',
+        name: 'London Bakery',
+        timeZone: 'Europe/London',
+        status: 'ACTIVE',
+        role: 'OWNER',
+        createdAt: new Date().toISOString(),
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      await act(async () => {
+        nameInput.props.onChangeText('London Bakery');
+      });
+
+      const tzInput = activeComponent!.root.findByProps({
+        testID: 'create-team-timezone-select-input',
+      });
+
+      // Search by "nigeria" finds Lagos, Nigeria
+      await act(async () => {
+        tzInput.props.onFocus();
+        tzInput.props.onChangeText('nigeria');
+      });
+      const lagosOpt = activeComponent!.root.findByProps({
+        testID: 'create-team-timezone-select-option-Africa/Lagos',
+      });
+      expect(lagosOpt.props.accessibilityLabel).toBe('Lagos, Nigeria');
+
+      // Search by "uk" finds London, United Kingdom
+      await act(async () => {
+        tzInput.props.onChangeText('uk');
+      });
+      const londonOpt = activeComponent!.root.findByProps({
+        testID: 'create-team-timezone-select-option-Europe/London',
+      });
+      expect(londonOpt.props.accessibilityLabel).toBe('London, United Kingdom');
+
+      // Select London, field displays label, POST sends canonical id 'Europe/London'
+      await act(async () => {
+        londonOpt.props.onPress();
+      });
+      const updatedTzInput = activeComponent!.root.findByProps({
+        testID: 'create-team-timezone-select-input',
+      });
+      expect(updatedTzInput.props.value).toBe('London, United Kingdom');
+
+      const submitBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      expect(postSpy).toHaveBeenCalledWith('/api/v1/teams', {
+        name: 'London Bakery',
+        timeZone: 'Europe/London',
+      });
+
+      postSpy.mockRestore();
     });
   });
 

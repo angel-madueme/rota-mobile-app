@@ -5,13 +5,14 @@
 
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Text, TextInput, ScrollView } from 'react-native';
+import { Text, TextInput, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import {
   Icon,
   iconMap,
   Button,
   TextField,
+  SelectField,
   TopAppBar,
   Alert,
   EmptyState,
@@ -566,6 +567,170 @@ describe('Base Components Render Tests', () => {
           }),
         ])
       );
+    });
+  });
+
+  describe('SelectField Component', () => {
+    it('opens in normal layout flow (not absolute), caps list height at 6 rows, and shrinks for fewer matches', async () => {
+      const options = Array.from({ length: 10 }, (_, i) => ({
+        value: `opt_${i}`,
+        label: `Option ${i}`,
+      }));
+
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <ThemeProvider>
+            <SelectField
+              testID="inflow-select"
+              label="Choice"
+              options={options}
+              value="opt_0"
+              searchable
+            />
+          </ThemeProvider>
+        );
+      });
+
+      const input = component!.root.findByProps({ testID: 'inflow-select-input' });
+      await act(async () => {
+        input.props.onFocus();
+      });
+
+      const dropdown = component!.root.findByProps({ testID: 'inflow-select-dropdown' });
+      const flatStyle = StyleSheet.flatten(dropdown.props.style);
+      expect(flatStyle.position).not.toBe('absolute');
+      // 6 rows * 48dp minimum + 2dp border = 290 (or scaled up cleanly, never unconstrained)
+      expect(flatStyle.maxHeight).toBeGreaterThanOrEqual(290);
+      expect(flatStyle.maxHeight).toBeLessThanOrEqual(450);
+
+      const innerScroll = dropdown.findByType(ScrollView);
+      expect(innerScroll.props.nestedScrollEnabled).toBe(true);
+      expect(innerScroll.props.keyboardShouldPersistTaps).toBe('handled');
+
+      // Filter to 1 match — renders only that row and no fixed height forcing blank space
+      await act(async () => {
+        input.props.onChangeText('Option 7');
+      });
+      const opt7Nodes = dropdown.findAllByProps({ testID: 'inflow-select-option-opt_7' });
+      const opt0Nodes = dropdown.findAllByProps({ testID: 'inflow-select-option-opt_0' });
+      expect(opt7Nodes.length).toBeGreaterThan(0);
+      expect(opt0Nodes.length).toBe(0);
+      expect(flatStyle.height).toBeUndefined();
+
+      await act(async () => {
+        component?.unmount();
+      });
+    });
+
+    it('search matches label, id, and keywords ignoring case and accents, selects value, and closes', async () => {
+      const onChange = jest.fn();
+      const options = [
+        { value: 'America/Sao_Paulo', label: 'São Paulo, Brazil', keywords: ['brasil', 'brt'] },
+        { value: 'Europe/London', label: 'London, United Kingdom', keywords: ['uk', 'britain'] },
+        { value: 'Africa/Lagos', label: 'Lagos, Nigeria', keywords: ['wat'] },
+      ];
+
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <ThemeProvider>
+            <SelectField
+              testID="search-select"
+              label="Time zone"
+              options={options}
+              value="Africa/Lagos"
+              onChange={onChange}
+              searchable
+            />
+          </ThemeProvider>
+        );
+      });
+
+      const input = component!.root.findByProps({ testID: 'search-select-input' });
+      expect(input.props.value).toBe('Lagos, Nigeria');
+
+      // Accent-insensitive search for "sao paulo"
+      await act(async () => {
+        input.props.onFocus();
+        input.props.onChangeText('sao paulo');
+      });
+      expect(
+        component!.root.findAllByProps({ testID: 'search-select-option-America/Sao_Paulo' }).length
+      ).toBeGreaterThan(0);
+      expect(
+        component!.root.findAllByProps({ testID: 'search-select-option-Europe/London' }).length
+      ).toBe(0);
+
+      // Keyword search for "UK"
+      await act(async () => {
+        input.props.onChangeText('UK');
+      });
+      const londonOpt = component!.root.findByProps({ testID: 'search-select-option-Europe/London' });
+      await act(async () => {
+        londonOpt.props.onPress();
+      });
+
+      expect(onChange).toHaveBeenCalledWith('Europe/London');
+      // Dropdown closes after selecting
+      expect(component!.root.findAllByProps({ testID: 'search-select-dropdown' }).length).toBe(0);
+
+      await act(async () => {
+        component?.unmount();
+      });
+    });
+
+    it('marks only the currently selected value row with selected state and check icon, with >=48dp minHeight and no fixed height', async () => {
+      const options = [
+        { value: 'UTC', label: 'UTC (Coordinated Universal Time)' },
+        { value: 'Africa/Lagos', label: 'Lagos, Nigeria' },
+        { value: 'Europe/London', label: 'London, United Kingdom' },
+      ];
+
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <ThemeProvider>
+            <SelectField
+              testID="selected-select"
+              label="Time zone"
+              options={options}
+              value="Europe/London"
+            />
+          </ThemeProvider>
+        );
+      });
+
+      const trigger = component!.root.findByProps({ testID: 'selected-select-trigger' });
+      await act(async () => {
+        trigger.props.onPress();
+      });
+
+      const utcOpt = component!.root.findByProps({ testID: 'selected-select-option-UTC' });
+      const lagosOpt = component!.root.findByProps({ testID: 'selected-select-option-Africa/Lagos' });
+      const londonOpt = component!.root.findByProps({ testID: 'selected-select-option-Europe/London' });
+
+      expect(utcOpt.props.accessibilityState.selected).toBe(false);
+      expect(lagosOpt.props.accessibilityState.selected).toBe(false);
+      expect(londonOpt.props.accessibilityState.selected).toBe(true);
+
+      expect(component!.root.findAllByProps({ testID: 'selected-select-check-UTC' }).length).toBe(0);
+      expect(component!.root.findAllByProps({ testID: 'selected-select-check-Africa/Lagos' }).length).toBe(0);
+      expect(
+        component!.root.findAllByProps({ testID: 'selected-select-check-Europe/London' }).length
+      ).toBeGreaterThan(0);
+
+      const rawStyle =
+        typeof londonOpt.props.style === 'function'
+          ? londonOpt.props.style({ pressed: false })
+          : londonOpt.props.style;
+      const flattened = StyleSheet.flatten(rawStyle);
+      expect(flattened.minHeight).toBeGreaterThanOrEqual(48);
+      expect(flattened.height).toBeUndefined();
+
+      await act(async () => {
+        component?.unmount();
+      });
     });
   });
 });
