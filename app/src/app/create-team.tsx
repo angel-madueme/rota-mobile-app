@@ -143,12 +143,12 @@ export default function CreateTeamScreen() {
 
   return (
     <KeyboardAwareScreen
+      baseBottomPadding={40}
       contentContainerStyle={[
         styles.container,
         {
           paddingHorizontal: theme.spacing.screenPadding,
           paddingTop: (insets.top ?? 0) + TOP_APP_BAR_HEIGHT + 16,
-          paddingBottom: (insets.bottom ?? 0) + 24,
         },
       ]}
     >
@@ -240,7 +240,7 @@ export default function CreateTeamScreen() {
 
 const styles = StyleSheet.create({
   container: {
-    flexGrow: 1,
+    paddingBottom: 40,
   },
   header: {
     marginBottom: 24,

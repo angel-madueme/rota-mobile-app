@@ -1,17 +1,18 @@
 /**
  * ROTA — SelectField Component
  * M3 exposed dropdown menu; searchable makes it an autocomplete.
- * Matches docs/design-system/components/inputs/SelectField.d.ts.
- * Requires visible label, searchable list, selected state, minimum 48dp touch targets,
- * and accessibility roles/labels.
+ * Renders the open list in normal layout flow capped at 6 rows (min 3 rows when space is constrained),
+ * enforces 48dp minimum touch targets that scale with font size, and scrolls into view above the keyboard.
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   View,
   Text,
   Pressable,
   ScrollView,
+  PixelRatio,
+  Keyboard,
   StyleSheet,
   StyleProp,
   ViewStyle,
@@ -19,11 +20,13 @@ import {
 import { useTheme } from '../../theme';
 import { Icon } from '../core/Icon';
 import { TextField } from './TextField';
+import { useKeyboardAware } from '../core/KeyboardAwareScreen';
 
 export interface SelectOption {
   value: string;
   label: string;
   icon?: string;
+  keywords?: string[];
 }
 
 export interface SelectFieldProps {
@@ -43,6 +46,17 @@ export interface SelectFieldProps {
   testID?: string;
 }
 
+const MAX_VISIBLE_ROWS = 6;
+const MIN_VISIBLE_ROWS = 3;
+const DROPDOWN_BORDER_ALLOWANCE = 2;
+
+function normalizeSearchText(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
 export function SelectField({
   label,
   options = [],
@@ -60,10 +74,29 @@ export function SelectField({
   testID,
 }: SelectFieldProps): React.ReactElement | null {
   const { theme } = useTheme();
+  const { ensureDropdownVisible, setDropdownOpen, keyboardHeight } = useKeyboardAware();
+
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
+  const [textFieldHeight, setTextFieldHeight] = useState(76);
+  const [measuredRowHeight, setMeasuredRowHeight] = useState<number | null>(null);
 
-  // Normalize options into { value, label, icon? }
+  const estimatedRowHeight = Math.max(
+    48,
+    Math.round(theme.typography.bodyLarge.lineHeight * PixelRatio.getFontScale() + 24),
+  );
+  const rowHeight = Math.max(48, measuredRowHeight ?? estimatedRowHeight);
+
+  const maxRowsHeight = rowHeight * MAX_VISIBLE_ROWS + DROPDOWN_BORDER_ALLOWANCE;
+  const minRowsHeight = rowHeight * MIN_VISIBLE_ROWS + DROPDOWN_BORDER_ALLOWANCE;
+
+  const [cappedHeight, setCappedHeight] = useState<number | null>(null);
+
+  const wrapperRef = useRef<React.ElementRef<typeof View>>(null);
+  const innerScrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const hasScrolledToSelectedRef = useRef(false);
+
+  // Normalize options into { value, label, icon?, keywords? }
   const normalizedOptions = useMemo<SelectOption[]>(() => {
     return options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o));
   }, [options]);
@@ -72,71 +105,149 @@ export function SelectField({
     return normalizedOptions.find((o) => o.value === value);
   }, [normalizedOptions, value]);
 
-  // Filter list when searchable and query present
+  // Filter list when searchable and query present (ignoring case and accents across label, id, keywords)
   const filteredList = useMemo(() => {
-    if (!searchable || !q.trim()) return normalizedOptions;
-    const lower = q.toLowerCase();
-    return normalizedOptions.filter(
-      (o) => o.label.toLowerCase().includes(lower) || o.value.toLowerCase().includes(lower),
-    );
+    const trimmed = q.trim();
+    if (!searchable || !trimmed) return normalizedOptions;
+    const query = normalizeSearchText(trimmed);
+    return normalizedOptions.filter((o) => {
+      if (normalizeSearchText(o.label).includes(query)) return true;
+      if (normalizeSearchText(o.value).includes(query)) return true;
+      if (o.keywords?.some((kw) => normalizeSearchText(kw).includes(query))) return true;
+      return false;
+    });
   }, [normalizedOptions, searchable, q]);
+
+  const desiredRowsHeight =
+    filteredList.length === 0
+      ? rowHeight + DROPDOWN_BORDER_ALLOWANCE
+      : Math.min(filteredList.length, MAX_VISIBLE_ROWS) * rowHeight + DROPDOWN_BORDER_ALLOWANCE;
+
+  // Notify KeyboardAwareScreen of open state & scroll just enough for the open list
+  useEffect(() => {
+    setDropdownOpen(open);
+    if (!open) {
+      hasScrolledToSelectedRef.current = false;
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      try {
+        const wrapperNode = wrapperRef.current as unknown as {
+          measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+        } | null;
+        wrapperNode?.measureInWindow?.((_x, fieldTop) => {
+          ensureDropdownVisible({
+            fieldTop,
+            textFieldHeight,
+            minRowsHeight,
+            maxRowsHeight,
+            desiredRowsHeight,
+            onCapHeight: setCappedHeight,
+          });
+        });
+      } catch {
+        // Safe fallback in test or non-native environments
+      }
+    }, 80);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [
+    open,
+    keyboardHeight,
+    textFieldHeight,
+    minRowsHeight,
+    maxRowsHeight,
+    desiredRowsHeight,
+    ensureDropdownVisible,
+    setDropdownOpen,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      setDropdownOpen(false);
+    };
+  }, [setDropdownOpen]);
 
   const handleSelect = (val: string) => {
     onChange?.(val);
     setQ('');
     setOpen(false);
+    Keyboard.dismiss?.();
   };
 
   const handleToggle = () => {
     if (disabled) return;
     setOpen((prev) => {
       const next = !prev;
-      if (!next) setQ('');
+      if (!next) {
+        setQ('');
+        Keyboard.dismiss?.();
+      }
       return next;
     });
   };
 
-  const inputValue = searchable && open ? q : selectedOption ? selectedOption.label : '';
+  // Display selected label when closed, or raw value fallback if current value is outside the list
+  const inputValue =
+    searchable && open ? q : selectedOption ? selectedOption.label : value ?? '';
+  const activePlaceholder =
+    searchable && open && selectedOption ? selectedOption.label : placeholder;
+
+  const effectiveMaxListHeight =
+    filteredList.length <= MIN_VISIBLE_ROWS
+      ? maxRowsHeight
+      : Math.max(minRowsHeight, Math.min(maxRowsHeight, cappedHeight ?? maxRowsHeight));
 
   return (
     <View
+      ref={wrapperRef}
       testID={testID}
-      style={[styles.wrapper, { zIndex: open ? 100 : 1 }, style]}
+      style={[styles.wrapper, style]}
     >
-      <TextField
-        testID={testID ? `${testID}-input` : undefined}
-        variant={variant}
-        label={label}
-        leadingIcon={leadingIcon}
-        supportingText={supportingText}
-        error={error}
-        disabled={disabled}
-        readOnly={!searchable}
-        value={inputValue}
-        placeholder={placeholder}
-        onChangeText={(text) => {
-          setQ(text);
-          if (!open) setOpen(true);
+      <View
+        onLayout={(e) => {
+          const h = e.nativeEvent.layout.height;
+          if (h > 0) setTextFieldHeight(h);
         }}
-        onFocus={() => {
-          if (searchable && !disabled) setOpen(true);
-        }}
-        trailingIcon={open ? 'arrow_drop_up' : 'arrow_drop_down'}
-        onTrailingClick={handleToggle}
-        trailingLabel={open ? 'Close options' : 'Show options'}
-      />
-
-      {/* Touch interceptor for non-searchable mode so clicking anywhere on the field opens dropdown */}
-      {!searchable && !disabled && (
-        <Pressable
-          testID={testID ? `${testID}-trigger` : undefined}
-          style={StyleSheet.absoluteFill}
-          onPress={handleToggle}
-          accessibilityRole="combobox"
-          accessibilityLabel={label}
-          accessibilityState={{ expanded: open }}
+      >
+        <TextField
+          testID={testID ? `${testID}-input` : undefined}
+          variant={variant}
+          label={label}
+          leadingIcon={leadingIcon}
+          supportingText={supportingText}
+          error={error}
+          disabled={disabled}
+          readOnly={!searchable}
+          value={inputValue}
+          placeholder={activePlaceholder}
+          onChangeText={(text) => {
+            setQ(text);
+            if (!open) setOpen(true);
+          }}
+          onFocus={() => {
+            if (searchable && !disabled) setOpen(true);
+          }}
+          trailingIcon={open ? 'arrow_drop_up' : 'arrow_drop_down'}
+          onTrailingClick={handleToggle}
+          trailingLabel={open ? 'Close options' : 'Show options'}
         />
-      )}
+
+        {/* Touch interceptor for non-searchable mode so clicking anywhere on the field opens dropdown */}
+        {!searchable && !disabled && (
+          <Pressable
+            testID={testID ? `${testID}-trigger` : undefined}
+            style={StyleSheet.absoluteFill}
+            onPress={handleToggle}
+            accessibilityRole="combobox"
+            accessibilityLabel={label}
+            accessibilityState={{ expanded: open }}
+          />
+        )}
+      </View>
 
       {open && (
         <View
@@ -144,16 +255,20 @@ export function SelectField({
           style={[
             styles.dropdown,
             {
+              maxHeight: effectiveMaxListHeight,
               backgroundColor: containerColor ?? theme.colors.surfaceContainer,
               borderColor: theme.colors.outlineVariant,
               borderRadius: theme.shape.medium, // 12dp
+              elevation: theme.elevation.level2,
+              shadowColor: theme.shadowColor,
             },
           ]}
         >
           <ScrollView
+            ref={innerScrollRef}
             nestedScrollEnabled
             keyboardShouldPersistTaps="handled"
-            style={styles.scrollList}
+            style={{ maxHeight: effectiveMaxListHeight - DROPDOWN_BORDER_ALLOWANCE }}
           >
             {filteredList.length === 0 ? (
               <View style={styles.emptyItem} testID={testID ? `${testID}-no-matches` : undefined}>
@@ -171,13 +286,24 @@ export function SelectField({
                 </Text>
               </View>
             ) : (
-              filteredList.map((item) => {
+              filteredList.map((item, idx) => {
                 const isSelected = item.value === value;
                 return (
                   <Pressable
                     key={item.value}
                     testID={testID ? `${testID}-option-${item.value}` : undefined}
                     onPress={() => handleSelect(item.value)}
+                    onLayout={(e) => {
+                      const h = e.nativeEvent.layout.height;
+                      if (idx === 0 && h >= 48 && (!measuredRowHeight || Math.abs(h - measuredRowHeight) > 2)) {
+                        setMeasuredRowHeight(h);
+                      }
+                      if (open && isSelected && !q.trim() && !hasScrolledToSelectedRef.current) {
+                        hasScrolledToSelectedRef.current = true;
+                        const y = Math.max(0, e.nativeEvent.layout.y - rowHeight);
+                        innerScrollRef.current?.scrollTo?.({ y, animated: false });
+                      }
+                    }}
                     accessibilityRole="button"
                     accessibilityLabel={item.label}
                     accessibilityState={{ selected: isSelected }}
@@ -239,29 +365,19 @@ export function SelectField({
 
 const styles = StyleSheet.create({
   wrapper: {
-    position: 'relative',
     width: '100%',
   },
   dropdown: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: '100%',
+    width: '100%',
     marginTop: 4,
-    maxHeight: 260,
     borderWidth: 1,
     overflow: 'hidden',
-    elevation: 4,
-    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
     shadowRadius: 6,
   },
-  scrollList: {
-    maxHeight: 260,
-  },
   optionItem: {
-    minHeight: 48, // Touch target requirement (minimum 48dp)
+    minHeight: 48, // Touch target requirement (minimum 48dp); grows with font scale
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
@@ -274,8 +390,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   emptyItem: {
+    minHeight: 48,
+    justifyContent: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingVertical: 12,
   },
   emptyText: {
     textAlign: 'center',
