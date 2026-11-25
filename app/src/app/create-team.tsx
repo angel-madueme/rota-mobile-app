@@ -116,8 +116,8 @@ export default function CreateTeamScreen() {
             setGeneralError(msg || 'Could not create the team. Try again.');
           }
         } else if (err.status === 401) {
-          // Unauthenticated: let central token refresh/auth handler take care of it
-          throw err;
+          // Session terminator has already signed the user out and the auth gate moves them
+          return;
         } else if (err.status === 403 && err.code === 'EMAIL_NOT_VERIFIED') {
           // Send unverified user to verify-email-needed screen
           router.push('/verify-email-needed');

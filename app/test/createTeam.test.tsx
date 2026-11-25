@@ -439,7 +439,7 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       );
     });
 
-    it('handles 401 response on create team without displaying local form alert (delegates to auth flow)', async () => {
+    it('handles 401 response on create team quietly without throwing or showing an alert', async () => {
       jest.spyOn(apiClient, 'post').mockRejectedValueOnce(
         new ApiError({
           code: 'UNAUTHENTICATED',
@@ -462,19 +462,11 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       });
 
       const submitBtn = activeComponent!.root.findByProps({ testID: 'create-team-submit-button' });
-      let caughtError: unknown;
       await act(async () => {
-        try {
-          await submitBtn.props.onPress();
-        } catch (e) {
-          caughtError = e;
-        }
+        await expect(submitBtn.props.onPress()).resolves.toBeUndefined();
       });
 
-      expect(caughtError).toBeInstanceOf(ApiError);
-      expect((caughtError as ApiError).status).toBe(401);
-
-      // No local error alert displayed; 401 is rethrown for apiClient/root auth flow
+      // No local error alert or field error displayed; session terminator handles sign-out
       const alerts = activeComponent!.root.findAllByProps({ testID: 'create-team-alert' });
       expect(alerts.length).toBe(0);
       const updatedInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
