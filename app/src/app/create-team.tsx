@@ -73,7 +73,8 @@ export default function CreateTeamScreen() {
     return serverNameError;
   }, [nameTouched, hasAttemptedSubmit, trimmedName, serverNameError]);
 
-  const isValid = trimmedName.length >= 2 && trimmedName.length <= 60 && Boolean(timeZone);
+  // Empty (trimmed) disables the button; >= 1 character enables tap validation
+  const isSubmitDisabled = trimmedName.length === 0 || !timeZone || loading;
 
   const handleCreateTeam = async () => {
     setHasAttemptedSubmit(true);
@@ -223,8 +224,10 @@ export default function CreateTeamScreen() {
         <Button
           testID="create-team-submit-button"
           variant="filled"
+          size="large"
+          fullWidth
           onPress={handleCreateTeam}
-          disabled={!isValid || loading}
+          disabled={isSubmitDisabled}
           loading={loading}
           style={styles.button}
         >
