@@ -21,8 +21,8 @@ import { queryClient } from '../lib/queryClient';
 import {
   ME_QUERY_KEY,
   CreateTeamResponse,
-  getSupportedTimeZones,
   getDefaultTimeZone,
+  getTimeZoneOptions,
   useMeQuery,
 } from '../lib/teams';
 
@@ -33,8 +33,9 @@ export default function CreateTeamScreen() {
   const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
 
   // Form state
+  const [deviceTimeZone] = useState(() => getDefaultTimeZone());
   const [name, setName] = useState('');
-  const [timeZone, setTimeZone] = useState(() => getDefaultTimeZone());
+  const [timeZone, setTimeZone] = useState(deviceTimeZone);
   const [nameTouched, setNameTouched] = useState(false);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -52,13 +53,10 @@ export default function CreateTeamScreen() {
     }
   }, [meData, router]);
 
-  // IANA time zones list for SelectField
+  // Curated IANA time zones with city labels, auto-including device zone or current value if outside list
   const timeZoneOptions = useMemo(() => {
-    return getSupportedTimeZones().map((tz) => ({
-      value: tz,
-      label: tz.replace(/_/g, ' '),
-    }));
-  }, []);
+    return getTimeZoneOptions(deviceTimeZone, timeZone);
+  }, [deviceTimeZone, timeZone]);
 
   // Validation rules
   const trimmedName = name.trim();
