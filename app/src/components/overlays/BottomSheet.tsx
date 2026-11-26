@@ -17,7 +17,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useScreenInsets } from '../layout/Screen';
 import { useTheme } from '../../theme';
 
 export interface BottomSheetProps {
@@ -40,7 +40,7 @@ export function BottomSheet({
   testID,
 }: BottomSheetProps): React.ReactElement | null {
   const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {

@@ -6,8 +6,8 @@
 
 import React from 'react';
 import { Pressable, Text, View, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../core/Icon';
+import { useScreenInsets } from '../layout/Screen';
 import { useTheme } from '../../theme';
 
 export interface NavigationBarItem {
@@ -32,7 +32,7 @@ export function NavigationBar({
   testID,
 }: NavigationBarProps): React.ReactElement {
   const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
 
   return (
     <View
