@@ -19,7 +19,7 @@ export interface TimeZoneSelectOption {
 const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'Africa/Accra',
-    label: 'Accra, Ghana (GMT / West Africa)',
+    label: 'Accra, Ghana (GMT)',
     keywords: [
       'ghana',
       'togo',
@@ -37,8 +37,6 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
       'liberia',
       'mauritania',
       'gmt',
-      'wat',
-      'west africa',
     ],
   },
   {
@@ -59,7 +57,7 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'Asia/Amman',
     label: 'Amman, Jordan',
-    keywords: ['jordan', 'syria', 'damascus', 'lebanon', 'beirut', 'middle east'],
+    keywords: ['jordan', 'syria', 'damascus', 'middle east'],
   },
   {
     id: 'Europe/Amsterdam',
@@ -74,7 +72,7 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'Pacific/Apia',
     label: 'Apia, Samoa',
-    keywords: ['samoa', 'american samoa', 'pago pago', 'tonga', 'pacific'],
+    keywords: ['samoa', 'tonga', 'pacific'],
   },
   {
     id: 'Europe/Athens',
@@ -97,6 +95,8 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
       'nicosia',
       'moldova',
       'chisinau',
+      'lebanon',
+      'beirut',
       'eet',
       'eest',
     ],
@@ -129,7 +129,20 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'America/Bogota',
     label: 'Bogotá, Colombia',
-    keywords: ['colombia', 'bogota', 'medellin', 'ecuador', 'quito', 'guayaquil', 'panama', 'cot', 'est', 'south america'],
+    keywords: [
+      'colombia',
+      'bogota',
+      'medellin',
+      'ecuador',
+      'quito',
+      'guayaquil',
+      'panama',
+      'jamaica',
+      'kingston',
+      'cot',
+      'est',
+      'south america',
+    ],
   },
   {
     id: 'Australia/Brisbane',
@@ -144,7 +157,7 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'Africa/Cairo',
     label: 'Cairo, Egypt',
-    keywords: ['egypt', 'alexandria', 'libya', 'tripoli', 'sudan', 'khartoum', 'eet', 'north africa'],
+    keywords: ['egypt', 'alexandria', 'eet', 'north africa'],
   },
   {
     id: 'America/Cancun',
@@ -154,7 +167,20 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'America/Caracas',
     label: 'Caracas, Venezuela',
-    keywords: ['venezuela', 'bolivia', 'la paz', 'guyana', 'vet', 'bot', 'south america'],
+    keywords: [
+      'venezuela',
+      'bolivia',
+      'la paz',
+      'guyana',
+      'puerto rico',
+      'dominican republic',
+      'santo domingo',
+      'trinidad',
+      'barbados',
+      'vet',
+      'bot',
+      'south america',
+    ],
   },
   {
     id: 'Africa/Casablanca',
@@ -251,24 +277,8 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   },
   {
     id: 'America/Havana',
-    label: 'Havana, Cuba (Caribbean)',
-    keywords: [
-      'cuba',
-      'caribbean',
-      'jamaica',
-      'kingston',
-      'bahamas',
-      'nassau',
-      'haiti',
-      'port au prince',
-      'puerto rico',
-      'dominican republic',
-      'santo domingo',
-      'trinidad',
-      'barbados',
-      'cst',
-      'cdt',
-    ],
+    label: 'Havana, Cuba',
+    keywords: ['cuba', 'cst', 'cdt'],
   },
   {
     id: 'Asia/Ho_Chi_Minh',
@@ -298,7 +308,7 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'Asia/Jakarta',
     label: 'Jakarta, Indonesia',
-    keywords: ['indonesia', 'surabaya', 'bandung', 'bali', 'wib', 'southeast asia'],
+    keywords: ['indonesia', 'surabaya', 'bandung', 'wib', 'southeast asia'],
   },
   {
     id: 'Asia/Jayapura',
@@ -308,7 +318,7 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'Asia/Jerusalem',
     label: 'Jerusalem, Israel',
-    keywords: ['israel', 'tel aviv', 'haifa', 'palestine', 'ramallah', 'ist', 'idt', 'middle east'],
+    keywords: ['israel', 'tel aviv', 'haifa', 'ist', 'idt', 'middle east'],
   },
   {
     id: 'Africa/Johannesburg',
@@ -335,6 +345,13 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
       'rwanda',
       'kigali',
       'burundi',
+      'kaliningrad',
+      'libya',
+      'tripoli',
+      'sudan',
+      'khartoum',
+      'south sudan',
+      'juba',
       'sast',
       'cat',
       'southern africa',
@@ -363,7 +380,7 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'Africa/Kinshasa',
     label: 'Kinshasa, DR Congo',
-    keywords: ['dr congo', 'drc', 'democratic republic of the congo', 'congo', 'lubumbashi', 'wat', 'cat', 'central africa'],
+    keywords: ['dr congo', 'drc', 'democratic republic of the congo', 'congo', 'wat', 'central africa'],
   },
   {
     id: 'Asia/Kolkata',
@@ -378,7 +395,7 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'Europe/Kyiv',
     label: 'Kyiv, Ukraine',
-    keywords: ['ukraine', 'kiev', 'kaliningrad', 'belarus', 'minsk', 'eet', 'eest', 'europe'],
+    keywords: ['ukraine', 'kiev', 'eet', 'eest', 'europe'],
   },
   {
     id: 'Africa/Lagos',
@@ -416,7 +433,7 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'Europe/Lisbon',
     label: 'Lisbon, Portugal',
-    keywords: ['portugal', 'porto', 'azores', 'ponta delgada', 'madeira', 'wet', 'west', 'europe'],
+    keywords: ['portugal', 'porto', 'madeira', 'canary islands', 'las palmas', 'tenerife', 'wet', 'west', 'europe'],
   },
   {
     id: 'Europe/London',
@@ -446,7 +463,7 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'Europe/Madrid',
     label: 'Madrid, Spain',
-    keywords: ['spain', 'barcelona', 'valencia', 'seville', 'canary islands', 'cet', 'cest', 'europe'],
+    keywords: ['spain', 'barcelona', 'valencia', 'seville', 'cet', 'cest', 'europe'],
   },
   {
     id: 'America/Manaus',
@@ -456,22 +473,22 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'Asia/Manila',
     label: 'Manila, Philippines',
-    keywords: ['philippines', 'cebu', 'davao', 'ph', 'pht', 'pst', 'southeast asia'],
+    keywords: ['philippines', 'cebu', 'davao', 'ph', 'pht', 'southeast asia'],
   },
   {
     id: 'America/Mexico_City',
     label: 'Mexico City, Mexico',
-    keywords: ['mexico', 'cdmx', 'guadalajara', 'monterrey', 'cst'],
+    keywords: ['mexico', 'cdmx', 'guadalajara', 'monterrey', 'saskatchewan', 'regina', 'cst'],
   },
   {
     id: 'Europe/Moscow',
     label: 'Moscow, Russia',
-    keywords: ['russia', 'msk', 'st petersburg', 'saint petersburg', 'kazan', 'sochi', 'samara'],
+    keywords: ['russia', 'msk', 'st petersburg', 'saint petersburg', 'kazan', 'sochi', 'belarus', 'minsk'],
   },
   {
     id: 'Africa/Nairobi',
     label: 'Nairobi, Kenya (East Africa)',
-    keywords: ['kenya', 'mombasa', 'ethiopia', 'somalia', 'mogadishu', 'djibouti', 'eritrea', 'south sudan', 'juba', 'madagascar', 'antananarivo', 'comoros', 'eat', 'east africa'],
+    keywords: ['kenya', 'mombasa', 'ethiopia', 'somalia', 'mogadishu', 'djibouti', 'eritrea', 'madagascar', 'antananarivo', 'comoros', 'eat', 'east africa'],
   },
   {
     id: 'America/New_York',
@@ -490,6 +507,10 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
       'dc',
       'philadelphia',
       'detroit',
+      'haiti',
+      'port au prince',
+      'bahamas',
+      'nassau',
       'eastern',
       'est',
       'edt',
@@ -568,7 +589,7 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'Atlantic/Reykjavik',
     label: 'Reykjavík, Iceland',
-    keywords: ['iceland', 'reykjavik', 'greenland', 'gmt', 'atlantic'],
+    keywords: ['iceland', 'reykjavik', 'gmt', 'atlantic'],
   },
   {
     id: 'America/Rio_Branco',
@@ -593,7 +614,7 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'America/Sao_Paulo',
     label: 'São Paulo, Brazil',
-    keywords: ['brazil', 'brasil', 'sao paulo', 'rio', 'rio de janeiro', 'brasilia', 'fernando de noronha', 'brt'],
+    keywords: ['brazil', 'brasil', 'sao paulo', 'rio', 'rio de janeiro', 'brasilia', 'brt'],
   },
   {
     id: 'Asia/Seoul',
@@ -673,7 +694,7 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'Asia/Vladivostok',
     label: 'Vladivostok, Russia',
-    keywords: ['russia', 'khabarovsk', 'magadan', 'vlat', 'far east'],
+    keywords: ['russia', 'khabarovsk', 'vlat', 'far east'],
   },
   {
     id: 'Europe/Warsaw',
@@ -683,7 +704,7 @@ const RAW_TIME_ZONES: TimeZoneEntry[] = [
   {
     id: 'America/Winnipeg',
     label: 'Winnipeg, Canada (Central)',
-    keywords: ['canada', 'manitoba', 'saskatchewan', 'regina', 'central', 'cst', 'cdt'],
+    keywords: ['canada', 'manitoba', 'central', 'cst', 'cdt'],
   },
   {
     id: 'Asia/Yakutsk',
