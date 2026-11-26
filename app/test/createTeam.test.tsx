@@ -352,15 +352,17 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       Intl.DateTimeFormat = origDateTimeFormat;
     });
 
-    it('curated list has 70 to 90 alphabetically sorted entries, no duplicate ids, valid IANA zones, and required cities', () => {
+    it('curated list has at most 100 alphabetically sorted entries, no duplicate ids, valid IANA zones, required cities, and >= 1 keyword each', () => {
       expect(CURATED_TIME_ZONES.length).toBeGreaterThanOrEqual(70);
-      expect(CURATED_TIME_ZONES.length).toBeLessThanOrEqual(90);
+      expect(CURATED_TIME_ZONES.length).toBeLessThanOrEqual(100);
 
       const ids = CURATED_TIME_ZONES.map((z) => z.id);
       expect(new Set(ids).size).toBe(ids.length);
 
       for (const entry of CURATED_TIME_ZONES) {
         expect(() => new Intl.DateTimeFormat(undefined, { timeZone: entry.id })).not.toThrow();
+        expect(Array.isArray(entry.keywords)).toBe(true);
+        expect(entry.keywords.length).toBeGreaterThanOrEqual(1);
       }
 
       const labels = CURATED_TIME_ZONES.map((z) => z.label);
@@ -374,6 +376,16 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       expect(ids).toContain('America/New_York');
       expect(ids).toContain('Asia/Kolkata');
       expect(ids).toContain('Australia/Sydney');
+      expect(ids).toContain('Europe/Dublin');
+      expect(ids).toContain('Europe/Madrid');
+      expect(ids).toContain('Europe/Amsterdam');
+      expect(ids).toContain('Europe/Warsaw');
+      expect(ids).toContain('Asia/Kuala_Lumpur');
+      expect(ids).toContain('Africa/Dar_es_Salaam');
+      expect(ids).toContain('Africa/Kampala');
+      expect(ids).toContain('Africa/Kinshasa');
+      expect(ids).toContain('Africa/Tunis');
+      expect(ids).toContain('Asia/Colombo');
       expect(ids).toContain('UTC');
 
       const utcEntry = CURATED_TIME_ZONES.find((z) => z.id === 'UTC');
@@ -424,7 +436,7 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       const lagosOpt = activeComponent!.root.findByProps({
         testID: 'create-team-timezone-select-option-Africa/Lagos',
       });
-      expect(lagosOpt.props.accessibilityLabel).toBe('Lagos, Nigeria');
+      expect(lagosOpt.props.accessibilityLabel).toBe('Lagos, Nigeria (West Africa)');
 
       // Search by "uk" finds London, United Kingdom
       await act(async () => {
@@ -456,6 +468,73 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
 
       postSpy.mockRestore();
     });
+
+    it.each([
+      { query: 'ireland', expectedIds: ['Europe/Dublin'], minCount: 1 },
+      { query: 'spain', expectedIds: ['Europe/Madrid'], minCount: 1 },
+      { query: 'usa', expectedIds: ['America/New_York', 'America/Los_Angeles'], minCount: 7 },
+      { query: 'uk', expectedIds: ['Europe/London'], minCount: 1 },
+      { query: 'nigeria', expectedIds: ['Africa/Lagos'], minCount: 1 },
+      { query: 'abuja', expectedIds: ['Africa/Lagos'], minCount: 1 },
+      { query: 'sweden', expectedIds: ['Europe/Paris'], minCount: 1 },
+      { query: 'switzerland', expectedIds: ['Europe/Paris'], minCount: 1 },
+      { query: 'mumbai', expectedIds: ['Asia/Kolkata'], minCount: 1 },
+      { query: 'cape town', expectedIds: ['Africa/Johannesburg'], minCount: 1 },
+      { query: 'est', expectedIds: ['America/New_York'], minCount: 1 },
+      { query: 'uae', expectedIds: ['Asia/Dubai'], minCount: 1 },
+      { query: 'kenya', expectedIds: ['Africa/Nairobi'], minCount: 1 },
+      { query: 'new y', expectedIds: ['America/New_York'], minCount: 1 },
+      { query: 'south africa', expectedIds: ['Africa/Johannesburg'], minCount: 1 },
+      { query: 'zzzqvoxnonsense', expectedIds: [], minCount: 0 },
+    ])(
+      'table-driven time zone search for "$query"',
+      async ({ query, expectedIds, minCount }) => {
+        await act(async () => {
+          activeComponent = renderer.create(
+            <ThemeProvider>
+              <SelectField
+                testID="table-tz-select"
+                label="Time zone"
+                options={getTimeZoneOptions('UTC')}
+                value="UTC"
+                searchable
+              />
+            </ThemeProvider>,
+          );
+        });
+
+        const input = activeComponent!.root.findByProps({ testID: 'table-tz-select-input' });
+        await act(async () => {
+          input.props.onFocus();
+          input.props.onChangeText(query);
+        });
+
+        if (minCount === 0) {
+          expect(
+            activeComponent!.root.findAllByProps({ testID: 'table-tz-select-no-matches' }).length,
+          ).toBeGreaterThan(0);
+        } else {
+          for (const id of expectedIds) {
+            expect(
+              activeComponent!.root.findAllByProps({ testID: `table-tz-select-option-${id}` })
+                .length,
+            ).toBeGreaterThan(0);
+          }
+          // Count unique option testIDs rendered inside dropdown
+          const dropdown = activeComponent!.root.findByProps({ testID: 'table-tz-select-dropdown' });
+          const matchedOptionIds = new Set(
+            dropdown
+              .findAll(
+                (n) =>
+                  typeof n.props.testID === 'string' &&
+                  n.props.testID.startsWith('table-tz-select-option-'),
+              )
+              .map((n) => n.props.testID as string),
+          );
+          expect(matchedOptionIds.size).toBeGreaterThanOrEqual(minCount);
+        }
+      },
+    );
   });
 
   describe('3. Submit Locking & Double-tap Prevention', () => {

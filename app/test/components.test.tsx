@@ -623,12 +623,13 @@ describe('Base Components Render Tests', () => {
       });
     });
 
-    it('search matches label, id, and keywords ignoring case and accents, selects value, and closes', async () => {
+    it('search matches label, id, and keywords ignoring case and accents using word-start matching, selects value, and closes', async () => {
       const onChange = jest.fn();
       const options = [
         { value: 'America/Sao_Paulo', label: 'São Paulo, Brazil', keywords: ['brasil', 'brt'] },
         { value: 'Europe/London', label: 'London, United Kingdom', keywords: ['uk', 'britain'] },
-        { value: 'Africa/Lagos', label: 'Lagos, Nigeria', keywords: ['wat'] },
+        { value: 'Africa/Lagos', label: 'Lagos, Nigeria (West Africa)', keywords: ['wat'] },
+        { value: 'America/New_York', label: 'New York, United States (Eastern)', keywords: ['est', 'usa'] },
       ];
 
       let component: renderer.ReactTestRenderer | undefined;
@@ -648,9 +649,9 @@ describe('Base Components Render Tests', () => {
       });
 
       const input = component!.root.findByProps({ testID: 'search-select-input' });
-      expect(input.props.value).toBe('Lagos, Nigeria');
+      expect(input.props.value).toBe('Lagos, Nigeria (West Africa)');
 
-      // Accent-insensitive search for "sao paulo"
+      // Accent-insensitive multi-word search for "sao paulo"
       await act(async () => {
         input.props.onFocus();
         input.props.onChangeText('sao paulo');
@@ -660,6 +661,24 @@ describe('Base Components Render Tests', () => {
       ).toBeGreaterThan(0);
       expect(
         component!.root.findAllByProps({ testID: 'search-select-option-Europe/London' }).length
+      ).toBe(0);
+
+      // Word-start prefix matching: "new y" finds New York; "est" does NOT falsely match inside "West"
+      await act(async () => {
+        input.props.onChangeText('new y');
+      });
+      expect(
+        component!.root.findAllByProps({ testID: 'search-select-option-America/New_York' }).length
+      ).toBeGreaterThan(0);
+
+      await act(async () => {
+        input.props.onChangeText('est');
+      });
+      expect(
+        component!.root.findAllByProps({ testID: 'search-select-option-America/New_York' }).length
+      ).toBeGreaterThan(0);
+      expect(
+        component!.root.findAllByProps({ testID: 'search-select-option-Africa/Lagos' }).length
       ).toBe(0);
 
       // Keyword search for "UK"
