@@ -8,6 +8,9 @@ export interface EmailJobData {
   to: string;
   template: EmailTemplateType;
   token: string;
+  teamName?: string;
+  inviterEmail?: string;
+  role?: 'MANAGER' | 'STAFF';
 }
 
 export function maskEmail(email: string): string {
@@ -94,7 +97,11 @@ export class EmailQueue {
     const templateType = data.template;
 
     try {
-      const email = renderEmailTemplate(templateType, data.token);
+      const email = renderEmailTemplate(templateType, data.token, config.PUBLIC_BASE_URL, {
+        teamName: data.teamName,
+        inviterEmail: data.inviterEmail,
+        role: data.role,
+      });
 
       await this.transporter.sendMail({
         from: this.from,

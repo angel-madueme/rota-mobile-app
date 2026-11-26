@@ -4,13 +4,29 @@ export type EmailTemplateType =
   | 'VERIFY_EMAIL'
   | 'MAGIC_LINK'
   | 'PASSWORD_RESET'
-  | 'SIGNUP_EXISTING_ACCOUNT';
+  | 'SIGNUP_EXISTING_ACCOUNT'
+  | 'TEAM_INVITE';
+
+export interface EmailTemplateContext {
+  teamName?: string;
+  inviterEmail?: string;
+  role?: string;
+}
 
 export interface RenderedEmail {
   subject: string;
   text: string;
   html: string;
   link: string;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function buildEmailLink(
@@ -25,6 +41,10 @@ export function buildEmailLink(
     return `${cleanBase}/l/reset?token=${encodedToken}`;
   }
 
+  if (type === 'TEAM_INVITE') {
+    return `${cleanBase}/l/invite?token=${encodedToken}`;
+  }
+
   if (type === 'SIGNUP_EXISTING_ACCOUNT') {
     return token.trim() ? `${cleanBase}/l/magic?token=${encodedToken}` : `${cleanBase}/l/magic`;
   }
@@ -37,6 +57,7 @@ export function renderEmailTemplate(
   type: EmailTemplateType,
   token: string,
   baseUrl: string = config.PUBLIC_BASE_URL,
+  context?: EmailTemplateContext,
 ): RenderedEmail {
   const link = buildEmailLink(type, token, baseUrl);
 
@@ -78,7 +99,28 @@ export function renderEmailTemplate(
       buttonLabel = 'Log In to Rota';
       reasonText = 'If you did not attempt to sign up or log in, you can safely ignore this email. Your account remains secure.';
       break;
+
+    case 'TEAM_INVITE': {
+      const teamName = context?.teamName?.trim() || 'your team';
+      const roleLabel = context?.role === 'MANAGER' ? 'Manager' : 'Staff';
+      const inviterPart = context?.inviterEmail?.trim()
+        ? `${context.inviterEmail.trim()} invited you`
+        : 'You are invited';
+      subject = `Join ${teamName} on Rota`;
+      headline = `Join ${teamName} on Rota`;
+      bodyText = `${inviterPart} to join ${teamName} on Rota as ${roleLabel}. Accept this invite within 7 days to get started.`;
+      buttonLabel = 'Accept Invite';
+      reasonText = 'This invite expires in 7 days. If you were not expecting an invite, you can safely ignore this email.';
+      break;
+    }
   }
+
+  const safeSubject = escapeHtml(subject);
+  const safeHeadline = escapeHtml(headline);
+  const safeBodyText = escapeHtml(bodyText);
+  const safeButtonLabel = escapeHtml(buttonLabel);
+  const safeReasonText = escapeHtml(reasonText);
+  const safeLink = escapeHtml(link);
 
   const text = [
     `Rota: ${headline}`,
@@ -96,7 +138,7 @@ export function renderEmailTemplate(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${subject}</title>
+  <title>${safeSubject}</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #F7FBFC; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0F172A;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #F7FBFC; padding: 40px 16px;">
@@ -106,27 +148,27 @@ export function renderEmailTemplate(
           <tr>
             <td>
               <h1 style="margin: 0 0 16px; font-size: 20px; font-weight: 600; color: #0F172A; line-height: 1.3;">
-                ${headline}
+                ${safeHeadline}
               </h1>
               <p style="margin: 0 0 24px; font-size: 15px; line-height: 1.5; color: #0F172A;">
-                ${bodyText}
+                ${safeBodyText}
               </p>
               <div style="margin: 28px 0;">
-                <a href="${link}" style="display: inline-block; background-color: #0EACCC; color: #FFFFFF; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-size: 15px; font-weight: 600; text-align: center;">
-                  ${buttonLabel}
+                <a href="${safeLink}" style="display: inline-block; background-color: #0EACCC; color: #FFFFFF; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-size: 15px; font-weight: 600; text-align: center;">
+                  ${safeButtonLabel}
                 </a>
               </div>
               <p style="margin: 24px 0 8px; font-size: 13px; color: #64748B;">
                 If the button above does not work, copy and paste this link into your phone's browser:
               </p>
               <p style="margin: 0 0 24px; font-size: 13px; word-break: break-all; color: #0EACCC;">
-                <a href="${link}" style="color: #0EACCC; text-decoration: underline;">
-                  ${link}
+                <a href="${safeLink}" style="color: #0EACCC; text-decoration: underline;">
+                  ${safeLink}
                 </a>
               </p>
               <hr style="border: none; border-top: 1px solid #E2E8F0; margin: 24px 0 16px;">
               <p style="margin: 0; font-size: 12px; line-height: 1.4; color: #64748B;">
-                ${reasonText}
+                ${safeReasonText}
               </p>
             </td>
           </tr>

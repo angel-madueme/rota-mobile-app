@@ -1,6 +1,8 @@
 import { AppError } from '../../lib/errors.js';
 import { newSecretToken, hashToken } from '../../lib/tokens.js';
 import { Clock, systemClock } from '../../lib/clock.js';
+import { EmailQueue, defaultEmailQueue } from '../../lib/email/queue.js';
+import { logger } from '../../lib/logger.js';
 import { INVITE_EXPIRY_MS, TEAM_ENTRY_PLAN_SEAT_LIMIT } from './invites.constants.js';
 import {
   InvitesRepository,
@@ -19,6 +21,7 @@ export interface CreateInviteOutcome {
 export class InvitesService {
   constructor(
     private readonly repo: InvitesRepository = new InvitesRepository(),
+    private readonly emailQueue: EmailQueue = defaultEmailQueue,
     private readonly clock: Clock = systemClock,
   ) {}
 
@@ -75,6 +78,35 @@ export class InvitesService {
       teamName: result.teamName,
       inviterEmail,
     };
+  }
+
+  /**
+   * Creates or refreshes an invite and enqueues its invite email outside the HTTP request tick.
+   */
+  async createInvite(
+    teamId: string,
+    invitedByUserId: string,
+    input: CreateInviteInput,
+  ): Promise<PendingInviteRecord> {
+    const outcome = await this.prepareInvite(teamId, invitedByUserId, input);
+
+    try {
+      await this.emailQueue.add('TEAM_INVITE', {
+        to: outcome.invite.email,
+        template: 'TEAM_INVITE',
+        token: outcome.rawToken,
+        teamName: outcome.teamName,
+        inviterEmail: outcome.inviterEmail,
+        role: outcome.invite.role as InviteRole,
+      });
+    } catch (err) {
+      logger.warn(
+        { err, teamId, inviteId: outcome.invite.id },
+        'Failed to queue invite email',
+      );
+    }
+
+    return outcome.invite;
   }
 
   /**
