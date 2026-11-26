@@ -19,6 +19,7 @@ export * from './feedback/CircularProgress';
 export * from './feedback/Snackbar';
 export * from './feedback/Skeleton';
 export * from './rota/scheduling/StatusBadge';
+export * from './rota/people/InviteSheet';
 export * from './layout/Screen';
 export * from './core/KeyboardAwareScreen';
 export * from './brand/BrandMark';
