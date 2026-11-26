@@ -535,6 +535,86 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
         }
       },
     );
+
+    it('Accra label contains GMT without West Africa, and Havana label is Havana, Cuba', () => {
+      const accra = CURATED_TIME_ZONES.find((z) => z.id === 'Africa/Accra');
+      expect(accra?.label).toContain('GMT');
+      expect(accra?.label).not.toContain('West Africa');
+      expect(accra?.keywords).not.toContain('wat');
+      expect(accra?.keywords).not.toContain('west africa');
+
+      const havana = CURATED_TIME_ZONES.find((z) => z.id === 'America/Havana');
+      expect(havana?.label).toBe('Havana, Cuba');
+
+      const jerusalem = CURATED_TIME_ZONES.find((z) => z.id === 'Asia/Jerusalem');
+      expect(jerusalem?.keywords).not.toContain('palestine');
+      expect(jerusalem?.keywords).not.toContain('ramallah');
+
+      const ids = CURATED_TIME_ZONES.map((z) => z.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(CURATED_TIME_ZONES.length).toBeLessThanOrEqual(100);
+    });
+
+    it.each([
+      { entryId: 'America/Caracas', keyword: 'puerto rico', realId: 'America/Puerto_Rico' },
+      { entryId: 'America/Caracas', keyword: 'dominican republic', realId: 'America/Santo_Domingo' },
+      { entryId: 'America/Caracas', keyword: 'santo domingo', realId: 'America/Santo_Domingo' },
+      { entryId: 'America/Caracas', keyword: 'trinidad', realId: 'America/Port_of_Spain' },
+      { entryId: 'America/Caracas', keyword: 'barbados', realId: 'America/Barbados' },
+      { entryId: 'America/Bogota', keyword: 'jamaica', realId: 'America/Jamaica' },
+      { entryId: 'America/Bogota', keyword: 'kingston', realId: 'America/Jamaica' },
+      { entryId: 'America/New_York', keyword: 'haiti', realId: 'America/Port-au-Prince' },
+      { entryId: 'America/New_York', keyword: 'port au prince', realId: 'America/Port-au-Prince' },
+      { entryId: 'America/New_York', keyword: 'bahamas', realId: 'America/Nassau' },
+      { entryId: 'America/New_York', keyword: 'nassau', realId: 'America/Nassau' },
+      { entryId: 'America/Mexico_City', keyword: 'saskatchewan', realId: 'America/Regina' },
+      { entryId: 'America/Mexico_City', keyword: 'regina', realId: 'America/Regina' },
+      { entryId: 'Europe/Moscow', keyword: 'belarus', realId: 'Europe/Minsk' },
+      { entryId: 'Europe/Moscow', keyword: 'minsk', realId: 'Europe/Minsk' },
+      { entryId: 'Africa/Johannesburg', keyword: 'kaliningrad', realId: 'Europe/Kaliningrad' },
+      { entryId: 'Africa/Johannesburg', keyword: 'libya', realId: 'Africa/Tripoli' },
+      { entryId: 'Africa/Johannesburg', keyword: 'tripoli', realId: 'Africa/Tripoli' },
+      { entryId: 'Africa/Johannesburg', keyword: 'sudan', realId: 'Africa/Khartoum' },
+      { entryId: 'Africa/Johannesburg', keyword: 'khartoum', realId: 'Africa/Khartoum' },
+      { entryId: 'Africa/Johannesburg', keyword: 'south sudan', realId: 'Africa/Juba' },
+      { entryId: 'Africa/Johannesburg', keyword: 'juba', realId: 'Africa/Juba' },
+      { entryId: 'Europe/Athens', keyword: 'lebanon', realId: 'Asia/Beirut' },
+      { entryId: 'Europe/Athens', keyword: 'beirut', realId: 'Asia/Beirut' },
+      { entryId: 'Europe/Lisbon', keyword: 'canary islands', realId: 'Atlantic/Canary' },
+      { entryId: 'Europe/Lisbon', keyword: 'las palmas', realId: 'Atlantic/Canary' },
+      { entryId: 'Europe/Lisbon', keyword: 'tenerife', realId: 'Atlantic/Canary' },
+      { entryId: 'Asia/Amman', keyword: 'damascus', realId: 'Asia/Damascus' },
+      { entryId: 'Asia/Dubai', keyword: 'samara', realId: 'Europe/Samara' },
+    ])(
+      'keyword "$keyword" on $entryId matches $realId UTC offset across Jan 1, Apr 1, Jul 1, and Oct 1 of 2027',
+      ({ entryId, keyword, realId }) => {
+        const entry = CURATED_TIME_ZONES.find((z) => z.id === entryId);
+        expect(entry).toBeDefined();
+        expect(entry!.keywords).toContain(keyword);
+
+        const sampleDates = [
+          new Date('2027-01-01T12:00:00Z'),
+          new Date('2027-04-01T12:00:00Z'),
+          new Date('2027-07-01T12:00:00Z'),
+          new Date('2027-10-01T12:00:00Z'),
+        ];
+
+        const readOffset = (timeZone: string, date: Date): string | undefined => {
+          const parts = new Intl.DateTimeFormat('en-US', {
+            timeZone,
+            timeZoneName: 'shortOffset',
+          }).formatToParts(date);
+          return parts.find((p) => p.type === 'timeZoneName')?.value;
+        };
+
+        for (const d of sampleDates) {
+          const entryOffset = readOffset(entryId, d);
+          const realOffset = readOffset(realId, d);
+          expect(entryOffset).toBeDefined();
+          expect(realOffset).toBe(entryOffset);
+        }
+      },
+    );
   });
 
   describe('3. Submit Locking & Double-tap Prevention', () => {
