@@ -30,6 +30,10 @@ import {
   CalendarDays,
   BellRing,
   User,
+  ChevronDown,
+  ChevronUp,
+  Check,
+  Search,
 } from 'lucide-react-native';
 
 /**
@@ -87,6 +91,12 @@ export const iconMap: Record<string, LucideIconComponent> = {
   'bell-ring': BellRing,
   CircleCheck,
   CheckCircle: CircleCheck,
+  check: Check,
+  search: Search,
+  'chevron-down': ChevronDown,
+  'chevron-up': ChevronUp,
+  arrow_drop_down: ChevronDown,
+  arrow_drop_up: ChevronUp,
 
   // Material Symbols Outlined legacy aliases for backward compatibility
   visibility: Eye,

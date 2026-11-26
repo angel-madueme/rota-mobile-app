@@ -5,25 +5,50 @@
  * and handles "Sign out" and "Sign out everywhere" with cache purge and redirection to /login.
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../theme';
 import { Screen } from '../components/layout/Screen';
 import { TopAppBar } from '../components/navigation/TopAppBar';
 import { Button } from '../components/actions/Button';
+import { Splash } from '../components/brand/Splash';
 import { useAuthStore } from '../lib/authStore';
+import { useMeQuery } from '../lib/teams';
 import { isSpikesEnabled } from '../config/env';
 
 export default function HomeScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const user = useAuthStore((s) => s.user);
+  const activeTeamId = useAuthStore((s) => s.activeTeamId);
+  const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
   const logout = useAuthStore((s) => s.logout);
   const logoutAll = useAuthStore((s) => s.logoutAll);
 
   const [loggingOut, setLoggingOut] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
+
+  // TanStack Query for user profile and team memberships
+  const { data: meData } = useMeQuery();
+
+  // If user has no teams, route to Create Team screen
+  useEffect(() => {
+    if (meData?.memberships && meData.memberships.length === 0) {
+      router.replace('/create-team');
+    }
+  }, [meData, router]);
+
+  // Keep active team id in Zustand store
+  useEffect(() => {
+    if (meData?.memberships && meData.memberships.length > 0) {
+      const active =
+        meData.memberships.find((m) => m.teamId === activeTeamId) ?? meData.memberships[0];
+      if (active.teamId !== activeTeamId) {
+        setActiveTeamId(active.teamId);
+      }
+    }
+  }, [meData, activeTeamId, setActiveTeamId]);
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -44,6 +69,14 @@ export default function HomeScreen() {
       setLoggingOutAll(false);
     }
   };
+
+  // If memberships is confirmed empty, show splash while redirecting to /create-team
+  if (meData?.memberships && meData.memberships.length === 0) {
+    return <Splash isWaking={false} testID="home-loading-splash" />;
+  }
+
+  const activeMembership =
+    meData?.memberships?.find((m) => m.teamId === activeTeamId) ?? meData?.memberships?.[0];
 
   return (
     <Screen
@@ -178,6 +211,66 @@ export default function HomeScreen() {
             </Text>
           </View>
         </View>
+
+        {activeMembership && (
+          <>
+            <View style={styles.cardRow}>
+              <Text
+                style={[
+                  styles.label,
+                  {
+                    fontFamily: theme.typography.labelMedium.fontFamily,
+                    fontSize: theme.typography.labelMedium.fontSize,
+                    color: theme.colors.onSurfaceVariant,
+                  },
+                ]}
+              >
+                Team
+              </Text>
+              <Text
+                testID="home-team-name"
+                style={[
+                  styles.value,
+                  {
+                    fontFamily: theme.typography.bodyLarge.fontFamily,
+                    fontSize: theme.typography.bodyLarge.fontSize,
+                    color: theme.colors.onSurface,
+                  },
+                ]}
+              >
+                {activeMembership.team.name}
+              </Text>
+            </View>
+
+            <View style={styles.cardRow}>
+              <Text
+                style={[
+                  styles.label,
+                  {
+                    fontFamily: theme.typography.labelMedium.fontFamily,
+                    fontSize: theme.typography.labelMedium.fontSize,
+                    color: theme.colors.onSurfaceVariant,
+                  },
+                ]}
+              >
+                Role
+              </Text>
+              <Text
+                testID="home-user-role"
+                style={[
+                  styles.value,
+                  {
+                    fontFamily: theme.typography.bodyLarge.fontFamily,
+                    fontSize: theme.typography.bodyLarge.fontSize,
+                    color: theme.colors.onSurface,
+                  },
+                ]}
+              >
+                {activeMembership.role}
+              </Text>
+            </View>
+          </>
+        )}
       </View>
 
       {/* Session Actions */}

@@ -12,24 +12,40 @@ import {
   ScrollView,
   Keyboard,
   Platform,
+  Dimensions,
   StyleSheet,
   StyleProp,
   ViewStyle,
   ScrollViewProps,
   TextInput,
   KeyboardEvent,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useScreenInsets } from '../layout/Screen';
 import { useTheme } from '../../theme';
 
+export interface DropdownScrollRequest {
+  fieldTop: number;
+  textFieldHeight: number;
+  minRowsHeight: number;
+  maxRowsHeight: number;
+  desiredRowsHeight: number;
+  onCapHeight?: (cappedMaxHeight: number) => void;
+}
+
 export interface KeyboardAwareContextValue {
   scrollToFocusedInput: (extraOffset?: number) => void;
+  ensureDropdownVisible: (request: DropdownScrollRequest) => void;
+  setDropdownOpen: (open: boolean) => void;
   keyboardHeight: number;
 }
 
 export const KeyboardAwareContext = createContext<KeyboardAwareContextValue>({
   scrollToFocusedInput: () => {},
+  ensureDropdownVisible: () => {},
+  setDropdownOpen: () => {},
   keyboardHeight: 0,
 });
 
@@ -64,11 +80,26 @@ export function KeyboardAwareScreen({
   const { theme, isDark } = useTheme();
   const insets = useScreenInsets();
   const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const scrollYRef = useRef(0);
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dropdownOpenRef = useRef(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  const setDropdownOpen = useCallback((open: boolean) => {
+    dropdownOpenRef.current = open;
+  }, []);
 
   const scrollFocusedIntoView = useCallback(
     (extraOffset = extraKeyboardMargin) => {
-      setTimeout(() => {
+      if (focusTimerRef.current) {
+        clearTimeout(focusTimerRef.current);
+      }
+      focusTimerRef.current = setTimeout(() => {
+        focusTimerRef.current = null;
+        if (dropdownOpenRef.current) {
+          // SelectField handles its own dropdown-aware scroll
+          return;
+        }
         try {
           const focused = TextInput.State?.currentlyFocusedInput?.();
           if (focused && scrollViewRef.current) {
@@ -84,6 +115,69 @@ export function KeyboardAwareScreen({
       }, 50);
     },
     [extraKeyboardMargin]
+  );
+
+  const ensureDropdownVisible = useCallback(
+    (req: DropdownScrollRequest) => {
+      try {
+        const sv = scrollViewRef.current as unknown as {
+          measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+          scrollTo?: (opts: { y: number; animated?: boolean }) => void;
+        } | null;
+
+        if (!sv?.measureInWindow) {
+          return;
+        }
+
+        sv.measureInWindow((_sx, sy, _sw, sh) => {
+          const windowHeight = Dimensions.get('window').height;
+          const insetsTop = insets.top ?? 0;
+          const insetsBottom = insets.bottom ?? 0;
+
+          // Keep at least 24dp below top safe area (and top of ScrollView)
+          const minAllowedTop = Math.max(sy, insetsTop) + 24;
+          const visibleBottom =
+            keyboardHeight > 0
+              ? Math.min(sy + sh, windowHeight - keyboardHeight) - 8
+              : sy + sh - insetsBottom - 8;
+
+          const maxScrollDelta = Math.max(0, req.fieldTop - minAllowedTop);
+          const dropdownTop = req.fieldTop + req.textFieldHeight + 4;
+          const maxAchievableRoomBelow = Math.max(
+            0,
+            visibleBottom - (minAllowedTop + req.textFieldHeight + 4)
+          );
+
+          // At tight heights/large fonts, cap to as many rows as fit (minimum 3 when >= 3 rows exist)
+          const effectiveMaxHeight =
+            req.desiredRowsHeight <= req.minRowsHeight
+              ? req.maxRowsHeight
+              : Math.max(
+                  req.minRowsHeight,
+                  Math.min(req.maxRowsHeight, maxAchievableRoomBelow)
+                );
+
+          req.onCapHeight?.(effectiveMaxHeight);
+
+          const targetListHeight = Math.min(req.desiredRowsHeight, effectiveMaxHeight);
+          const neededDelta = dropdownTop + targetListHeight - visibleBottom;
+
+          // Scroll only as needed; if there is already enough room, do not scroll
+          if (neededDelta > 0) {
+            const delta = Math.min(neededDelta, maxScrollDelta);
+            if (delta > 0) {
+              sv.scrollTo?.({
+                y: Math.max(0, scrollYRef.current + delta),
+                animated: true,
+              });
+            }
+          }
+        });
+      } catch {
+        // Safe fallback in test or non-native environments
+      }
+    },
+    [insets.top, insets.bottom, keyboardHeight]
   );
 
   useEffect(() => {
@@ -106,8 +200,20 @@ export function KeyboardAwareScreen({
     return () => {
       showSub.remove();
       hideSub.remove();
+      if (focusTimerRef.current) {
+        clearTimeout(focusTimerRef.current);
+        focusTimerRef.current = null;
+      }
     };
   }, [scrollFocusedIntoView]);
+
+  const handleScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      scrollYRef.current = e.nativeEvent.contentOffset.y;
+      scrollViewProps?.onScroll?.(e);
+    },
+    [scrollViewProps]
+  );
 
   const bottomInset = insets.bottom ?? 0;
   const basePadding = baseBottomPadding ?? theme.spacing.screenPadding;
@@ -120,6 +226,8 @@ export function KeyboardAwareScreen({
     <KeyboardAwareContext.Provider
       value={{
         scrollToFocusedInput: scrollFocusedIntoView,
+        ensureDropdownVisible,
+        setDropdownOpen,
         keyboardHeight,
       }}
     >
@@ -135,8 +243,11 @@ export function KeyboardAwareScreen({
         {topAppBar}
         <ScrollView
           ref={scrollViewRef}
+          scrollEnabled
           keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={16}
           {...scrollViewProps}
+          onScroll={handleScroll}
           contentContainerStyle={[
             contentContainerStyle,
             { paddingBottom: bottomPadding },

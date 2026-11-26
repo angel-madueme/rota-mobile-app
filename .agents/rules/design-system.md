@@ -207,7 +207,7 @@ Where the design system's examples conflict with the PRD, **the PRD wins**:
 - The kit does not show every PRD screen. For a PRD screen with no kit page, compose it from the ported components and the readme rules, and put a screenshot in the pull request. Angel approves how it looks before the next screen starts.
 - The kit's navigation and sample numbers are illustrative. The app's tabs are Schedule, Activity, Team, and Settings, and Billing sits inside Team for the Owner (PRD section 14.3). Plans, prices, seat rules, and quotes come from the server (`mobile-app.md` section 11), never from the kit.
 - The Activity feed shows shift, swap, and member events only. Billing is not in it. Billing data lives in the global database and has its own history screen. Every role sees the same feed, because the feed is scoped by team, not by role.
-- The team time zone is any IANA zone, chosen from a searchable list that defaults to the phone's zone. Ignore a kit that offers a short list.
+- The team time zone is chosen from the curated list in `app/src/lib/timeZones.ts` (at most 100 city-labelled entries, with canonical IANA ids and country/city keywords), defaulting to the phone's zone (added as an extra entry if outside the curated list). Do not rely on `Intl.supportedValuesOf`, which is missing on the Android JavaScript engine (decision record 0036).
 - Do not "improve" the design. Propose it in your report and Angel decides.
 
 ---

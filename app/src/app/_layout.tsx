@@ -6,6 +6,8 @@ import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { isSpikesEnabled } from '../config/env';
 import { ThemeProvider } from '../theme';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '../lib/queryClient';
 import { useAuthStore } from '../lib/authStore';
 
 // Hold splash screen until bundled fonts and auth state are ready (Rule: design-system.md §4)
@@ -96,23 +98,26 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <ThemeProvider>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-          <Stack.Screen name="home" />
-          <Stack.Screen name="login" />
-          <Stack.Screen name="signup" />
-          <Stack.Screen name="check-email" />
-          <Stack.Screen name="verify-email-needed" />
-          <Stack.Screen name="showcase" />
-          <Stack.Screen name="spike-push" options={{ headerShown: false }} />
-          <Stack.Screen name="spike-s3" options={{ headerShown: false }} />
-          <Stack.Screen name="magic" options={{ headerShown: false }} />
-          <Stack.Screen name="reset" options={{ headerShown: false }} />
-          <Stack.Screen name="+not-found" options={{ headerShown: false }} />
-        </Stack>
-      </ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+            <Stack.Screen name="home" />
+            <Stack.Screen name="create-team" />
+            <Stack.Screen name="login" />
+            <Stack.Screen name="signup" />
+            <Stack.Screen name="check-email" />
+            <Stack.Screen name="verify-email-needed" />
+            <Stack.Screen name="showcase" />
+            <Stack.Screen name="spike-push" options={{ headerShown: false }} />
+            <Stack.Screen name="spike-s3" options={{ headerShown: false }} />
+            <Stack.Screen name="magic" options={{ headerShown: false }} />
+            <Stack.Screen name="reset" options={{ headerShown: false }} />
+            <Stack.Screen name="+not-found" options={{ headerShown: false }} />
+          </Stack>
+        </ThemeProvider>
+      </QueryClientProvider>
     </SafeAreaProvider>
   );
 }

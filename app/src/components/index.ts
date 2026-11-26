@@ -6,6 +6,7 @@ export * from './core/Icon';
 export * from './core/iconMap';
 export * from './actions/Button';
 export * from './inputs/TextField';
+export * from './inputs/SelectField';
 export * from './navigation/TopAppBar';
 export * from './feedback/Alert';
 export * from './feedback/EmptyState';

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.14 (audited against PRD v1.4) |
+| Version | 2.15 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.15 | 2026-11-26 | Updated .agents/rules/design-system.md section 9 to specify the curated time zone list in app/src/lib/timeZones.ts instead of Intl.supportedValuesOf (decision record 0036). |
 | 2.14 | 2026-11-24 | Added Milestone 2 server core: Role enum, Membership and Invite tables, team context (requireTeamContext), role middleware (requireRole), and routes for POST /teams, GET /me, GET/PATCH /teams/:teamId, and GET /teams/:teamId/members with ACTIVE initial status (decision record 0035). |
 | 2.13 | 2026-11-24 | Added router-walking route-table Zod validation test (FR-SEC-03) and auto-cleared rate limit banner on cooldown expiration across remaining auth screens (check-email, reset, signup, verify-email-needed). |
 | 2.12 | 2026-11-24 | Relaxed milestone exit requirements for personal project: milestones close with a half-page exit note instead of per-requirement evidence matrices; tests, typecheck, and lint stay required (decision record 0034). |
