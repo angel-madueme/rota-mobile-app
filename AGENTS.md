@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.15 (audited against PRD v1.4) |
+| Version | 2.16 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.16 | 2026-11-26 | Added invite creation to the fail-closed (503) rate-limiter list in `.agents/rules/security.md` and `docs/PRD.md` §12.5, and implemented Phase 14 server invite endpoints (`POST`/`GET`/`DELETE /teams/:teamId/invites`) with `EmailQueue` dispatch and active-member `400 VALIDATION_ERROR` (decision record 0037). |
 | 2.15 | 2026-11-26 | Updated .agents/rules/design-system.md section 9 to specify the curated time zone list in app/src/lib/timeZones.ts instead of Intl.supportedValuesOf (decision record 0036). |
 | 2.14 | 2026-11-24 | Added Milestone 2 server core: Role enum, Membership and Invite tables, team context (requireTeamContext), role middleware (requireRole), and routes for POST /teams, GET /me, GET/PATCH /teams/:teamId, and GET /teams/:teamId/members with ACTIVE initial status (decision record 0035). |
 | 2.13 | 2026-11-24 | Added router-walking route-table Zod validation test (FR-SEC-03) and auto-cleared rate limit banner on cooldown expiration across remaining auth screens (check-email, reset, signup, verify-email-needed). |
