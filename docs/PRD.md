@@ -897,7 +897,7 @@ Each data screen has: loading (skeleton), empty (designed), error with retry, an
 
 ### 14.3 Navigation and links
 
-- Expo Router. Tabs: Schedule, Activity, Team, Settings (Billing sits inside Team for the Owner).
+- Expo Router. Tabs: Schedule, Activity, Team, Settings (Billing sits inside Team for the Owner). Tabs appear as their features ship. In Milestone 2 the tab bar shows Team and Settings. Schedule and Activity are added in Milestone 3 (decision 0038).
 - URL scheme `rota://`. Deep link routes: `invite`, `magic`, `reset`, `pay-return`, `shift/:id`, `swap/:id`, `billing`.
 - **Dev build, not Expo Go.** Push notifications need a development build made with EAS Build.
 - **SPIKE S2:** Android push needs Firebase Cloud Messaging credentials set up for the EAS build. Prove a real push reaches Angel's phone before building the notification features.
@@ -1272,4 +1272,5 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.12 | 2026-11-24 | Update login rate limit window (FR-SYS-05): change window from 15 minutes to 10 minutes (600 seconds) for both IP and email (decision record 0033). |
 | 1.13 | 2026-11-24 | Set new teams initial status to ACTIVE for Milestone 2; defer PENDING_PAYMENT status and team status gate enforcement to Milestone 5 when billing routes exist (decision record 0035). |
 | 1.14 | 2026-11-26 | Include invite creation (`POST /teams/:teamId/invites`) in the fail-closed (503) rate-limiter list when Redis is unavailable (Section 12.5, decision record 0037). |
+| 1.15 | 2026-11-26 | Clarify phased tab bar rollout in Section 14.3: tabs appear as their features ship, showing Team and Settings in Milestone 2 and adding Schedule and Activity in Milestone 3 (decision record 0038). |
 
