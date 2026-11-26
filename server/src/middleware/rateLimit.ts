@@ -219,4 +219,30 @@ export const perUserRateLimit = createRateLimiter({
   failClosed: false,
 });
 
+/**
+ * Invite creation IP + Owner rate limiter: 60 per hour per IP, 20 per hour per Owner (fail-closed, Decision 0037).
+ * PRD Section 12.5: "| Invite creation | 60 per hour | 20 per hour per Owner, 50 per day per team |"
+ */
+export const inviteCreateIpOwnerRateLimit = createRateLimiter({
+  endpointGroup: 'invite_create',
+  ipLimit: 60,
+  ipWindowSeconds: 3600,
+  identityLimit: 20,
+  identityWindowSeconds: 3600,
+  getIdentifier: (req: Request) => req.auth?.userId,
+  failClosed: true,
+});
+
+/**
+ * Invite creation team daily rate limiter: 50 per day per team (fail-closed, Decision 0037).
+ * PRD Section 12.5: "| Invite creation | 60 per hour | 20 per hour per Owner, 50 per day per team |"
+ */
+export const inviteCreateTeamRateLimit = createRateLimiter({
+  endpointGroup: 'invite_create_team',
+  identityLimit: 50,
+  identityWindowSeconds: 86400,
+  getIdentifier: (req: Request) => req.params.teamId,
+  failClosed: true,
+});
+
 

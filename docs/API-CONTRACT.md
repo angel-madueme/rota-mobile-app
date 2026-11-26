@@ -858,3 +858,92 @@ Fetches the team roster (all active members).
 - **Errors**:
   - `401 UNAUTHENTICATED`: Missing or invalid bearer token.
   - `404 NOT_FOUND`: Team does not exist or caller is not a member.
+
+#### 6. `POST /api/v1/teams/:teamId/invites`
+Creates or refreshes a pending invite bound to an email address as `MANAGER` or `STAFF`, enforces the seat limit under a team row lock (`SELECT ... FOR UPDATE`), and enqueues the invite email asynchronously via `EmailQueue`.
+- **Minimum Role**: `OWNER` only.
+- **Rate Limits**: 60 per hour per IP, 20 per hour per Owner, 50 per day per team (Redis-backed, fails closed with `503` if Redis is unavailable).
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId` (String).
+- **Request Body** (`application/json`):
+  ```json
+  {
+    "email": "newstaff@example.com",
+    "role": "STAFF"
+  }
+  ```
+  - `email`: Valid email address, trimmed and lowercased, max 255 characters.
+  - `role`: `"MANAGER"` or `"STAFF"` (`"OWNER"` is rejected).
+  - Unknown fields rejected with `400 VALIDATION_ERROR`.
+- **Behavior Notes**:
+  - Invites expire after 7 days; only the SHA-256 hash is stored (`tokenHash`). Raw tokens never appear in API responses or logs.
+  - If an active pending (unaccepted, unrevoked, unexpired) invite already exists for `(teamId, email)`, it is refreshed in place (new role, new token hash, new 7-day expiry) without consuming a second seat, and a new email job is enqueued.
+- **Response** (`201 Created`):
+  ```json
+  {
+    "data": {
+      "id": "inv_abc123",
+      "teamId": "team_abc123",
+      "email": "newstaff@example.com",
+      "role": "STAFF",
+      "expiresAt": "2026-12-03T12:00:00.000Z",
+      "createdAt": "2026-11-26T12:00:00.000Z"
+    }
+  }
+  ```
+- **Errors**:
+  - `400 VALIDATION_ERROR`: Invalid email, invalid role (including `OWNER`), unexpected payload keys, or invited email already belongs to an active member of this team (`"That email already belongs to a member of this team."`).
+  - `401 UNAUTHENTICATED`: Missing or invalid bearer token.
+  - `403 FORBIDDEN`: Caller is a `MANAGER` or `STAFF` member.
+  - `404 NOT_FOUND`: Team does not exist or caller is not a member.
+  - `409 SEAT_LIMIT_REACHED`: Creating a new pending invite would exceed the team's seat limit (includes limit and current count in message).
+  - `429 RATE_LIMITED`: IP, Owner, or team invite rate limit exceeded (includes `Retry-After` header).
+  - `503 INTERNAL`: Redis unavailable on fail-closed rate limiter (`"Service temporarily unavailable"`).
+
+#### 7. `GET /api/v1/teams/:teamId/invites`
+Lists all active pending (unaccepted, unrevoked, unexpired) invites for the team, ordered newest first.
+- **Minimum Role**: `OWNER` only.
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId` (String).
+- **Request Body**: None.
+- **Response** (`200 OK`):
+  ```json
+  {
+    "data": [
+      {
+        "id": "inv_abc123",
+        "teamId": "team_abc123",
+        "email": "newstaff@example.com",
+        "role": "STAFF",
+        "expiresAt": "2026-12-03T12:00:00.000Z",
+        "createdAt": "2026-11-26T12:00:00.000Z"
+      }
+    ]
+  }
+  ```
+- **Errors**:
+  - `400 VALIDATION_ERROR`: Invalid `teamId` path parameter.
+  - `401 UNAUTHENTICATED`: Missing or invalid bearer token.
+  - `403 FORBIDDEN`: Caller is a `MANAGER` or `STAFF` member.
+  - `404 NOT_FOUND`: Team does not exist or caller is not a member.
+
+#### 8. `DELETE /api/v1/teams/:teamId/invites/:inviteId`
+Revokes a pending invite scoped to `:teamId` (`revokedAt = now`), freeing its occupied seat.
+- **Minimum Role**: `OWNER` only.
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId` (String), `inviteId` (String).
+- **Request Body**: None.
+- **Response** (`200 OK`):
+  ```json
+  {
+    "data": {
+      "id": "inv_abc123",
+      "revoked": true
+    }
+  }
+  ```
+- **Errors**:
+  - `400 VALIDATION_ERROR`: Invalid path parameters.
+  - `401 UNAUTHENTICATED`: Missing or invalid bearer token.
+  - `403 FORBIDDEN`: Caller is a `MANAGER` or `STAFF` member.
+  - `404 NOT_FOUND`: Team/invite not found, invite belongs to another team, or invite is already revoked, accepted, or expired.

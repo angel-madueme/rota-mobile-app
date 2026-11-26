@@ -793,7 +793,7 @@ Limits live in **Redis**, never in a JavaScript object. Counters use an atomic L
 | Everything else | 300 per min | 600 per min per user |
 
 
-- Failure mode: if Redis is down, login, sign-up, magic link request, password reset request and payment routes fail closed (503), other routes fail open and log a warning. `SECURITY.md` explains why.
+- Failure mode: if Redis is down, login, sign-up, magic link request, password reset request, invite creation and payment routes fail closed (503), other routes fail open and log a warning. `SECURITY.md` explains why.
 - AC: A test proves the limit holds across two server processes (shared Redis state) and survives a server restart.
 - AC: Behind the host's proxy, the server must read the real client IP (`trust proxy` set correctly). Without it, every user looks like the same IP and one abusive client could lock everyone out. A test sends `X-Forwarded-For` and proves limits apply per client.
 
@@ -1271,4 +1271,5 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.11 | 2026-11-23 | Update login rate limit (FR-SYS-05): 10 attempts per 15 minutes per IP (every attempt counts); 5 failed attempts per 15 minutes per email; a successful login resets the per-email counter (decision record 0032). |
 | 1.12 | 2026-11-24 | Update login rate limit window (FR-SYS-05): change window from 15 minutes to 10 minutes (600 seconds) for both IP and email (decision record 0033). |
 | 1.13 | 2026-11-24 | Set new teams initial status to ACTIVE for Milestone 2; defer PENDING_PAYMENT status and team status gate enforcement to Milestone 5 when billing routes exist (decision record 0035). |
+| 1.14 | 2026-11-26 | Include invite creation (`POST /teams/:teamId/invites`) in the fail-closed (503) rate-limiter list when Redis is unavailable (Section 12.5, decision record 0037). |
 
