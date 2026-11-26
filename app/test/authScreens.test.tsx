@@ -25,7 +25,7 @@ import LoginScreen from '../src/app/login';
 import SignUpScreen from '../src/app/signup';
 import CheckEmailScreen from '../src/app/check-email';
 import VerifyEmailNeededScreen from '../src/app/verify-email-needed';
-import HomeScreen from '../src/app/home';
+import SettingsScreen from '../src/app/home/settings';
 import MagicScreen from '../src/app/magic';
 import ResetScreen from '../src/app/reset';
 import NotFoundScreen from '../src/app/+not-found';
@@ -1741,7 +1741,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
-            <HomeScreen />
+            <SettingsScreen />
           </ThemeProvider>
         );
       });
@@ -1765,7 +1765,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
-            <HomeScreen />
+            <SettingsScreen />
           </ThemeProvider>
         );
       });
@@ -1791,7 +1791,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
-            <HomeScreen />
+            <SettingsScreen />
           </ThemeProvider>
         );
       });

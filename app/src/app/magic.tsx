@@ -14,7 +14,7 @@
 
 import React, { useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, BackHandler } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import { useTheme } from '../theme';
 import { Screen } from '../components/layout/Screen';
 import { TopAppBar } from '../components/navigation/TopAppBar';
@@ -48,7 +48,7 @@ export default function MagicScreen() {
     if (router.canGoBack()) {
       router.back();
     } else if (status === 'signedIn') {
-      router.replace('/home');
+      router.replace('/home' as Href);
     } else {
       router.replace('/login');
     }
@@ -57,7 +57,7 @@ export default function MagicScreen() {
   const handleExit = useCallback(() => {
     clearMagicAttempt();
     if (status === 'signedIn') {
-      router.replace('/home');
+      router.replace('/home' as Href);
     } else {
       router.replace('/login');
     }
@@ -69,7 +69,7 @@ export default function MagicScreen() {
       if (router.canGoBack()) {
         router.back();
       } else if (status === 'signedIn') {
-        router.replace('/home');
+        router.replace('/home' as Href);
       } else {
         router.replace('/login');
       }
@@ -105,7 +105,7 @@ export default function MagicScreen() {
         clearMagicAttempt();
         clearPendingEmail();
 
-        router.replace('/home');
+        router.replace('/home' as Href);
       } catch (err: unknown) {
         if (err instanceof ApiError) {
           if (err.status === 410) {
@@ -256,7 +256,7 @@ export default function MagicScreen() {
           title="You're already signed in"
           message="Sign out first if this link is for a different account."
           actionLabel="Go to home"
-          onAction={() => router.replace('/home')}
+          onAction={() => router.replace('/home' as Href)}
         />
       </Screen>
     );
