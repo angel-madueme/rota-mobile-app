@@ -50,11 +50,29 @@ const MAX_VISIBLE_ROWS = 6;
 const MIN_VISIBLE_ROWS = 3;
 const DROPDOWN_BORDER_ALLOWANCE = 2;
 
-function normalizeSearchText(input: string): string {
+function normalizeTokens(input: string): string[] {
   return input
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+function fieldMatchesTokens(fieldText: string, queryTokens: string[]): boolean {
+  const words = normalizeTokens(fieldText);
+  if (queryTokens.length === 0 || words.length < queryTokens.length) return false;
+  for (let i = 0; i <= words.length - queryTokens.length; i++) {
+    let matched = true;
+    for (let j = 0; j < queryTokens.length; j++) {
+      if (!words[i + j].startsWith(queryTokens[j])) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return true;
+  }
+  return false;
 }
 
 export function SelectField({
@@ -105,15 +123,16 @@ export function SelectField({
     return normalizedOptions.find((o) => o.value === value);
   }, [normalizedOptions, value]);
 
-  // Filter list when searchable and query present (ignoring case and accents across label, id, keywords)
+  // Filter list when searchable and query present (case/accent-insensitive word-start matching)
   const filteredList = useMemo(() => {
     const trimmed = q.trim();
     if (!searchable || !trimmed) return normalizedOptions;
-    const query = normalizeSearchText(trimmed);
+    const queryTokens = normalizeTokens(trimmed);
+    if (queryTokens.length === 0) return [];
     return normalizedOptions.filter((o) => {
-      if (normalizeSearchText(o.label).includes(query)) return true;
-      if (normalizeSearchText(o.value).includes(query)) return true;
-      if (o.keywords?.some((kw) => normalizeSearchText(kw).includes(query))) return true;
+      if (fieldMatchesTokens(o.label, queryTokens)) return true;
+      if (fieldMatchesTokens(o.value, queryTokens)) return true;
+      if (o.keywords?.some((kw) => fieldMatchesTokens(kw, queryTokens))) return true;
       return false;
     });
   }, [normalizedOptions, searchable, q]);
