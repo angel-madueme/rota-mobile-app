@@ -37,6 +37,7 @@ export interface DropdownScrollRequest {
 
 export interface KeyboardAwareContextValue {
   scrollToFocusedInput: (extraOffset?: number) => void;
+  scrollToEnd: () => void;
   ensureDropdownVisible: (request: DropdownScrollRequest) => void;
   setDropdownOpen: (open: boolean) => void;
   keyboardHeight: number;
@@ -44,6 +45,7 @@ export interface KeyboardAwareContextValue {
 
 export const KeyboardAwareContext = createContext<KeyboardAwareContextValue>({
   scrollToFocusedInput: () => {},
+  scrollToEnd: () => {},
   ensureDropdownVisible: () => {},
   setDropdownOpen: () => {},
   keyboardHeight: 0,
@@ -53,35 +55,20 @@ export function useKeyboardAware() {
   return useContext(KeyboardAwareContext);
 }
 
-export interface KeyboardAwareScreenProps {
-  children?: React.ReactNode;
-  /**
-   * Optional TopAppBar to render fixed at top, outside of scrollable container.
-   */
-  topAppBar?: React.ReactNode;
-  style?: StyleProp<ViewStyle>;
-  contentContainerStyle?: StyleProp<ViewStyle>;
-  baseBottomPadding?: number;
+export interface UseKeyboardControllerOptions {
+  enabled?: boolean;
   extraKeyboardMargin?: number;
-  testID?: string;
-  scrollViewProps?: Omit<ScrollViewProps, 'contentContainerStyle'>;
 }
 
-export function KeyboardAwareScreen({
-  children,
-  topAppBar,
-  style,
-  contentContainerStyle,
-  baseBottomPadding,
+export function useKeyboardController({
+  enabled = true,
   extraKeyboardMargin = 24,
-  testID,
-  scrollViewProps,
-}: KeyboardAwareScreenProps): React.ReactElement {
-  const { theme, isDark } = useTheme();
+}: UseKeyboardControllerOptions = {}) {
   const insets = useScreenInsets();
   const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const scrollYRef = useRef(0);
   const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const endTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dropdownOpenRef = useRef(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
@@ -116,6 +103,20 @@ export function KeyboardAwareScreen({
     },
     [extraKeyboardMargin]
   );
+
+  const scrollToEnd = useCallback(() => {
+    if (endTimerRef.current) {
+      clearTimeout(endTimerRef.current);
+    }
+    endTimerRef.current = setTimeout(() => {
+      endTimerRef.current = null;
+      try {
+        scrollViewRef.current?.scrollToEnd?.({ animated: true });
+      } catch {
+        // Safe fallback in test or non-native environments
+      }
+    }, 50);
+  }, []);
 
   const ensureDropdownVisible = useCallback(
     (req: DropdownScrollRequest) => {
@@ -181,6 +182,10 @@ export function KeyboardAwareScreen({
   );
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
     const onShow = (e: KeyboardEvent) => {
       const height = e.endCoordinates?.height ?? 0;
       setKeyboardHeight(height);
@@ -204,15 +209,67 @@ export function KeyboardAwareScreen({
         clearTimeout(focusTimerRef.current);
         focusTimerRef.current = null;
       }
+      if (endTimerRef.current) {
+        clearTimeout(endTimerRef.current);
+        endTimerRef.current = null;
+      }
     };
-  }, [scrollFocusedIntoView]);
+  }, [enabled, scrollFocusedIntoView]);
+
+  return {
+    insets,
+    scrollViewRef,
+    scrollYRef,
+    keyboardHeight,
+    scrollFocusedIntoView,
+    scrollToEnd,
+    ensureDropdownVisible,
+    setDropdownOpen,
+  };
+}
+
+export interface KeyboardAwareScreenProps {
+  children?: React.ReactNode;
+  /**
+   * Optional TopAppBar to render fixed at top, outside of scrollable container.
+   */
+  topAppBar?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  contentContainerStyle?: StyleProp<ViewStyle>;
+  baseBottomPadding?: number;
+  extraKeyboardMargin?: number;
+  testID?: string;
+  scrollViewProps?: Omit<ScrollViewProps, 'contentContainerStyle'>;
+}
+
+export function KeyboardAwareScreen({
+  children,
+  topAppBar,
+  style,
+  contentContainerStyle,
+  baseBottomPadding,
+  extraKeyboardMargin = 24,
+  testID,
+  scrollViewProps,
+}: KeyboardAwareScreenProps): React.ReactElement {
+  const { theme, isDark } = useTheme();
+  const {
+    insets,
+    scrollViewRef,
+    scrollYRef,
+    keyboardHeight,
+    scrollFocusedIntoView,
+    scrollToEnd,
+    ensureDropdownVisible,
+    setDropdownOpen,
+  } = useKeyboardController({ enabled: true, extraKeyboardMargin });
 
   const handleScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       scrollYRef.current = e.nativeEvent.contentOffset.y;
       scrollViewProps?.onScroll?.(e);
     },
-    [scrollViewProps]
+    [scrollViewProps, scrollYRef]
   );
 
   const bottomInset = insets.bottom ?? 0;
@@ -226,6 +283,7 @@ export function KeyboardAwareScreen({
     <KeyboardAwareContext.Provider
       value={{
         scrollToFocusedInput: scrollFocusedIntoView,
+        scrollToEnd,
         ensureDropdownVisible,
         setDropdownOpen,
         keyboardHeight,

@@ -12,6 +12,7 @@ import { TextField } from '../../inputs/TextField';
 import { SegmentedButton } from '../../actions/SegmentedButton';
 import { Button } from '../../actions/Button';
 import { Alert } from '../../feedback/Alert';
+import { useKeyboardAware } from '../../core/KeyboardAwareScreen';
 import { mapInviteError } from '../../../lib/inviteErrors';
 import type { CreateInviteInput, InviteRole } from '../../../lib/teams';
 
@@ -26,6 +27,91 @@ export interface InviteSheetProps {
   onRefetchMe: () => Promise<void>;
 }
 
+interface InviteSheetFormBodyProps {
+  email: string;
+  onChangeEmail: (text: string) => void;
+  role: InviteRole;
+  onChangeRole: (role: InviteRole) => void;
+  emailError: string | null;
+  generalError: string | null;
+  sending: boolean;
+}
+
+function InviteSheetFormBody({
+  email,
+  onChangeEmail,
+  role,
+  onChangeRole,
+  emailError,
+  generalError,
+  sending,
+}: InviteSheetFormBodyProps): React.ReactElement {
+  const { theme } = useTheme();
+  const { scrollToFocusedInput, scrollToEnd } = useKeyboardAware();
+
+  // Keep server/network errors visible right above the Send invite button without scrolling away.
+  useEffect(() => {
+    if (generalError) {
+      scrollToEnd();
+    }
+  }, [generalError, scrollToEnd]);
+
+  return (
+    <View style={styles.form}>
+      <TextField
+        testID="invite-email-input"
+        label="Email address"
+        placeholder="staff@example.com"
+        type="email"
+        value={email}
+        onChangeText={onChangeEmail}
+        onFocus={() => scrollToFocusedInput()}
+        error={emailError ?? undefined}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        disabled={sending}
+      />
+
+      <View style={styles.roleGroup}>
+        <Text
+          style={[
+            styles.roleLabel,
+            {
+              fontFamily: theme.typography.labelLarge.fontFamily,
+              fontSize: theme.typography.labelLarge.fontSize,
+              lineHeight: theme.typography.labelLarge.lineHeight,
+              color: theme.colors.onSurface,
+            },
+          ]}
+        >
+          Role
+        </Text>
+        <SegmentedButton
+          testID="invite-role-segmented"
+          ariaLabel="Role"
+          value={role}
+          onChange={(nextRole) => {
+            if (sending) return;
+            onChangeRole(nextRole as InviteRole);
+          }}
+          options={[
+            { value: 'MANAGER', label: 'Manager', testID: 'invite-role-manager' },
+            { value: 'STAFF', label: 'Staff', testID: 'invite-role-staff' },
+          ]}
+        />
+      </View>
+
+      {generalError ? (
+        <Alert
+          testID="invite-sheet-error"
+          tone="error"
+          title={generalError}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 export function InviteSheet({
   open,
   hasPendingInvites,
@@ -34,7 +120,6 @@ export function InviteSheet({
   onSuccess,
   onRefetchMe,
 }: InviteSheetProps): React.ReactElement | null {
-  const { theme } = useTheme();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<InviteRole>('STAFF');
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -131,61 +216,19 @@ export function InviteSheet({
         </Button>
       }
     >
-      <View style={styles.form}>
-        {generalError ? (
-          <Alert
-            testID="invite-sheet-error"
-            tone="error"
-            title={generalError}
-          />
-        ) : null}
-
-        <TextField
-          testID="invite-email-input"
-          label="Email address"
-          placeholder="staff@example.com"
-          type="email"
-          value={email}
-          onChangeText={(text) => {
-            setEmail(text);
-            if (emailError) setEmailError(null);
-            if (generalError) setGeneralError(null);
-          }}
-          error={emailError ?? undefined}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          disabled={sending}
-        />
-
-        <View style={styles.roleGroup}>
-          <Text
-            style={[
-              styles.roleLabel,
-              {
-                fontFamily: theme.typography.labelLarge.fontFamily,
-                fontSize: theme.typography.labelLarge.fontSize,
-                lineHeight: theme.typography.labelLarge.lineHeight,
-                color: theme.colors.onSurface,
-              },
-            ]}
-          >
-            Role
-          </Text>
-          <SegmentedButton
-            testID="invite-role-segmented"
-            ariaLabel="Role"
-            value={role}
-            onChange={(nextRole) => {
-              if (sending) return;
-              setRole(nextRole as InviteRole);
-            }}
-            options={[
-              { value: 'MANAGER', label: 'Manager', testID: 'invite-role-manager' },
-              { value: 'STAFF', label: 'Staff', testID: 'invite-role-staff' },
-            ]}
-          />
-        </View>
-      </View>
+      <InviteSheetFormBody
+        email={email}
+        onChangeEmail={(text) => {
+          setEmail(text);
+          if (emailError) setEmailError(null);
+          if (generalError) setGeneralError(null);
+        }}
+        role={role}
+        onChangeRole={setRole}
+        emailError={emailError}
+        generalError={generalError}
+        sending={sending}
+      />
     </BottomSheet>
   );
 }

@@ -2,22 +2,23 @@
  * ROTA — BottomSheet Component
  * Ported from docs/design-system/components/overlays/Dialog.jsx (BottomSheet) & Dialog.prompt.md.
  * Keyboard-aware modal sheet with scrim, drag handle, 28dp top corners, and scrollable body.
+ * Reuses KeyboardAwareScreen's keyboard-height tracking because Android does not resize Modals.
  */
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
-  Keyboard,
-  KeyboardAvoidingView,
-  KeyboardEvent,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { useScreenInsets } from '../layout/Screen';
+import {
+  KeyboardAwareContext,
+  useKeyboardController,
+} from '../core/KeyboardAwareScreen';
 import { useTheme } from '../../theme';
 
 export interface BottomSheetProps {
@@ -30,55 +31,62 @@ export interface BottomSheetProps {
   testID?: string;
 }
 
-export function BottomSheet({
-  open = true,
+type BottomSheetModalProps = Omit<BottomSheetProps, 'open'>;
+
+function BottomSheetModal({
   onClose,
   title,
   children,
   handle = true,
   actions,
   testID,
-}: BottomSheetProps): React.ReactElement | null {
+}: BottomSheetModalProps): React.ReactElement {
   const { theme } = useTheme();
-  const insets = useScreenInsets();
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const { height: windowHeight } = useWindowDimensions();
+  const {
+    insets,
+    scrollViewRef,
+    scrollYRef,
+    keyboardHeight,
+    scrollFocusedIntoView,
+    scrollToEnd,
+    ensureDropdownVisible,
+    setDropdownOpen,
+  } = useKeyboardController({ enabled: true });
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
+  // Leave at least 24dp free at the top of the screen (and below status bar when translucent).
+  const topClearance = Math.max(24, (insets.top ?? 0) + 24);
+  const maxClosedHeight = Math.max(
+    0,
+    Math.floor(Math.min(windowHeight * 0.92, windowHeight - topClearance)),
+  );
+  const maxSheetHeight =
+    keyboardHeight > 0
+      ? Math.max(0, Math.floor(windowHeight - keyboardHeight - topClearance))
+      : maxClosedHeight;
 
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-
-    const showSub = Keyboard.addListener(showEvent, (e: KeyboardEvent) => {
-      setKeyboardHeight(e.endCoordinates?.height ?? 0);
-    });
-    const hideSub = Keyboard.addListener(hideEvent, () => {
-      setKeyboardHeight(0);
-    });
-
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, [open]);
-
-  if (!open) {
-    return null;
-  }
-
-  const activeKeyboardHeight = open ? keyboardHeight : 0;
+  const sheetBottomPadding =
+    keyboardHeight > 0
+      ? theme.spacing.space24
+      : Math.max(theme.spacing.space24, insets.bottom);
 
   return (
     <Modal
-      visible={open}
+      visible
       transparent
       animationType="slide"
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.root}>
+      <View
+        testID={testID ? `${testID}-container` : 'bottom-sheet-container'}
+        style={[
+          styles.root,
+          {
+            paddingBottom: keyboardHeight,
+          },
+        ]}
+      >
         <Pressable
           testID={testID ? `${testID}-backdrop` : 'bottom-sheet-backdrop'}
           accessibilityLabel="Close sheet"
@@ -91,90 +99,119 @@ export function BottomSheet({
           ]}
         />
 
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.avoidingContainer}
+        <View
+          testID={testID}
+          accessibilityViewIsModal
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: theme.colors.surfaceContainerLow,
+              borderTopLeftRadius: theme.components.sheetRadius,
+              borderTopRightRadius: theme.components.sheetRadius,
+              maxHeight: maxSheetHeight,
+              paddingBottom: sheetBottomPadding,
+            },
+          ]}
         >
-          <View
-            testID={testID}
-            accessibilityViewIsModal
-            style={[
-              styles.sheet,
-              {
-                backgroundColor: theme.colors.surfaceContainerLow,
-                borderTopLeftRadius: theme.components.sheetRadius,
-                borderTopRightRadius: theme.components.sheetRadius,
-                paddingBottom: Math.max(theme.spacing.space24, insets.bottom) + (Platform.OS === 'android' ? Math.min(activeKeyboardHeight, 24) : 0),
-              },
-            ]}
-          >
-            {handle ? (
-              <View style={styles.handleRow}>
-                <View
-                  style={[
-                    styles.handleBar,
-                    { backgroundColor: theme.colors.onSurfaceVariant },
-                  ]}
-                />
-              </View>
-            ) : null}
-
-            {title ? (
+          {handle ? (
+            <View style={styles.handleRow}>
               <View
                 style={[
-                  styles.titleWrap,
-                  {
-                    paddingTop: handle ? theme.spacing.space8 : theme.spacing.space24,
-                    paddingHorizontal: theme.spacing.space24,
-                    paddingBottom: theme.spacing.space8,
-                  },
+                  styles.handleBar,
+                  { backgroundColor: theme.colors.onSurfaceVariant },
                 ]}
-              >
-                <Text
-                  accessibilityRole="header"
-                  style={{
-                    fontFamily: theme.typography.titleLarge.fontFamily,
-                    fontSize: theme.typography.titleLarge.fontSize,
-                    lineHeight: theme.typography.titleLarge.lineHeight,
-                    color: theme.colors.onSurface,
-                  }}
-                >
-                  {title}
-                </Text>
-              </View>
-            ) : null}
+              />
+            </View>
+          ) : null}
 
+          {title ? (
+            <View
+              style={[
+                styles.titleWrap,
+                {
+                  paddingTop: handle ? theme.spacing.space8 : theme.spacing.space24,
+                  paddingHorizontal: theme.spacing.space24,
+                  paddingBottom: theme.spacing.space8,
+                },
+              ]}
+            >
+              <Text
+                accessibilityRole="header"
+                style={{
+                  fontFamily: theme.typography.titleLarge.fontFamily,
+                  fontSize: theme.typography.titleLarge.fontSize,
+                  lineHeight: theme.typography.titleLarge.lineHeight,
+                  color: theme.colors.onSurface,
+                }}
+              >
+                {title}
+              </Text>
+            </View>
+          ) : null}
+
+          <KeyboardAwareContext.Provider
+            value={{
+              scrollToFocusedInput: scrollFocusedIntoView,
+              scrollToEnd,
+              ensureDropdownVisible,
+              setDropdownOpen,
+              keyboardHeight,
+            }}
+          >
             <ScrollView
+              ref={scrollViewRef}
+              style={styles.scrollView}
+              scrollEnabled
+              nestedScrollEnabled
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={{
-                paddingHorizontal: theme.spacing.space24,
-                paddingTop: theme.spacing.space8,
-                paddingBottom: theme.spacing.space16,
+              scrollEventThrottle={16}
+              onScroll={(e) => {
+                scrollYRef.current = e.nativeEvent.contentOffset.y;
               }}
+              contentContainerStyle={styles.scrollContent}
             >
-              {children}
-            </ScrollView>
-
-            {actions ? (
               <View
-                style={[
-                  styles.actions,
-                  {
-                    paddingHorizontal: theme.spacing.space24,
-                    paddingTop: theme.spacing.space16,
-                    borderTopColor: theme.colors.outlineVariant,
-                  },
-                ]}
+                style={{
+                  paddingHorizontal: theme.spacing.space24,
+                  paddingTop: theme.spacing.space8,
+                  paddingBottom: theme.spacing.space16,
+                }}
               >
-                {actions}
+                {children}
               </View>
-            ) : null}
-          </View>
-        </KeyboardAvoidingView>
+
+              {actions ? (
+                <View
+                  style={[
+                    styles.actions,
+                    {
+                      paddingHorizontal: theme.spacing.space24,
+                      paddingTop: theme.spacing.space16,
+                      borderTopColor: theme.colors.outlineVariant,
+                    },
+                  ]}
+                >
+                  {actions}
+                </View>
+              ) : null}
+            </ScrollView>
+          </KeyboardAwareContext.Provider>
+        </View>
       </View>
     </Modal>
   );
+}
+
+export function BottomSheet({
+  open = true,
+  ...props
+}: BottomSheetProps): React.ReactElement | null {
+  if (!open) {
+    return null;
+  }
+
+  return <BottomSheetModal {...props} />;
 }
 
 const styles = StyleSheet.create({
@@ -186,16 +223,10 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     opacity: 0.32,
   },
-  avoidingContainer: {
-    width: '100%',
-    maxHeight: '92%',
-    justifyContent: 'flex-end',
-  },
   sheet: {
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
-    maxHeight: '100%',
     elevation: 6,
   },
   handleRow: {
@@ -210,6 +241,12 @@ const styles = StyleSheet.create({
     opacity: 0.4,
   },
   titleWrap: {},
+  scrollView: {
+    flexShrink: 1,
+  },
+  scrollContent: {
+    flexGrow: 0,
+  },
   actions: {
     borderTopWidth: 1,
   },
