@@ -1,6 +1,8 @@
 /**
  * ROTA — SegmentedButton Component
- * Ported from docs/design-system/components/actions/SegmentedButton.d.ts & .jsx.
+ * Ported from docs/design-system/components/actions/SegmentedButton.d.ts & .jsx,
+ * with owner-approved borderless segments filled like TextField (`surface`) and
+ * 1 dp full-height `outlineVariant` dividers between segments.
  * Ensures >= 48dp touch height for compact single-select or multi-select toggles.
  */
 
@@ -45,6 +47,7 @@ export function SegmentedButton({
         styles.group,
         {
           minHeight: Math.max(48, theme.components.segmentedHeight),
+          borderRadius: theme.shape.full,
         },
       ]}
     >
@@ -59,53 +62,63 @@ export function SegmentedButton({
             : theme.colors.onSurface;
 
         return (
-          <Pressable
-            key={opt.value}
-            testID={opt.testID ?? `segment-${opt.value}`}
-            accessibilityRole="radio"
-            accessibilityState={{
-              checked: selected,
-              disabled: Boolean(opt.disabled),
-            }}
-            disabled={opt.disabled}
-            onPress={() => onChange?.(opt.value)}
-            style={({ pressed }) => [
-              styles.segment,
-              {
-                minHeight: Math.max(48, theme.components.segmentedHeight),
-                borderColor: theme.colors.outline,
-                borderLeftWidth: first ? 1 : 0,
-                borderTopLeftRadius: first ? theme.shape.full : 0,
-                borderBottomLeftRadius: first ? theme.shape.full : 0,
-                borderTopRightRadius: last ? theme.shape.full : 0,
-                borderBottomRightRadius: last ? theme.shape.full : 0,
-                backgroundColor: selected
-                  ? theme.colors.secondaryContainer
-                  : pressed
-                    ? theme.colors.surfaceContainerHigh
-                    : 'transparent',
-                opacity: opt.disabled ? 0.38 : 1,
-              },
-            ]}
-          >
-            {selected ? (
-              <Icon name="check" size={theme.components.buttonIconSize} color={fg} />
-            ) : opt.icon ? (
-              <Icon name={opt.icon} size={theme.components.buttonIconSize} color={fg} />
+          <React.Fragment key={opt.value}>
+            {idx > 0 ? (
+              <View
+                testID={
+                  testID ? `${testID}-divider-${idx}` : `segmented-divider-${idx}`
+                }
+                style={[
+                  styles.divider,
+                  { backgroundColor: theme.colors.outlineVariant },
+                ]}
+              />
             ) : null}
-            <Text
-              numberOfLines={1}
-              style={{
-                fontFamily: theme.typography.labelLarge.fontFamily,
-                fontSize: theme.typography.labelLarge.fontSize,
-                lineHeight: theme.typography.labelLarge.lineHeight,
-                letterSpacing: theme.typography.labelLarge.letterSpacing,
-                color: fg,
+            <Pressable
+              testID={opt.testID ?? `segment-${opt.value}`}
+              accessibilityRole="radio"
+              accessibilityState={{
+                checked: selected,
+                disabled: Boolean(opt.disabled),
               }}
+              disabled={opt.disabled}
+              onPress={() => onChange?.(opt.value)}
+              style={({ pressed }) => [
+                styles.segment,
+                {
+                  minHeight: Math.max(48, theme.components.segmentedHeight),
+                  borderTopLeftRadius: first ? theme.shape.full : 0,
+                  borderBottomLeftRadius: first ? theme.shape.full : 0,
+                  borderTopRightRadius: last ? theme.shape.full : 0,
+                  borderBottomRightRadius: last ? theme.shape.full : 0,
+                  backgroundColor: selected
+                    ? theme.colors.secondaryContainer
+                    : pressed
+                      ? theme.colors.surfaceContainerHigh
+                      : theme.colors.surface,
+                  opacity: opt.disabled ? 0.38 : 1,
+                },
+              ]}
             >
-              {opt.label}
-            </Text>
-          </Pressable>
+              {selected ? (
+                <Icon name="check" size={theme.components.buttonIconSize} color={fg} />
+              ) : opt.icon ? (
+                <Icon name={opt.icon} size={theme.components.buttonIconSize} color={fg} />
+              ) : null}
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontFamily: theme.typography.labelLarge.fontFamily,
+                  fontSize: theme.typography.labelLarge.fontSize,
+                  lineHeight: theme.typography.labelLarge.lineHeight,
+                  letterSpacing: theme.typography.labelLarge.letterSpacing,
+                  color: fg,
+                }}
+              >
+                {opt.label}
+              </Text>
+            </Pressable>
+          </React.Fragment>
         );
       })}
     </View>
@@ -116,6 +129,11 @@ const styles = StyleSheet.create({
   group: {
     flexDirection: 'row',
     width: '100%',
+    overflow: 'hidden',
+  },
+  divider: {
+    width: 1,
+    alignSelf: 'stretch',
   },
   segment: {
     flex: 1,
@@ -126,6 +144,6 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderWidth: 1,
+    borderWidth: 0,
   },
 });
