@@ -1,7 +1,7 @@
 /**
  * ROTA — BottomSheet Component
  * Ported from docs/design-system/components/overlays/Dialog.jsx (BottomSheet) & Dialog.prompt.md.
- * Keyboard-aware modal sheet with scrim, drag handle, 28dp top corners, and scrollable body.
+ * Keyboard-aware modal sheet split into a scrollable body (handle, title, content) and a pinned footer.
  * Reuses KeyboardAwareScreen's keyboard-height tracking because Android does not resize Modals.
  */
 
@@ -49,7 +49,7 @@ function BottomSheetModal({
     scrollYRef,
     keyboardHeight,
     scrollFocusedIntoView,
-    scrollToEnd,
+    scrollToTop,
     ensureDropdownVisible,
     setDropdownOpen,
   } = useKeyboardController({ enabled: true });
@@ -65,7 +65,8 @@ function BottomSheetModal({
       ? Math.max(0, Math.floor(windowHeight - keyboardHeight - topClearance))
       : maxClosedHeight;
 
-  const sheetBottomPadding =
+  // Keep 24dp footer clearance above the keyboard when open, or clear the Android nav bar when closed.
+  const bottomPadding =
     keyboardHeight > 0
       ? theme.spacing.space24
       : Math.max(theme.spacing.space24, insets.bottom);
@@ -109,50 +110,14 @@ function BottomSheetModal({
               borderTopLeftRadius: theme.components.sheetRadius,
               borderTopRightRadius: theme.components.sheetRadius,
               maxHeight: maxSheetHeight,
-              paddingBottom: sheetBottomPadding,
+              paddingBottom: actions ? 0 : bottomPadding,
             },
           ]}
         >
-          {handle ? (
-            <View style={styles.handleRow}>
-              <View
-                style={[
-                  styles.handleBar,
-                  { backgroundColor: theme.colors.onSurfaceVariant },
-                ]}
-              />
-            </View>
-          ) : null}
-
-          {title ? (
-            <View
-              style={[
-                styles.titleWrap,
-                {
-                  paddingTop: handle ? theme.spacing.space8 : theme.spacing.space24,
-                  paddingHorizontal: theme.spacing.space24,
-                  paddingBottom: theme.spacing.space8,
-                },
-              ]}
-            >
-              <Text
-                accessibilityRole="header"
-                style={{
-                  fontFamily: theme.typography.titleLarge.fontFamily,
-                  fontSize: theme.typography.titleLarge.fontSize,
-                  lineHeight: theme.typography.titleLarge.lineHeight,
-                  color: theme.colors.onSurface,
-                }}
-              >
-                {title}
-              </Text>
-            </View>
-          ) : null}
-
           <KeyboardAwareContext.Provider
             value={{
               scrollToFocusedInput: scrollFocusedIntoView,
-              scrollToEnd,
+              scrollToTop,
               ensureDropdownVisible,
               setDropdownOpen,
               keyboardHeight,
@@ -171,6 +136,42 @@ function BottomSheetModal({
               }}
               contentContainerStyle={styles.scrollContent}
             >
+              {handle ? (
+                <View style={styles.handleRow}>
+                  <View
+                    style={[
+                      styles.handleBar,
+                      { backgroundColor: theme.colors.onSurfaceVariant },
+                    ]}
+                  />
+                </View>
+              ) : null}
+
+              {title ? (
+                <View
+                  style={[
+                    styles.titleWrap,
+                    {
+                      paddingTop: handle ? theme.spacing.space8 : theme.spacing.space24,
+                      paddingHorizontal: theme.spacing.space24,
+                      paddingBottom: theme.spacing.space8,
+                    },
+                  ]}
+                >
+                  <Text
+                    accessibilityRole="header"
+                    style={{
+                      fontFamily: theme.typography.titleLarge.fontFamily,
+                      fontSize: theme.typography.titleLarge.fontSize,
+                      lineHeight: theme.typography.titleLarge.lineHeight,
+                      color: theme.colors.onSurface,
+                    }}
+                  >
+                    {title}
+                  </Text>
+                </View>
+              ) : null}
+
               <View
                 style={{
                   paddingHorizontal: theme.spacing.space24,
@@ -180,22 +181,24 @@ function BottomSheetModal({
               >
                 {children}
               </View>
-
-              {actions ? (
-                <View
-                  style={[
-                    styles.actions,
-                    {
-                      paddingHorizontal: theme.spacing.space24,
-                      paddingTop: theme.spacing.space16,
-                      borderTopColor: theme.colors.outlineVariant,
-                    },
-                  ]}
-                >
-                  {actions}
-                </View>
-              ) : null}
             </ScrollView>
+
+            {actions ? (
+              <View
+                testID={testID ? `${testID}-footer` : 'bottom-sheet-footer'}
+                style={[
+                  styles.actions,
+                  {
+                    paddingHorizontal: theme.spacing.space24,
+                    paddingTop: theme.spacing.space16,
+                    paddingBottom: bottomPadding,
+                    borderTopColor: theme.colors.outlineVariant,
+                  },
+                ]}
+              >
+                {actions}
+              </View>
+            ) : null}
           </KeyboardAwareContext.Provider>
         </View>
       </View>
@@ -248,6 +251,7 @@ const styles = StyleSheet.create({
     flexGrow: 0,
   },
   actions: {
+    flexShrink: 0,
     borderTopWidth: 1,
   },
 });

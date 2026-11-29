@@ -47,17 +47,25 @@ function InviteSheetFormBody({
   sending,
 }: InviteSheetFormBodyProps): React.ReactElement {
   const { theme } = useTheme();
-  const { scrollToFocusedInput, scrollToEnd } = useKeyboardAware();
+  const { scrollToFocusedInput, scrollToTop } = useKeyboardAware();
 
-  // Keep server/network errors visible right above the Send invite button without scrolling away.
+  // Keep server/network errors in view at the top of the body without the user hunting for them.
   useEffect(() => {
     if (generalError) {
-      scrollToEnd();
+      scrollToTop();
     }
-  }, [generalError, scrollToEnd]);
+  }, [generalError, scrollToTop]);
 
   return (
     <View style={styles.form}>
+      {generalError ? (
+        <Alert
+          testID="invite-sheet-error"
+          tone="error"
+          title={generalError}
+        />
+      ) : null}
+
       <TextField
         testID="invite-email-input"
         label="Email address"
@@ -100,14 +108,6 @@ function InviteSheetFormBody({
           ]}
         />
       </View>
-
-      {generalError ? (
-        <Alert
-          testID="invite-sheet-error"
-          tone="error"
-          title={generalError}
-        />
-      ) : null}
     </View>
   );
 }

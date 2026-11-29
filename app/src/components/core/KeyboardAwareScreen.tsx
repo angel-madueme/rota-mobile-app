@@ -37,7 +37,7 @@ export interface DropdownScrollRequest {
 
 export interface KeyboardAwareContextValue {
   scrollToFocusedInput: (extraOffset?: number) => void;
-  scrollToEnd: () => void;
+  scrollToTop: () => void;
   ensureDropdownVisible: (request: DropdownScrollRequest) => void;
   setDropdownOpen: (open: boolean) => void;
   keyboardHeight: number;
@@ -45,7 +45,7 @@ export interface KeyboardAwareContextValue {
 
 export const KeyboardAwareContext = createContext<KeyboardAwareContextValue>({
   scrollToFocusedInput: () => {},
-  scrollToEnd: () => {},
+  scrollToTop: () => {},
   ensureDropdownVisible: () => {},
   setDropdownOpen: () => {},
   keyboardHeight: 0,
@@ -68,7 +68,7 @@ export function useKeyboardController({
   const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const scrollYRef = useRef(0);
   const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const endTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const topTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dropdownOpenRef = useRef(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
@@ -104,14 +104,14 @@ export function useKeyboardController({
     [extraKeyboardMargin]
   );
 
-  const scrollToEnd = useCallback(() => {
-    if (endTimerRef.current) {
-      clearTimeout(endTimerRef.current);
+  const scrollToTop = useCallback(() => {
+    if (topTimerRef.current) {
+      clearTimeout(topTimerRef.current);
     }
-    endTimerRef.current = setTimeout(() => {
-      endTimerRef.current = null;
+    topTimerRef.current = setTimeout(() => {
+      topTimerRef.current = null;
       try {
-        scrollViewRef.current?.scrollToEnd?.({ animated: true });
+        scrollViewRef.current?.scrollTo?.({ y: 0, animated: true });
       } catch {
         // Safe fallback in test or non-native environments
       }
@@ -209,9 +209,9 @@ export function useKeyboardController({
         clearTimeout(focusTimerRef.current);
         focusTimerRef.current = null;
       }
-      if (endTimerRef.current) {
-        clearTimeout(endTimerRef.current);
-        endTimerRef.current = null;
+      if (topTimerRef.current) {
+        clearTimeout(topTimerRef.current);
+        topTimerRef.current = null;
       }
     };
   }, [enabled, scrollFocusedIntoView]);
@@ -222,7 +222,7 @@ export function useKeyboardController({
     scrollYRef,
     keyboardHeight,
     scrollFocusedIntoView,
-    scrollToEnd,
+    scrollToTop,
     ensureDropdownVisible,
     setDropdownOpen,
   };
@@ -259,7 +259,7 @@ export function KeyboardAwareScreen({
     scrollYRef,
     keyboardHeight,
     scrollFocusedIntoView,
-    scrollToEnd,
+    scrollToTop,
     ensureDropdownVisible,
     setDropdownOpen,
   } = useKeyboardController({ enabled: true, extraKeyboardMargin });
@@ -283,7 +283,7 @@ export function KeyboardAwareScreen({
     <KeyboardAwareContext.Provider
       value={{
         scrollToFocusedInput: scrollFocusedIntoView,
-        scrollToEnd,
+        scrollToTop,
         ensureDropdownVisible,
         setDropdownOpen,
         keyboardHeight,
