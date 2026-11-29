@@ -1,11 +1,12 @@
 /**
- * ROTA — BottomSheet & InviteSheet Keyboard Handling Tests (Phase 15 fix)
+ * ROTA — BottomSheet Keyboard, Error Placement & SegmentedButton Look Tests (Phase 15)
  * Verifies:
- * - Keyboard show raises the sheet above the keyboard and shrinks maxHeight leaving >= 24dp top gap
- * - Keyboard hide restores bottom offset to 0 and restores normal maxHeight
- * - ScrollView uses keyboardShouldPersistTaps="handled", nestedScrollEnabled, and wraps content + actions
+ * - Keyboard show raises the sheet above the keyboard, shrinks maxHeight (>= 24dp top gap), and sets footer bottom padding to 24dp
+ * - Keyboard hide restores bottom offset to 0, restores normal maxHeight, and restores nav-bar footer padding
+ * - Body (handle, title, fields) sits inside ScrollView with keyboardShouldPersistTaps="handled" & nestedScrollEnabled, while actions footer is pinned outside ScrollView
+ * - InviteSheet renders server/network error Alert before Email address inside ScrollView and scrolls body to top on error
  * - Focusing Email address triggers scroll-into-view like KeyboardAwareScreen
- * - Server/network error Alerts in InviteSheet render inside the scrollable area (above Send invite)
+ * - SegmentedButton has no outer border, 1dp outlineVariant vertical divider, and TextField surface fill for unselected segments
  * - Keyboard listeners and timers are removed cleanly on close and unmount (zero open handles)
  */
 
@@ -24,9 +25,12 @@ import {
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { BottomSheet } from '../src/components/overlays/BottomSheet';
 import { InviteSheet } from '../src/components/rota/people/InviteSheet';
+import { SegmentedButton } from '../src/components/actions/SegmentedButton';
+import { TextField } from '../src/components/inputs/TextField';
 import { Button } from '../src/components/actions/Button';
+import { Icon } from '../src/components/core/Icon';
 import { ApiError } from '../src/lib/apiClient';
-import { ThemeProvider } from '../src/theme';
+import { ThemeProvider, lightColors } from '../src/theme';
 
 type ListenerMap = Record<string, { cb: (e: unknown) => void; remove: jest.Mock }[]>;
 
@@ -48,7 +52,59 @@ function mockKeyboardListeners() {
   return { spy, listeners, showEvent, hideEvent };
 }
 
-describe('BottomSheet Keyboard Handling & Scrolling', () => {
+function findJsonByTestId(
+  node: renderer.ReactTestRendererJSON | renderer.ReactTestRendererJSON[] | null,
+  testId: string,
+): renderer.ReactTestRendererJSON | null {
+  if (!node) return null;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const hit = findJsonByTestId(child, testId);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  if (node.props?.testID === testId) {
+    return node;
+  }
+  if (node.children) {
+    for (const child of node.children) {
+      if (typeof child === 'object' && child !== null) {
+        const hit = findJsonByTestId(child, testId);
+        if (hit) return hit;
+      }
+    }
+  }
+  return null;
+}
+
+function collectOrderedMarkers(
+  node: renderer.ReactTestRendererJSON | renderer.ReactTestRendererJSON[] | null,
+  out: string[] = [],
+): string[] {
+  if (!node) return out;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      collectOrderedMarkers(child, out);
+    }
+    return out;
+  }
+  if (typeof node.props?.testID === 'string') {
+    out.push(`testID:${node.props.testID}`);
+  }
+  if (node.children) {
+    for (const child of node.children) {
+      if (typeof child === 'string') {
+        out.push(`text:${child}`);
+      } else if (typeof child === 'object' && child !== null) {
+        collectOrderedMarkers(child, out);
+      }
+    }
+  }
+  return out;
+}
+
+describe('BottomSheet Keyboard Handling, Error Position & SegmentedButton Look', () => {
   let activeComponent: renderer.ReactTestRenderer | undefined;
 
   afterEach(async () => {
@@ -63,14 +119,15 @@ describe('BottomSheet Keyboard Handling & Scrolling', () => {
     jest.restoreAllMocks();
   });
 
-  it('raises sheet by exact keyboard height, shrinks maxHeight with >= 24dp top space, and restores on hide', async () => {
+  it('raises sheet by keyboard height, sets 24dp footer bottom padding, shrinks maxHeight (>= 24dp top space), and restores on hide', async () => {
     const { listeners, showEvent, hideEvent } = mockKeyboardListeners();
     const windowHeight = Dimensions.get('window').height;
-    const insets = { top: 32, bottom: 24, left: 0, right: 0 };
+    const insets = { top: 32, bottom: 48, left: 0, right: 0 };
     const topClearance = Math.max(24, insets.top + 24);
     const expectedClosedMaxHeight = Math.floor(
       Math.min(windowHeight * 0.92, windowHeight - topClearance),
     );
+    const expectedClosedFooterPadding = Math.max(24, insets.bottom);
 
     await act(async () => {
       activeComponent = renderer.create(
@@ -100,11 +157,17 @@ describe('BottomSheet Keyboard Handling & Scrolling', () => {
     const sheetViewBefore = activeComponent!.root
       .findAllByProps({ testID: 'test-sheet' })
       .find((node) => node.type === View);
+    const footerBefore = activeComponent!.root.findByProps({
+      testID: 'test-sheet-footer',
+    });
 
     expect(sheetViewBefore).toBeDefined();
     expect(StyleSheet.flatten(containerBefore.props.style).paddingBottom).toBe(0);
     expect(StyleSheet.flatten(sheetViewBefore!.props.style).maxHeight).toBe(
       expectedClosedMaxHeight,
+    );
+    expect(StyleSheet.flatten(footerBefore.props.style).paddingBottom).toBe(
+      expectedClosedFooterPadding,
     );
 
     // Simulate keyboard opening with height 320
@@ -122,6 +185,9 @@ describe('BottomSheet Keyboard Handling & Scrolling', () => {
     const sheetViewOpen = activeComponent!.root
       .findAllByProps({ testID: 'test-sheet' })
       .find((node) => node.type === View);
+    const footerOpen = activeComponent!.root.findByProps({
+      testID: 'test-sheet-footer',
+    });
 
     const expectedOpenMaxHeight = Math.floor(
       windowHeight - keyboardHeight - topClearance,
@@ -132,12 +198,13 @@ describe('BottomSheet Keyboard Handling & Scrolling', () => {
     expect(StyleSheet.flatten(sheetViewOpen!.props.style).maxHeight).toBe(
       expectedOpenMaxHeight,
     );
+    expect(StyleSheet.flatten(footerOpen.props.style).paddingBottom).toBe(24);
     expect(expectedOpenMaxHeight).toBeLessThan(expectedClosedMaxHeight);
     expect(windowHeight - keyboardHeight - expectedOpenMaxHeight).toBeGreaterThanOrEqual(
       24,
     );
 
-    // Simulate keyboard hiding -> offset returns to 0 and maxHeight returns
+    // Simulate keyboard hiding -> container offset returns to 0, footer padding and maxHeight return
     expect((listeners[hideEvent] ?? []).length).toBeGreaterThan(0);
     await act(async () => {
       for (const entry of listeners[hideEvent] ?? []) {
@@ -151,14 +218,20 @@ describe('BottomSheet Keyboard Handling & Scrolling', () => {
     const sheetViewAfter = activeComponent!.root
       .findAllByProps({ testID: 'test-sheet' })
       .find((node) => node.type === View);
+    const footerAfter = activeComponent!.root.findByProps({
+      testID: 'test-sheet-footer',
+    });
 
     expect(StyleSheet.flatten(containerAfter.props.style).paddingBottom).toBe(0);
     expect(StyleSheet.flatten(sheetViewAfter!.props.style).maxHeight).toBe(
       expectedClosedMaxHeight,
     );
+    expect(StyleSheet.flatten(footerAfter.props.style).paddingBottom).toBe(
+      expectedClosedFooterPadding,
+    );
   });
 
-  it('renders scrollable body and actions with keyboardShouldPersistTaps="handled" and nestedScrollEnabled', async () => {
+  it('places body (title and fields) inside ScrollView with keyboardShouldPersistTaps="handled" and pins actions footer outside ScrollView', async () => {
     await act(async () => {
       activeComponent = renderer.create(
         <ThemeProvider>
@@ -184,16 +257,23 @@ describe('BottomSheet Keyboard Handling & Scrolling', () => {
     expect(scrollView.props.nestedScrollEnabled).toBe(true);
     expect(scrollView.props.keyboardShouldPersistTaps).toBe('handled');
 
-    // Both body and actions are inside the ScrollView so nothing is unreachable at larger font scales
+    // Title and body sit inside the ScrollView
+    expect(scrollView.findByProps({ accessibilityRole: 'header' })).toBeDefined();
     expect(scrollView.findByProps({ testID: 'sheet-body-text' })).toBeDefined();
-    expect(scrollView.findByProps({ testID: 'sheet-action-btn' })).toBeDefined();
+
+    // Actions footer is pinned outside the ScrollView at the bottom of the sheet
+    expect(scrollView.findAllByProps({ testID: 'sheet-action-btn' })).toHaveLength(0);
+    const footer = activeComponent!.root.findByProps({ testID: 'scroll-sheet-footer' });
+    expect(footer.findByProps({ testID: 'sheet-action-btn' })).toBeDefined();
   });
 
-  it('renders InviteSheet error alert inside the ScrollView above Send invite and scrolls focused field into view', async () => {
+  it('renders InviteSheet error before email field inside ScrollView, scrolls body to top on error, and keeps Send invite pinned outside ScrollView', async () => {
     jest.useFakeTimers();
 
     const currentlyFocusedMock = jest.fn(() => 'mock-native-handle');
-    const stateObj = (TextInput as unknown as { State?: { currentlyFocusedInput?: () => unknown } }).State;
+    const stateObj = (
+      TextInput as unknown as { State?: { currentlyFocusedInput?: () => unknown } }
+    ).State;
     const origCurrentlyFocused = stateObj?.currentlyFocusedInput;
     if (stateObj) {
       stateObj.currentlyFocusedInput = currentlyFocusedMock;
@@ -225,19 +305,25 @@ describe('BottomSheet Keyboard Handling & Scrolling', () => {
 
       const scrollView = activeComponent!.root.findByType(ScrollView);
       const scrollResponderSpy = jest.fn();
-      const scrollToEndSpy = jest.fn();
+      const scrollToSpy = jest.fn();
       if (scrollView.instance) {
-        (scrollView.instance as unknown as {
-          scrollResponderScrollNativeHandleToKeyboard?: (...args: unknown[]) => void;
-          scrollToEnd?: (opts: { animated?: boolean }) => void;
-        }).scrollResponderScrollNativeHandleToKeyboard = scrollResponderSpy;
-        (scrollView.instance as unknown as {
-          scrollToEnd?: (opts: { animated?: boolean }) => void;
-        }).scrollToEnd = scrollToEndSpy;
+        (
+          scrollView.instance as unknown as {
+            scrollResponderScrollNativeHandleToKeyboard?: (...args: unknown[]) => void;
+            scrollTo?: (opts: { y: number; animated?: boolean }) => void;
+          }
+        ).scrollResponderScrollNativeHandleToKeyboard = scrollResponderSpy;
+        (
+          scrollView.instance as unknown as {
+            scrollTo?: (opts: { y: number; animated?: boolean }) => void;
+          }
+        ).scrollTo = scrollToSpy;
       }
 
-      // Focus email input -> schedules scrollResponderScrollNativeHandleToKeyboard just like KeyboardAwareScreen
-      const emailInput = activeComponent!.root.findByProps({ testID: 'invite-email-input' });
+      // Focus email input -> schedules scrollResponderScrollNativeHandleToKeyboard like KeyboardAwareScreen
+      const emailInput = activeComponent!.root.findByProps({
+        testID: 'invite-email-input',
+      });
       await act(async () => {
         emailInput.props.onFocus();
         jest.advanceTimersByTime(60);
@@ -246,7 +332,7 @@ describe('BottomSheet Keyboard Handling & Scrolling', () => {
         expect(scrollResponderSpy).toHaveBeenCalledWith('mock-native-handle', 24, true);
       }
 
-      // Submit invalid/full team invite -> error Alert appears inside ScrollView above Send invite
+      // Submit full-team invite -> error Alert renders between title and email field, scrolls body to top
       await act(async () => {
         emailInput.props.onChangeText('new@example.com');
       });
@@ -260,14 +346,34 @@ describe('BottomSheet Keyboard Handling & Scrolling', () => {
       });
 
       const updatedScrollView = activeComponent!.root.findByType(ScrollView);
-      const errorAlert = updatedScrollView.findByProps({ testID: 'invite-sheet-error' });
+      const errorAlert = updatedScrollView.findByProps({
+        testID: 'invite-sheet-error',
+      });
       expect(errorAlert).toBeDefined();
       expect(errorAlert.props.title).toBe(
         'Your team is full. Cancel an invite to make room.',
       );
-      expect(updatedScrollView.findByProps({ testID: 'invite-send-button' })).toBeDefined();
+
+      // Send invite button stays pinned in footer outside ScrollView
+      expect(
+        updatedScrollView.findAllByProps({ testID: 'invite-send-button' }),
+      ).toHaveLength(0);
+      const footer = activeComponent!.root.findByProps({
+        testID: 'invite-sheet-footer',
+      });
+      expect(footer.findByProps({ testID: 'invite-send-button' })).toBeDefined();
+
+      // Verify order inside tree: title -> error Alert -> Email address input -> Role
+      const ordered = collectOrderedMarkers(activeComponent!.toJSON());
+      const titleIdx = ordered.indexOf('text:Invite member');
+      const errorIdx = ordered.indexOf('testID:invite-sheet-error');
+      const emailIdx = ordered.indexOf('testID:invite-email-input');
+      expect(titleIdx).toBeGreaterThanOrEqual(0);
+      expect(errorIdx).toBeGreaterThan(titleIdx);
+      expect(emailIdx).toBeGreaterThan(errorIdx);
+
       if (scrollView.instance) {
-        expect(scrollToEndSpy).toHaveBeenCalledWith({ animated: true });
+        expect(scrollToSpy).toHaveBeenCalledWith({ y: 0, animated: true });
       }
     } finally {
       if (stateObj) {
@@ -334,5 +440,69 @@ describe('BottomSheet Keyboard Handling & Scrolling', () => {
 
     expect(showRemove2).toHaveBeenCalledTimes(1);
     expect(hideRemove2).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders borderless SegmentedButton with 1dp outlineVariant divider and TextField surface fill', async () => {
+    await act(async () => {
+      activeComponent = renderer.create(
+        <ThemeProvider>
+          <View>
+            <TextField testID="ref-email-input" label="Email address" value="" />
+            <SegmentedButton
+              testID="role-segmented"
+              ariaLabel="Role"
+              value="STAFF"
+              onChange={() => {}}
+              options={[
+                { value: 'MANAGER', label: 'Manager', testID: 'role-mgr' },
+                { value: 'STAFF', label: 'Staff', testID: 'role-staff' },
+              ]}
+            />
+          </View>
+        </ThemeProvider>,
+      );
+    });
+
+    const tree = activeComponent!.toJSON() as renderer.ReactTestRendererJSON;
+    const groupNode = findJsonByTestId(tree, 'role-segmented')!;
+    const dividerNode = findJsonByTestId(tree, 'role-segmented-divider-1')!;
+    const mgrNode = findJsonByTestId(tree, 'role-mgr')!;
+    const staffNode = findJsonByTestId(tree, 'role-staff')!;
+
+    const groupStyle = StyleSheet.flatten(groupNode.props.style);
+    const dividerStyle = StyleSheet.flatten(dividerNode.props.style);
+    const mgrStyle = StyleSheet.flatten(mgrNode.props.style);
+    const staffStyle = StyleSheet.flatten(staffNode.props.style);
+
+    // Reference TextField container styles (parent View wrapping TextInput)
+    const refTextInput = activeComponent!.root
+      .findAllByProps({ testID: 'ref-email-input' })
+      .find((node) => node.type === TextInput)!;
+    expect(refTextInput).toBeDefined();
+    const textFieldBoxStyle = StyleSheet.flatten(refTextInput.parent!.props.style);
+
+    // No outer stroke around the control or its segments
+    expect(groupStyle.borderWidth ?? 0).toBe(0);
+    expect(mgrStyle.borderWidth ?? 0).toBe(0);
+    expect(staffStyle.borderWidth ?? 0).toBe(0);
+
+    // 1dp full-height divider matches TextField resting border token (outlineVariant)
+    expect(dividerStyle.width).toBe(1);
+    expect(dividerStyle.alignSelf).toBe('stretch');
+    expect(dividerStyle.backgroundColor).toBe(lightColors.outlineVariant);
+    expect(dividerStyle.backgroundColor).toBe(textFieldBoxStyle.borderColor);
+
+    // Unselected segment fill matches TextField resting fill token (surface)
+    expect(mgrStyle.backgroundColor).toBe(lightColors.surface);
+    expect(mgrStyle.backgroundColor).toBe(textFieldBoxStyle.backgroundColor);
+
+    // Selected segment preserves tinted fill, >= 48dp touch height, and check icon
+    expect(staffStyle.backgroundColor).toBe(lightColors.secondaryContainer);
+    expect(mgrStyle.minHeight).toBeGreaterThanOrEqual(48);
+    expect(staffStyle.minHeight).toBeGreaterThanOrEqual(48);
+    const staffPressable = activeComponent!.root.findByProps({
+      testID: 'role-staff',
+    });
+    expect(staffPressable.findByType(Icon).props.name).toBe('check');
   });
 });
