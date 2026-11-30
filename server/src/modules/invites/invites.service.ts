@@ -1,3 +1,4 @@
+import { nanoid } from 'nanoid';
 import { AppError } from '../../lib/errors.js';
 import { newSecretToken, hashToken } from '../../lib/tokens.js';
 import { Clock, systemClock } from '../../lib/clock.js';
@@ -6,16 +7,26 @@ import { logger } from '../../lib/logger.js';
 import { INVITE_EXPIRY_MS, TEAM_ENTRY_PLAN_SEAT_LIMIT } from './invites.constants.js';
 import {
   InvitesRepository,
+  type AcceptedMembershipRecord,
+  type InvitePreviewRecord,
   type InviteRole,
   type PendingInviteRecord,
 } from './invites.repository.js';
-import type { CreateInviteInput } from './invites.schema.js';
+import type { CreateInviteInput, InviteTokenInput } from './invites.schema.js';
 
 export interface CreateInviteOutcome {
   invite: PendingInviteRecord;
   rawToken: string;
   teamName: string;
   inviterEmail?: string;
+}
+
+export interface AcceptInviteOutcome {
+  membership: AcceptedMembershipRecord;
+  team: {
+    id: string;
+    name: string;
+  };
 }
 
 export class InvitesService {
@@ -127,5 +138,60 @@ export class InvitesService {
       throw new AppError('NOT_FOUND', 404, 'Invite not found');
     }
     return { id: inviteId, revoked: true };
+  }
+
+  /**
+   * Previews a pending invite without modifying or consuming the token.
+   */
+  async previewInvite(input: InviteTokenInput): Promise<InvitePreviewRecord> {
+    const now = this.clock.now();
+    const tokenHash = hashToken(input.token.trim());
+    const preview = await this.repo.previewInvite(tokenHash, now);
+    if (!preview) {
+      throw new AppError('TOKEN_USED', 410, 'This link is no longer valid');
+    }
+    return preview;
+  }
+
+  /**
+   * Accepts an invite for the verified signed-in user in a single locked transaction.
+   * No roster cache or read-your-own-writes Redis helpers exist in the server yet.
+   */
+  async acceptInvite(userId: string, input: InviteTokenInput): Promise<AcceptInviteOutcome> {
+    const now = this.clock.now();
+    const tokenHash = hashToken(input.token.trim());
+    const membershipId = nanoid();
+
+    const result = await this.repo.acceptInvite({
+      userId,
+      tokenHash,
+      membershipId,
+      now,
+    });
+
+    if (result.kind === 'USER_NOT_FOUND') {
+      throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
+    }
+
+    if (result.kind === 'EMAIL_NOT_VERIFIED') {
+      throw new AppError('EMAIL_NOT_VERIFIED', 403, 'Email verification required to accept an invite');
+    }
+
+    if (result.kind === 'TOKEN_USED') {
+      throw new AppError('TOKEN_USED', 410, 'This link is no longer valid');
+    }
+
+    if (result.kind === 'WRONG_EMAIL') {
+      throw new AppError(
+        'FORBIDDEN',
+        403,
+        'This invite was sent to a different email address.',
+      );
+    }
+
+    return {
+      membership: result.membership,
+      team: result.team,
+    };
   }
 }

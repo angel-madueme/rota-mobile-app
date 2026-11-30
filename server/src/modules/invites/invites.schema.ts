@@ -21,5 +21,16 @@ export const inviteParamsSchema = z
   })
   .strict();
 
+export const inviteTokenSchema = z
+  .object({
+    token: z
+      .string({ required_error: 'Token is required' })
+      .trim()
+      .min(1, 'Token is required')
+      .max(500, 'Token is too long'),
+  })
+  .strict();
+
 export type CreateInviteInput = z.infer<typeof createInviteSchema>;
 export type InviteParamsInput = z.infer<typeof inviteParamsSchema>;
+export type InviteTokenInput = z.infer<typeof inviteTokenSchema>;
