@@ -9,7 +9,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import { useTheme } from '../theme';
 import { KeyboardAwareScreen } from '../components/core/KeyboardAwareScreen';
 import { useScreenInsets } from '../components/layout/Screen';
@@ -41,7 +41,7 @@ export default function LoginScreen() {
   useEffect(() => {
     if (status === 'signedIn' && !hasNavigated.current) {
       hasNavigated.current = true;
-      router.replace('/home');
+      router.replace('/home' as Href);
     }
   }, [status, router]);
 

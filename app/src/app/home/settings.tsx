@@ -1,54 +1,32 @@
 /**
- * ROTA — Signed-In Home Screen (Sub-Phase 10b-1)
- * User decision: Option A placeholder (PHASE-10-PLAN §2.2).
- * Displays authenticated user id, email, active session status badge,
- * and handles "Sign out" and "Sign out everywhere" with cache purge and redirection to /login.
+ * ROTA — Settings Tab Screen (Phase 15, moved from home.tsx)
+ * Preserves account email, user ID, active session badge, active team details,
+ * Sign out / Sign out everywhere session actions, and empty-membership /create-team gate.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useTheme } from '../theme';
-import { Screen } from '../components/layout/Screen';
-import { TopAppBar } from '../components/navigation/TopAppBar';
-import { Button } from '../components/actions/Button';
-import { Splash } from '../components/brand/Splash';
-import { useAuthStore } from '../lib/authStore';
-import { useMeQuery } from '../lib/teams';
-import { isSpikesEnabled } from '../config/env';
+import { useTheme } from '../../theme';
+import { Screen } from '../../components/layout/Screen';
+import { TopAppBar } from '../../components/navigation/TopAppBar';
+import { Button } from '../../components/actions/Button';
+import { Splash } from '../../components/brand/Splash';
+import { useAuthStore } from '../../lib/authStore';
+import { useTeamRouteSync } from '../../lib/useTeamRouteSync';
+import { isSpikesEnabled } from '../../config/env';
 
-export default function HomeScreen() {
+export default function SettingsScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const user = useAuthStore((s) => s.user);
-  const activeTeamId = useAuthStore((s) => s.activeTeamId);
-  const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
   const logout = useAuthStore((s) => s.logout);
   const logoutAll = useAuthStore((s) => s.logoutAll);
 
   const [loggingOut, setLoggingOut] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
 
-  // TanStack Query for user profile and team memberships
-  const { data: meData } = useMeQuery();
-
-  // If user has no teams, route to Create Team screen
-  useEffect(() => {
-    if (meData?.memberships && meData.memberships.length === 0) {
-      router.replace('/create-team');
-    }
-  }, [meData, router]);
-
-  // Keep active team id in Zustand store
-  useEffect(() => {
-    if (meData?.memberships && meData.memberships.length > 0) {
-      const active =
-        meData.memberships.find((m) => m.teamId === activeTeamId) ?? meData.memberships[0];
-      if (active.teamId !== activeTeamId) {
-        setActiveTeamId(active.teamId);
-      }
-    }
-  }, [meData, activeTeamId, setActiveTeamId]);
+  const { activeMembership, hasNoTeams } = useTeamRouteSync();
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -71,50 +49,20 @@ export default function HomeScreen() {
   };
 
   // If memberships is confirmed empty, show splash while redirecting to /create-team
-  if (meData?.memberships && meData.memberships.length === 0) {
+  if (hasNoTeams) {
     return <Splash isWaking={false} testID="home-loading-splash" />;
   }
 
-  const activeMembership =
-    meData?.memberships?.find((m) => m.teamId === activeTeamId) ?? meData?.memberships?.[0];
-
   return (
     <Screen
-      topAppBar={<TopAppBar title="Rota" />}
+      topAppBar={<TopAppBar title="Settings" />}
       scrollable
       contentContainerStyle={[
         styles.container,
         { paddingHorizontal: theme.spacing.screenPadding },
       ]}
     >
-      <View style={styles.header}>
-        <Text
-          style={[
-            styles.title,
-            {
-              fontFamily: theme.typography.headlineMedium.fontFamily,
-              fontSize: theme.typography.headlineMedium.fontSize,
-              color: theme.colors.onBackground,
-            },
-          ]}
-        >
-          Welcome
-        </Text>
-        <Text
-          style={[
-            styles.subtitle,
-            {
-              fontFamily: theme.typography.bodyMedium.fontFamily,
-              fontSize: theme.typography.bodyMedium.fontSize,
-              color: theme.colors.onSurfaceVariant,
-            },
-          ]}
-        >
-          Milestone 1 Authenticated Session
-        </Text>
-      </View>
-
-      {/* User Information Card */}
+      {/* Account & Session Card */}
       <View
         style={[
           styles.card,
@@ -212,7 +160,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {activeMembership && (
+        {activeMembership ? (
           <>
             <View style={styles.cardRow}>
               <Text
@@ -270,7 +218,7 @@ export default function HomeScreen() {
               </Text>
             </View>
           </>
-        )}
+        ) : null}
       </View>
 
       {/* Session Actions */}
@@ -304,7 +252,7 @@ export default function HomeScreen() {
       </View>
 
       {/* Diagnostics / Spikes if enabled */}
-      {isSpikesEnabled() && (
+      {isSpikesEnabled() ? (
         <View
           style={[
             styles.spikesSection,
@@ -347,7 +295,7 @@ export default function HomeScreen() {
             </Button>
           </View>
         </View>
-      )}
+      ) : null}
     </Screen>
   );
 }
@@ -356,17 +304,6 @@ const styles = StyleSheet.create({
   container: {
     paddingTop: 16,
     paddingBottom: 40,
-  },
-  header: {
-    marginBottom: 24,
-  },
-  title: {
-    fontWeight: '700',
-    marginBottom: 8,
-    includeFontPadding: false,
-  },
-  subtitle: {
-    includeFontPadding: false,
   },
   card: {
     borderWidth: 1,

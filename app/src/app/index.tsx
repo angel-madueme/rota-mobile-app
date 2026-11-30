@@ -9,7 +9,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useAuthStore } from '../lib/authStore';
 import { hasSeenOnboarding } from '../lib/onboardingStore';
 import { Splash } from '../components/brand/Splash';
@@ -58,7 +58,7 @@ export default function IndexRoute() {
         if (meData?.memberships && meData.memberships.length > 0) {
           useAuthStore.getState().setActiveTeamId(meData.memberships[0].teamId);
         }
-        router.replace('/home');
+        router.replace('/home' as Href);
       }
     } else if (hasSeen) {
       router.replace('/login');

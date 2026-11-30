@@ -27,7 +27,7 @@ import {
 import { SelectField } from '../src/components/inputs/SelectField';
 import CreateTeamScreen from '../src/app/create-team';
 import LoginScreen from '../src/app/login';
-import HomeScreen from '../src/app/home';
+import SettingsScreen from '../src/app/home/settings';
 import IndexScreen from '../src/app/index';
 
 // Mock expo-router
@@ -902,7 +902,7 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
-            <HomeScreen />
+            <SettingsScreen />
           </ThemeProvider>,
         );
       });
@@ -931,7 +931,7 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
-            <HomeScreen />
+            <SettingsScreen />
           </ThemeProvider>,
         );
       });

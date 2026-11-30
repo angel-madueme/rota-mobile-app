@@ -6,7 +6,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useTheme } from '../theme';
 import { KeyboardAwareScreen } from '../components/core/KeyboardAwareScreen';
 import { useScreenInsets } from '../components/layout/Screen';
@@ -49,7 +49,7 @@ export default function CreateTeamScreen() {
   const { data: meData } = useMeQuery();
   useEffect(() => {
     if (meData?.memberships && meData.memberships.length > 0) {
-      router.replace('/home');
+      router.replace('/home' as Href);
     }
   }, [meData, router]);
 
@@ -103,7 +103,7 @@ export default function CreateTeamScreen() {
       await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
 
       // Land on the signed-in home
-      router.replace('/home');
+      router.replace('/home' as Href);
     } catch (err: unknown) {
       if (err instanceof ApiError) {
         if (err.status === 400) {

@@ -17,7 +17,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, BackHandler } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import { useTheme } from '../theme';
 import { Screen } from '../components/layout/Screen';
 import { KeyboardAwareScreen } from '../components/core/KeyboardAwareScreen';
@@ -327,7 +327,7 @@ export default function ResetScreen() {
     if (router.canGoBack()) {
       router.back();
     } else if (status === 'signedIn') {
-      router.replace('/home');
+      router.replace('/home' as Href);
     } else {
       router.replace('/login');
     }
@@ -336,7 +336,7 @@ export default function ResetScreen() {
   const handleExitToLogin = useCallback(() => {
     clearResetAttempt();
     if (status === 'signedIn') {
-      router.replace('/home');
+      router.replace('/home' as Href);
     } else {
       router.replace('/login');
     }
@@ -348,7 +348,7 @@ export default function ResetScreen() {
       if (router.canGoBack()) {
         router.back();
       } else if (status === 'signedIn') {
-        router.replace('/home');
+        router.replace('/home' as Href);
       } else {
         router.replace('/login');
       }
