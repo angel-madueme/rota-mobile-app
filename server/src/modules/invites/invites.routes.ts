@@ -5,6 +5,8 @@ import { requireTeamContext, requireRole } from '../../middleware/teamContext.js
 import {
   inviteCreateIpOwnerRateLimit,
   inviteCreateTeamRateLimit,
+  invitePreviewRateLimit,
+  inviteAcceptRateLimit,
 } from '../../middleware/rateLimit.js';
 import { teamIdParamSchema } from '../teams/teams.schema.js';
 import { createInviteSchema, inviteParamsSchema, inviteTokenSchema } from './invites.schema.js';
@@ -78,6 +80,7 @@ export function createInviteActionsRouter(service: InvitesService = new InvitesS
   // POST /api/v1/invites/preview - Public preview of a pending invite (never consumes token)
   router.post(
     '/preview',
+    invitePreviewRateLimit,
     validateBody(inviteTokenSchema),
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {
@@ -93,6 +96,7 @@ export function createInviteActionsRouter(service: InvitesService = new InvitesS
   router.post(
     '/accept',
     requireAuth(),
+    inviteAcceptRateLimit,
     validateBody(inviteTokenSchema),
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {

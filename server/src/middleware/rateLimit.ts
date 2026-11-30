@@ -3,6 +3,12 @@ import type { Redis } from 'ioredis';
 import { checkRateLimit, normalizeIdentifier } from '../lib/rateLimit.js';
 import { getRedis } from '../lib/redis.js';
 import { logger } from '../lib/logger.js';
+import {
+  INVITE_PREVIEW_IP_LIMIT,
+  INVITE_ACCEPT_IP_LIMIT,
+  INVITE_ACCEPT_USER_LIMIT,
+  INVITE_PREVIEW_ACCEPT_WINDOW_SECONDS,
+} from '../modules/invites/invites.constants.js';
 
 export interface RateLimiterOptions {
   endpointGroup: string;
@@ -242,6 +248,31 @@ export const inviteCreateTeamRateLimit = createRateLimiter({
   identityLimit: 50,
   identityWindowSeconds: 86400,
   getIdentifier: (req: Request) => req.params.teamId,
+  failClosed: true,
+});
+
+/**
+ * Invite preview rate limiter: 30 per hour per IP (fail-closed, Decision 0039).
+ * PRD Section 12.5: "| Invite preview and accept | 30 per hour | 20 per hour per user (accept only) |"
+ */
+export const invitePreviewRateLimit = createRateLimiter({
+  endpointGroup: 'invite_preview',
+  ipLimit: INVITE_PREVIEW_IP_LIMIT,
+  ipWindowSeconds: INVITE_PREVIEW_ACCEPT_WINDOW_SECONDS,
+  failClosed: true,
+});
+
+/**
+ * Invite accept rate limiter: 30 per hour per IP, 20 per hour per signed-in user (fail-closed, Decision 0039).
+ * PRD Section 12.5: "| Invite preview and accept | 30 per hour | 20 per hour per user (accept only) |"
+ */
+export const inviteAcceptRateLimit = createRateLimiter({
+  endpointGroup: 'invite_accept',
+  ipLimit: INVITE_ACCEPT_IP_LIMIT,
+  ipWindowSeconds: INVITE_PREVIEW_ACCEPT_WINDOW_SECONDS,
+  identityLimit: INVITE_ACCEPT_USER_LIMIT,
+  identityWindowSeconds: INVITE_PREVIEW_ACCEPT_WINDOW_SECONDS,
+  getIdentifier: (req: Request) => req.auth?.userId,
   failClosed: true,
 });
 
