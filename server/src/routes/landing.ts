@@ -10,7 +10,7 @@ export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 /**
  * Pure helper to build the target deep link URL from pathname and search query string.
  * Enforces:
- * 1. Fixed route names (magic, login, reset) - never derived from untrusted input.
+ * 1. Fixed route names (magic, login, reset, invite) - never derived from untrusted input.
  * 2. Strict token validation: character set [A-Za-z0-9_-] and length <= 128.
  * 3. Dropping invalid, odd, or oversized tokens (e.g. containing &, #, spaces, or 5000 chars).
  * 4. encodeURIComponent encoding.
@@ -24,11 +24,20 @@ export function buildRedirectUrl(pathname: string, search: string, scheme: strin
   const token = rawToken ? rawToken.trim() : '';
   const isValidToken = Boolean(token && TOKEN_PATTERN.test(token));
 
-  if (cleanPath.endsWith('/magic')) {
+  if (cleanPath.endsWith('/magic') || cleanPath.endsWith('/invite')) {
+    const targetRoute = cleanPath.endsWith('/invite') ? 'invite' : 'magic';
     if (isValidToken) {
-      return `${cleanScheme}://magic?token=${encodeURIComponent(token)}`;
+      return `${cleanScheme}://${targetRoute}?token=${encodeURIComponent(token)}`;
     }
-    // Per Decision 0022: tokenless or invalid token on /l/magic opens the app on the sign-in screen
+    // Per Decisions 0022 & 0039: tokenless or invalid token on /l/magic or /l/invite opens sign-in screen
+    return `${cleanScheme}://login`;
+  }
+
+  if (cleanPath.endsWith('/invite')) {
+    if (isValidToken) {
+      return `${cleanScheme}://invite?token=${encodeURIComponent(token)}`;
+    }
+    // Per Decision 0022: tokenless or invalid token on /l/invite opens the app on the sign-in screen
     return `${cleanScheme}://login`;
   }
 
@@ -61,6 +70,20 @@ export function createLandingJs(scheme: string): string {
       rotaUrl = scheme + '://magic?token=' + encodeURIComponent(token);
     } else {
       // Per Decision 0022: tokenless /l/magic opens the app on the sign-in screen
+      rotaUrl = scheme + '://login';
+    }
+  } else if (pathname.endsWith('/invite')) {
+    if (isValidToken) {
+      rotaUrl = scheme + '://invite?token=' + encodeURIComponent(token);
+    } else {
+      // Per Decision 0022: tokenless /l/invite opens the app on the sign-in screen
+      rotaUrl = scheme + '://login';
+    }
+  } else if (pathname.endsWith('/invite')) {
+    if (isValidToken) {
+      rotaUrl = scheme + '://invite?token=' + encodeURIComponent(token);
+    } else {
+      // Per Decisions 0022 & 0039: tokenless or invalid /l/invite opens app sign-in screen
       rotaUrl = scheme + '://login';
     }
   } else if (pathname.endsWith('/reset')) {
@@ -202,8 +225,10 @@ function sendHtml(_req: Request, res: Response) {
     .send(LANDING_HTML);
 }
 
+landingRouter.get('/invite', sendHtml);
 landingRouter.get('/magic', sendHtml);
 landingRouter.get('/reset', sendHtml);
+landingRouter.get('/invite', sendHtml);
 
 landingRouter.get('/landing.js', (_req: Request, res: Response) => {
   res.status(200)

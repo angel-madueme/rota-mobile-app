@@ -91,6 +91,7 @@ export function extractRoutes(expressApp: unknown): DiscoveredRoute[] {
 export const ALLOWLISTED_ROUTES: Record<string, string> = {
   'GET /health': 'Root health probe: internal connectivity check accepting no body, query, or path parameters.',
   'GET /api/v1/health': 'Versioned health probe: internal connectivity check accepting no body, query, or path parameters.',
+  'GET /l/invite': 'HTTPS landing page: serves static HTML response, accepting no server-side body, query, or path input.',
   'GET /l/magic': 'HTTPS landing page: serves static HTML response, accepting no server-side body, query, or path input.',
   'GET /l/reset': 'HTTPS landing page: serves static HTML response, accepting no server-side body, query, or path input.',
   'GET /l/landing.js': 'Client redirect script: serves static JavaScript asset, accepting no server-side input.',
@@ -118,6 +119,8 @@ export const KNOWN_VALIDATED_ROUTES = new Set([
   'POST /api/v1/teams/:teamId/invites',
   'GET /api/v1/teams/:teamId/invites',
   'DELETE /api/v1/teams/:teamId/invites/:inviteId',
+  'POST /api/v1/invites/preview',
+  'POST /api/v1/invites/accept',
 ]);
 
 describe('FR-SEC-03: Route Table Zod Validation Audit', () => {

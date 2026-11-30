@@ -273,7 +273,7 @@ After sign-up, a user can create a team (name, team time zone). They become the 
 - AC: The caller must have a verified email (FR-AUTH-07).
 
 **FR-TEAM-02** (M) `Brief: F-01, AU-05, PY-07`
-The Owner invites a person by email as Staff or Manager. The Owner can also copy the invite link.
+The Owner invites a person by email as Staff or Manager. The Owner can also copy the invite link (copy link deferred, decision 0039).
 - AC: An invite is **bound to one email address**. The link can be shared, but only an account with that email can accept it.
 - AC: Invites expire in 7 days and can be revoked by the Owner.
 - AC: A pending invite **counts toward the seat limit** from the moment it is created.
@@ -702,6 +702,7 @@ All routes live under `/api/v1`. All responses use the envelope `{ data }` or `{
 | | `PATCH /teams/:teamId/members/:userId`, `DELETE ...` | Owner | Role change, removal |
 | Invites | `POST /teams/:teamId/invites` | Owner | Rate limited. `409 SEAT_LIMIT_REACHED` |
 | | `GET /teams/:teamId/invites`, `DELETE .../:inviteId` | Owner | |
+| | `POST /invites/preview` | none | Rate limited. `410 TOKEN_USED` for any invalid token |
 | | `POST /invites/accept` | user | Token must match the account email. Verified email required |
 | Shifts | `GET /teams/:teamId/shifts?from&to` | member | Range max 31 days. Cached |
 | | `POST /teams/:teamId/shifts` | Manager | |
@@ -789,11 +790,12 @@ Limits live in **Redis**, never in a JavaScript object. Counters use an atomic L
 | Login | 10 attempts per 10 minutes per IP (every attempt counts) | 5 failed attempts per 10 minutes per email. A successful login resets the email counter. |
 | Magic link and password reset request | 20 per hour | 5 per hour per email |
 | Invite creation | 60 per hour | 20 per hour per Owner, 50 per day per team |
+| Invite preview and accept | 30 per hour | 20 per hour per user (accept only) |
 | Payment initiation and quote | 30 per hour | 5 per minute per user, 20 per hour per team |
 | Everything else | 300 per min | 600 per min per user |
 
 
-- Failure mode: if Redis is down, login, sign-up, magic link request, password reset request, invite creation and payment routes fail closed (503), other routes fail open and log a warning. `SECURITY.md` explains why.
+- Failure mode: if Redis is down, login, sign-up, magic link request, password reset request, invite creation, invite preview, invite accept and payment routes fail closed (503), other routes fail open and log a warning. `SECURITY.md` explains why.
 - AC: A test proves the limit holds across two server processes (shared Redis state) and survives a server restart.
 - AC: Behind the host's proxy, the server must read the real client IP (`trust proxy` set correctly). Without it, every user looks like the same IP and one abusive client could lock everyone out. A test sends `X-Forwarded-For` and proves limits apply per client.
 
@@ -1273,4 +1275,5 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.13 | 2026-11-24 | Set new teams initial status to ACTIVE for Milestone 2; defer PENDING_PAYMENT status and team status gate enforcement to Milestone 5 when billing routes exist (decision record 0035). |
 | 1.14 | 2026-11-26 | Include invite creation (`POST /teams/:teamId/invites`) in the fail-closed (503) rate-limiter list when Redis is unavailable (Section 12.5, decision record 0037). |
 | 1.15 | 2026-11-26 | Clarify phased tab bar rollout in Section 14.3: tabs appear as their features ship, showing Team and Settings in Milestone 2 and adding Schedule and Activity in Milestone 3 (decision record 0038). |
+| 1.16 | 2026-11-30 | Add `POST /invites/preview` and `GET /l/invite` details, add invite preview and accept rate limits and fail-closed `(503)` policy to Section 12.5, and defer `FR-TEAM-02` copy invite link to Phase 18 (decision record 0039). |
 

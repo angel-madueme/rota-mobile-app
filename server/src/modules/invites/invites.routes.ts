@@ -5,9 +5,11 @@ import { requireTeamContext, requireRole } from '../../middleware/teamContext.js
 import {
   inviteCreateIpOwnerRateLimit,
   inviteCreateTeamRateLimit,
+  invitePreviewRateLimit,
+  inviteAcceptRateLimit,
 } from '../../middleware/rateLimit.js';
 import { teamIdParamSchema } from '../teams/teams.schema.js';
-import { createInviteSchema, inviteParamsSchema } from './invites.schema.js';
+import { createInviteSchema, inviteParamsSchema, inviteTokenSchema } from './invites.schema.js';
 import { InvitesService } from './invites.service.js';
 
 export function createInvitesRouter(service: InvitesService = new InvitesService()): Router {
@@ -71,3 +73,42 @@ export function createInvitesRouter(service: InvitesService = new InvitesService
 }
 
 export const invitesRouter = createInvitesRouter();
+
+export function createInviteActionsRouter(service: InvitesService = new InvitesService()): Router {
+  const router = Router();
+
+  // POST /api/v1/invites/preview - Public preview of a pending invite (never consumes token)
+  router.post(
+    '/preview',
+    invitePreviewRateLimit,
+    validateBody(inviteTokenSchema),
+    async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const preview = await service.previewInvite(req.body);
+        res.status(200).json({ data: preview });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // POST /api/v1/invites/accept - Accept a pending invite (verified user with matching email)
+  router.post(
+    '/accept',
+    requireAuth(),
+    inviteAcceptRateLimit,
+    validateBody(inviteTokenSchema),
+    async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const accepted = await service.acceptInvite(req.auth!.userId, req.body);
+        res.status(200).json({ data: accepted });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  return router;
+}
+
+export const inviteActionsRouter = createInviteActionsRouter();

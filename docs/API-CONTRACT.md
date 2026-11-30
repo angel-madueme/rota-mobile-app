@@ -787,6 +787,7 @@ Fetches details of a specific team.
   }
   ```
 - **Errors**:
+  - `400 VALIDATION_ERROR`: Malformed or empty `teamId` path parameter.
   - `401 UNAUTHENTICATED`: Missing or invalid bearer token.
   - `404 NOT_FOUND`: Team does not exist or caller is not a member.
 
@@ -817,7 +818,7 @@ Updates a team's name and/or time zone.
   }
   ```
 - **Errors**:
-  - `400 VALIDATION_ERROR`: Empty body, name length violation, invalid IANA zone, or extra keys.
+  - `400 VALIDATION_ERROR`: Malformed or empty `teamId` path parameter, empty body, name length violation, invalid IANA zone, or extra keys.
   - `401 UNAUTHENTICATED`: Missing or invalid bearer token.
   - `403 FORBIDDEN`: Caller is a `MANAGER` or `STAFF` member.
   - `404 NOT_FOUND`: Team does not exist or caller is not a member.
@@ -856,6 +857,7 @@ Fetches the team roster (all active members).
   }
   ```
 - **Errors**:
+  - `400 VALIDATION_ERROR`: Malformed or empty `teamId` path parameter.
   - `401 UNAUTHENTICATED`: Missing or invalid bearer token.
   - `404 NOT_FOUND`: Team does not exist or caller is not a member.
 
@@ -947,3 +949,75 @@ Revokes a pending invite scoped to `:teamId` (`revokedAt = now`), freeing its oc
   - `401 UNAUTHENTICATED`: Missing or invalid bearer token.
   - `403 FORBIDDEN`: Caller is a `MANAGER` or `STAFF` member.
   - `404 NOT_FOUND`: Team/invite not found, invite belongs to another team, or invite is already revoked, accepted, or expired.
+
+#### 9. `POST /api/v1/invites/preview`
+Validates a pending invite token without authentication or side effects so the app can display invite details before sign-up or login. Never consumes or modifies the invite.
+- **Minimum Role**: None (public endpoint).
+- **Rate Limits**: 30 per hour per IP (Redis-backed, runs before body validation, fails closed with HTTP `503` service temporarily unavailable if Redis is down).
+- **Request Headers**: `Content-Type: application/json`
+- **Request Body** (`application/json`):
+  ```json
+  {
+    "token": "43_character_base64url_invite_token"
+  }
+  ```
+  - `token`: Non-empty string, trimmed, max 500 characters.
+  - Unknown fields rejected with `400 VALIDATION_ERROR`.
+- **Response** (`200 OK`, request succeeded):
+  ```json
+  {
+    "data": {
+      "email": "newstaff@example.com",
+      "role": "STAFF",
+      "teamName": "Harbour Street Cafe"
+    }
+  }
+  ```
+- **Errors**:
+  - `400 VALIDATION_ERROR` (the request was invalid): Missing or empty `token`, `token` over 500 chars, wrong type, or unexpected payload keys.
+  - `410 TOKEN_USED` (this link is no longer valid): Invite token is unknown, expired, revoked, or already accepted (`"This link is no longer valid"`).
+  - `429 RATE_LIMITED` (too many requests): IP preview rate limit exceeded (includes `Retry-After` header).
+  - `503 INTERNAL` (service temporarily unavailable): Redis unavailable on fail-closed rate limiter (`"Service temporarily unavailable"`).
+
+#### 10. `POST /api/v1/invites/accept`
+Accepts a pending invite for the signed-in user in a single primary global-database transaction with an invite row lock (`SELECT ... FOR UPDATE`). Checks fresh user verification status before any token lookup. No seat check runs on accept because pending invites already occupy a seat (`D-20`).
+- **Minimum Role**: Authenticated user with verified email matching the invite email (lowercased).
+- **Rate Limits**: 30 per hour per IP and 20 per hour per signed-in user (Redis-backed, runs before body validation, fails closed with HTTP `503` service temporarily unavailable if Redis is down).
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Request Body** (`application/json`):
+  ```json
+  {
+    "token": "43_character_base64url_invite_token"
+  }
+  ```
+  - `token`: Non-empty string, trimmed, max 500 characters.
+  - Unknown fields rejected with `400 VALIDATION_ERROR`.
+- **Behavior Notes**:
+  - If the verified user's lowercased email differs from the invite email, returns `403 FORBIDDEN` without leaking either email or team name and without consuming the invite.
+  - If the user is already a member of that team, marks the invite accepted (`acceptedAt`) without altering their existing role or membership row and returns `200 OK` with the existing membership.
+- **Response** (`200 OK`, request succeeded):
+  ```json
+  {
+    "data": {
+      "membership": {
+        "id": "mem_002",
+        "teamId": "team_abc123",
+        "userId": "usr_new1",
+        "role": "STAFF",
+        "createdAt": "2026-11-30T07:00:00.000Z"
+      },
+      "team": {
+        "id": "team_abc123",
+        "name": "Harbour Street Cafe"
+      }
+    }
+  }
+  ```
+- **Errors**:
+  - `400 VALIDATION_ERROR` (the request was invalid): Missing or empty `token`, `token` over 500 chars, wrong type, or unexpected payload keys.
+  - `401 UNAUTHENTICATED` (not signed in): Missing, invalid, expired, or revoked bearer token, or user record missing.
+  - `403 EMAIL_NOT_VERIFIED` (signed in but email not verified): Caller's email has not been verified (`emailVerifiedAt` is null); checked before any invite token lookup so unverified accounts learn nothing about the token.
+  - `403 FORBIDDEN` (signed in but not allowed): Signed-in account's lowercased email differs from the invite email (`"This invite was sent to a different email address."`, leaks no email or team name, invite stays pending).
+  - `410 TOKEN_USED` (this link is no longer valid): Invite token is unknown, expired, revoked, or already accepted (`"This link is no longer valid"`).
+  - `429 RATE_LIMITED` (too many requests): IP or user accept rate limit exceeded (includes `Retry-After` header).
+  - `503 INTERNAL` (service temporarily unavailable): Redis unavailable on fail-closed rate limiter (`"Service temporarily unavailable"`).

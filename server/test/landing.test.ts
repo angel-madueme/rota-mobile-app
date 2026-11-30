@@ -246,10 +246,57 @@ describe('Phase 8: Landing Pages (/l/*) Tests', () => {
     });
   });
 
-  describe('Unmounted and Milestone 2 Routes', () => {
-    it('returns 404 for /l/invite (invite is Milestone 2, not Milestone 1)', async () => {
-      const res = await request(app).get('/l/invite');
-      expect(res.status).toBe(404);
+  describe('GET /l/invite and Unmounted Routes', () => {
+    it('returns 200 static HTML with security headers for /l/invite?token=<valid> and never reflects the token', async () => {
+      const validToken = 'V1StGXR8_Z5jdHi6B-myT_g1iA1A-A_A12345678901';
+      const res = await request(app).get(`/l/invite?token=${validToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toMatch(/text\/html/);
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(res.headers['referrer-policy']).toBe('no-referrer');
+      expect(res.headers['x-robots-tag']).toBe('noindex');
+      expect(res.text).toContain('<a id="open-btn" class="btn" href="#">Open Rota</a>');
+      expect(res.text).toContain('If nothing happens, the Rota app may not be installed on this phone.');
+      expect(res.text).toContain('<script src="/l/landing.js"></script>');
+      expect(res.text).not.toContain(validToken);
+      expect(res.text).not.toContain('rota://');
+    });
+
+    it('never reflects tokens containing HTML characters in /l/invite', async () => {
+      const hostilePayload = '"><script>alert(1)</script>';
+      const res = await request(app).get(`/l/invite?token=${encodeURIComponent(hostilePayload)}`);
+
+      expect(res.status).toBe(200);
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(res.headers['referrer-policy']).toBe('no-referrer');
+      expect(res.headers['x-robots-tag']).toBe('noindex');
+      expect(res.text).not.toContain(hostilePayload);
+      expect(res.text).not.toContain('alert(1)');
+    });
+
+    it('handles tokenless /l/invite, builds rota://invite or rota://login fallback, and includes /invite branch in /l/landing.js', async () => {
+      const noTokenRes = await request(app).get('/l/invite');
+      expect(noTokenRes.status).toBe(200);
+      expect(noTokenRes.headers['cache-control']).toBe('no-store');
+      expect(noTokenRes.headers['referrer-policy']).toBe('no-referrer');
+      expect(noTokenRes.headers['x-robots-tag']).toBe('noindex');
+
+      const jsRes = await request(app).get('/l/landing.js');
+      expect(jsRes.status).toBe(200);
+      expect(jsRes.text).toContain("pathname.endsWith('/invite')");
+      expect(jsRes.text).toContain('TOKEN_PATTERN');
+      expect(jsRes.text).toContain("rotaUrl = scheme + '://invite?token=' + encodeURIComponent(token)");
+      expect(jsRes.text).toContain("rotaUrl = scheme + '://login'");
+
+      const validToken = 'V1StGXR8_Z5jdHi6B-myT_g1iA1A-A_A12345678901';
+      expect(buildRedirectUrl('/l/invite', `?token=${validToken}`, 'rota')).toBe(
+        `rota://invite?token=${encodeURIComponent(validToken)}`,
+      );
+      expect(buildRedirectUrl('/l/invite', '', 'rota')).toBe('rota://login');
+      expect(buildRedirectUrl('/l/invite', `?token=${encodeURIComponent('bad<script>')}`, 'rota')).toBe(
+        'rota://login',
+      );
     });
 
     it('returns 404 for unknown routes under /l', async () => {

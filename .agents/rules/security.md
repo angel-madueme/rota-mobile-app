@@ -118,12 +118,14 @@ Limits live in **Redis**. Counters are atomic: a Lua script, or `INCR` with `EXP
 | Login | 10 per 10 min (every attempt counts) | 5 failed attempts per 10 min per email (successful login resets counter) |
 | Magic link and password reset request | 20 per hour | 5 per hour per email |
 | Invite creation | 60 per hour | 20 per hour per Owner, 50 per day per team |
+| Invite preview and accept | 30 per hour | 20 per hour per user (accept only) |
 | Payment initiation and quote | 30 per hour | 5 per minute per user, 20 per hour per team |
 | Everything else | 300 per min | 600 per min per user |
 
 
 - Response: `429 RATE_LIMITED` with a `Retry-After` header.
-- Redis down: login, sign-up, magic link request, password reset request, invite creation and payment routes fail closed (503), other routes fail open and log a warning. Write why in `SECURITY.md`.
+- Redis down: login, sign-up, magic link request, password reset request, invite creation, invite preview, invite accept and payment routes fail closed (503), other routes fail open and log a warning. Write why in `SECURITY.md`.
+- Landing page token privacy: `/l/invite`, `/l/magic`, and `/l/reset` serve static HTML that never reflects query tokens, `/l/landing.js` validates `TOKEN_PATTERN` before redirecting, and request loggers strip query and body tokens.
 - Behind Render, `trust proxy` must be set so the limiter sees the real client IP. Without it, every user shares one IP and one abuser locks everyone out.
 - Required tests: the limit holds across two server processes, survives a restart, and applies per client IP when `X-Forwarded-For` is sent.
 
