@@ -1,8 +1,8 @@
 /**
  * ROTA — SegmentedButton Component
  * Ported from docs/design-system/components/actions/SegmentedButton.d.ts & .jsx,
- * with owner-approved borderless segments filled like TextField (`surface`) and
- * 1 dp full-height `outlineVariant` dividers between segments.
+ * with owner-approved 1 dp `outlineVariant` outer stroke and divider, `surface` unselected fill
+ * matching TextField, and segment fills clipped inside the stroke.
  * Ensures >= 48dp touch height for compact single-select or multi-select toggles.
  */
 
@@ -48,6 +48,7 @@ export function SegmentedButton({
         {
           minHeight: Math.max(48, theme.components.segmentedHeight),
           borderRadius: theme.shape.full,
+          borderColor: theme.colors.outlineVariant,
         },
       ]}
     >
@@ -129,6 +130,7 @@ const styles = StyleSheet.create({
   group: {
     flexDirection: 'row',
     width: '100%',
+    borderWidth: 1,
     overflow: 'hidden',
   },
   divider: {
