@@ -54,6 +54,11 @@ function BottomSheetModal({
     setDropdownOpen,
   } = useKeyboardController({ enabled: true });
 
+  const bottomInset = insets.bottom ?? 0;
+  // Android keyboardDidShow height excludes systemBar insets (ReactRootView.java: imeInsets.bottom - barInsets.bottom).
+  // Inside a translucent Modal extending behind the navigation strip, lift by keyboardHeight + bottomInset.
+  const sheetBottomOffset = keyboardHeight > 0 ? keyboardHeight + bottomInset : 0;
+
   // Leave at least 24dp free at the top of the screen (and below status bar when translucent).
   const topClearance = Math.max(24, (insets.top ?? 0) + 24);
   const maxClosedHeight = Math.max(
@@ -62,14 +67,14 @@ function BottomSheetModal({
   );
   const maxSheetHeight =
     keyboardHeight > 0
-      ? Math.max(0, Math.floor(windowHeight - keyboardHeight - topClearance))
+      ? Math.max(0, Math.floor(windowHeight - sheetBottomOffset - topClearance))
       : maxClosedHeight;
 
   // Keep 24dp footer clearance above the keyboard when open, or clear the Android nav bar when closed.
   const bottomPadding =
     keyboardHeight > 0
       ? theme.spacing.space24
-      : Math.max(theme.spacing.space24, insets.bottom);
+      : Math.max(theme.spacing.space24, bottomInset);
 
   return (
     <Modal
@@ -84,7 +89,7 @@ function BottomSheetModal({
         style={[
           styles.root,
           {
-            paddingBottom: keyboardHeight,
+            paddingBottom: sheetBottomOffset,
           },
         ]}
       >
