@@ -170,8 +170,9 @@ describe('BottomSheet Keyboard Handling, Error Position & SegmentedButton Look',
       expectedClosedFooterPadding,
     );
 
-    // Simulate keyboard opening with height 320
-    const keyboardHeight = 320;
+    // Simulate keyboard opening with height 300 while bottom system inset is 48
+    const keyboardHeight = 300;
+    const expectedBottomOffset = keyboardHeight + insets.bottom; // 348
     expect((listeners[showEvent] ?? []).length).toBeGreaterThan(0);
     await act(async () => {
       for (const entry of listeners[showEvent] ?? []) {
@@ -190,19 +191,19 @@ describe('BottomSheet Keyboard Handling, Error Position & SegmentedButton Look',
     });
 
     const expectedOpenMaxHeight = Math.floor(
-      windowHeight - keyboardHeight - topClearance,
+      windowHeight - expectedBottomOffset - topClearance,
     );
     expect(StyleSheet.flatten(containerOpen.props.style).paddingBottom).toBe(
-      keyboardHeight,
+      expectedBottomOffset,
     );
     expect(StyleSheet.flatten(sheetViewOpen!.props.style).maxHeight).toBe(
       expectedOpenMaxHeight,
     );
     expect(StyleSheet.flatten(footerOpen.props.style).paddingBottom).toBe(24);
     expect(expectedOpenMaxHeight).toBeLessThan(expectedClosedMaxHeight);
-    expect(windowHeight - keyboardHeight - expectedOpenMaxHeight).toBeGreaterThanOrEqual(
-      24,
-    );
+    expect(
+      windowHeight - expectedBottomOffset - expectedOpenMaxHeight,
+    ).toBeGreaterThanOrEqual(24);
 
     // Simulate keyboard hiding -> container offset returns to 0, footer padding and maxHeight return
     expect((listeners[hideEvent] ?? []).length).toBeGreaterThan(0);
@@ -442,7 +443,7 @@ describe('BottomSheet Keyboard Handling, Error Position & SegmentedButton Look',
     expect(hideRemove2).toHaveBeenCalledTimes(1);
   });
 
-  it('renders borderless SegmentedButton with 1dp outlineVariant divider and TextField surface fill', async () => {
+  it('renders SegmentedButton with 1dp outlineVariant stroke, clipped fills, 1dp divider, and TextField surface fill', async () => {
     await act(async () => {
       activeComponent = renderer.create(
         <ThemeProvider>
@@ -481,8 +482,11 @@ describe('BottomSheet Keyboard Handling, Error Position & SegmentedButton Look',
     expect(refTextInput).toBeDefined();
     const textFieldBoxStyle = StyleSheet.flatten(refTextInput.parent!.props.style);
 
-    // No outer stroke around the control or its segments
-    expect(groupStyle.borderWidth ?? 0).toBe(0);
+    // 1dp outer stroke matching TextField resting border token (outlineVariant), with fills clipped inside
+    expect(groupStyle.borderWidth).toBe(1);
+    expect(groupStyle.borderColor).toBe(lightColors.outlineVariant);
+    expect(groupStyle.borderColor).toBe(textFieldBoxStyle.borderColor);
+    expect(groupStyle.overflow).toBe('hidden');
     expect(mgrStyle.borderWidth ?? 0).toBe(0);
     expect(staffStyle.borderWidth ?? 0).toBe(0);
 
