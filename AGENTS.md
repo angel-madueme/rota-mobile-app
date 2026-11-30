@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.17 (audited against PRD v1.4) |
+| Version | 2.18 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.18 | 2026-11-30 | Documented `POST /api/v1/invites/preview`, `POST /api/v1/invites/accept`, and `GET /l/invite` landing route, added invite preview and accept rate limits and fail-closed `(503)` policy to `docs/PRD.md` §12.5 and `.agents/rules/security.md` §6, and deferred `FR-TEAM-02` copy invite link to Phase 18 (decision record 0039). |
 | 2.17 | 2026-11-26 | Documented phased tab bar rollout (Team and Settings in Milestone 2; Schedule and Activity in Milestone 3) in `docs/PRD.md` §14.3 and `.agents/rules/design-system.md` §9 (decision record 0038). |
 | 2.16 | 2026-11-26 | Added invite creation to the fail-closed (503) rate-limiter list in `.agents/rules/security.md` and `docs/PRD.md` §12.5, and implemented Phase 14 server invite endpoints (`POST`/`GET`/`DELETE /teams/:teamId/invites`) with `EmailQueue` dispatch and active-member `400 VALIDATION_ERROR` (decision record 0037). |
 | 2.15 | 2026-11-26 | Updated .agents/rules/design-system.md section 9 to specify the curated time zone list in app/src/lib/timeZones.ts instead of Intl.supportedValuesOf (decision record 0036). |
