@@ -9,6 +9,7 @@ import { ThemeProvider } from '../theme';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../lib/queryClient';
 import { useAuthStore } from '../lib/authStore';
+import { hydratePendingInvite } from '../lib/pendingInviteStore';
 
 // Hold splash screen until bundled fonts and auth state are ready (Rule: design-system.md §4)
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -23,9 +24,10 @@ export default function RootLayout() {
   const status = useAuthStore((s) => s.status);
   const bootstrap = useAuthStore((s) => s.bootstrap);
 
-  // Trigger auth session bootstrap on launch
+  // Trigger auth session bootstrap and pending invite hydration on launch
   useEffect(() => {
     bootstrap();
+    void hydratePendingInvite();
   }, [bootstrap]);
 
   // Bundle Plus Jakarta Sans TrueType fonts inside the app
@@ -58,6 +60,7 @@ export default function RootLayout() {
       pathname === '/verify-email-needed' ||
       pathname === '/magic' ||
       pathname === '/reset' ||
+      pathname === '/invite' ||
       pathname === '/showcase' ||
       pathname === '/spike-push' ||
       pathname === '/spike-s3' ||
@@ -114,6 +117,7 @@ export default function RootLayout() {
             <Stack.Screen name="spike-s3" options={{ headerShown: false }} />
             <Stack.Screen name="magic" options={{ headerShown: false }} />
             <Stack.Screen name="reset" options={{ headerShown: false }} />
+            <Stack.Screen name="invite" options={{ headerShown: false }} />
             <Stack.Screen name="+not-found" options={{ headerShown: false }} />
           </Stack>
         </ThemeProvider>

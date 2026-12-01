@@ -9,6 +9,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from './apiClient';
 import { queryClient } from './queryClient';
 import { useAuthStore } from './authStore';
+import type { InvitePreview } from './pendingInviteStore';
 export {
   CURATED_TIME_ZONES,
   formatFallbackTimeZoneLabel,
@@ -91,6 +92,38 @@ export interface CreateInviteInput {
 export interface RevokeInviteResponse {
   id: string;
   revoked: true;
+}
+
+export interface AcceptInviteResponse {
+  membership: {
+    id: string;
+    teamId: string;
+    userId: string;
+    role: TeamRole;
+    createdAt: string;
+  };
+  team: {
+    id: string;
+    name: string;
+  };
+}
+
+/**
+ * Validates and previews a pending invite token without authentication or consuming it.
+ */
+export function previewInvite(token: string): Promise<InvitePreview> {
+  return apiClient.post<InvitePreview>(
+    '/api/v1/invites/preview',
+    { token },
+    { skipAuth: true },
+  );
+}
+
+/**
+ * Accepts a pending invite for the signed-in user.
+ */
+export function acceptInvite(token: string): Promise<AcceptInviteResponse> {
+  return apiClient.post<AcceptInviteResponse>('/api/v1/invites/accept', { token });
 }
 
 const ROLE_SORT_ORDER: Record<TeamRole, number> = {
