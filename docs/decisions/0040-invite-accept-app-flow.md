@@ -34,14 +34,15 @@ Phase 16a delivered the server endpoints `POST /api/v1/invites/preview`, `POST /
 - Both `login.tsx` and `magic.tsx` check for an active pending invite upon sign-in/verification and route to `/invite` before `/home`. `useTeamRouteSync` and `create-team.tsx` also defer to `/invite` when a pending invite exists.
 
 ### 3. Signed-Out Preview and Locked Email on Sign-Up / Login
-- When signed out on `/invite`, the app calls `POST /api/v1/invites/preview`, caches `{ email, role, teamName }`, and offers `"Create account"`, `"Sign in"`, and `"Not now"`. Choosing `"Create account"` or `"Sign in"` sets `autoAccept: true`.
+- When signed out on `/invite`, the app calls `POST /api/v1/invites/preview`, caches `{ email, role, teamName }`, renders `"You're invited"` with `"Join {teamName} as {Role}."` and `"Invite for {email}"`, and offers `"Create account"`, `"Sign in"`, and `"Not now"`. Choosing `"Create account"` or `"Sign in"` sets `autoAccept: true`.
 - When a pending invite has a preview email, `signup.tsx` and `login.tsx` prefill the email field in read-only mode (`"This invite is for this email address."`) so users cannot register or sign in with the wrong address by mistake.
 
 ### 4. Signed-In Acceptance and Error Flows
 - When `autoAccept` is `true`, `/invite` submits `POST /api/v1/invites/accept` immediately (guarded by a single-flight ref against double submission).
-- When `autoAccept` is `false` (an already signed-in user opened the invite link), `/invite` loads the preview first and asks `"Join {teamName}?"` with explicit confirmation (`"Join team"` or `"Not now"`).
+- When `autoAccept` is `false` (an already signed-in user opened the invite link), `/invite` loads the preview first and asks `"Join {teamName}?"` with `"Join {teamName} as {Role}."`, `"Invite for {email}"`, `"Signed in as {email}"`, and explicit confirmation (`"Join team"` or `"Not now"`).
 - On success (`200 OK`), the app clears the pending invite, sets `activeTeamId` to the joined team, queues `"You joined {teamName}."` via Zustand toast state, invalidates and refetches `GET /api/v1/me` and team members, and navigates to `/home`.
-- On `403 FORBIDDEN`, the app renders a fixed-copy wrong-account screen (`"This invite was sent to a different email address."`) with `"Sign out and switch account"` and `"Not now"`, without leaking the invited email or team name.
+- On `410 TOKEN_USED` on `/invite`, the app shows `"This link is no longer valid"` with body `"This invite may have expired or been cancelled. Ask the team Owner to send you a new one."` and a single `"Continue"` button (no second button and no in-app new-invite request), routing to `/login` when signed out, `/home` when signed in with a team, or `/create-team` when signed in with no team.
+- On `403 FORBIDDEN`, the app renders a fixed-copy wrong-account screen with title `"Wrong account"` and message `"This invite was sent to a different email address."` alongside `"Sign out and switch account"` and `"Not now"`, without leaking the invited email or team name.
 - On `403 EMAIL_NOT_VERIFIED`, the app stores `user.email` in `pendingEmailStore` and routes to `/verify-email-needed`.
 - On `401 UNAUTHENTICATED`, errors stay quiet without clearing the pending invite.
 

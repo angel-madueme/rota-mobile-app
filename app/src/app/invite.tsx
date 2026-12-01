@@ -424,7 +424,7 @@ export default function InviteScreen(): React.ReactElement {
         }
         setMeRefetchPendingAfter410(false);
         setInvalidState({
-          actionLabel: 'Go to team',
+          actionLabel: 'Continue',
           target: '/home' as Href,
         });
       } else {
@@ -542,7 +542,7 @@ export default function InviteScreen(): React.ReactElement {
           exitedOrCompletedRef.current = true;
           await clearPendingInvite();
           setInvalidState({
-            actionLabel: 'Back to sign in',
+            actionLabel: 'Continue',
             target: '/login' as Href,
           });
           return;
@@ -834,7 +834,7 @@ export default function InviteScreen(): React.ReactElement {
         <InvalidLink
           testID="invite-invalid-link"
           title="This link is no longer valid"
-          message="This invite link has expired, been cancelled, or has already been used."
+          message="This invite may have expired or been cancelled. Ask the team Owner to send you a new one."
           actionLabel={invalidState.actionLabel}
           onAction={() => router.replace(invalidState.target)}
         />

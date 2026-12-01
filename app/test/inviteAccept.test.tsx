@@ -618,14 +618,33 @@ describe('Phase 16b: Accept Invite Flow (App Only)', () => {
       expect(usePendingInviteStore.getState().token).toBe(VALID_INVITE_TOKEN);
       expect(collectText(activeComponent!.toJSON())).toContain('Unable to connect to server');
 
-      // Retry -> hits 410 TOKEN_USED -> clears invite & renders InvalidLink
+      // Retry -> hits 410 TOKEN_USED -> clears invite & renders dead-link screen
       await act(async () => {
         activeComponent!.root.findByProps({ testID: 'invite-retry-button' }).props.onPress();
         await Promise.resolve();
       });
       expect(postSpy).toHaveBeenCalledTimes(4);
       expect(usePendingInviteStore.getState().token).toBeNull();
-      expect(collectText(activeComponent!.toJSON())).toContain('This link is no longer valid');
+      const signedOut410Text = collectText(activeComponent!.toJSON());
+      expect(signedOut410Text).toContain('This link is no longer valid');
+      expect(signedOut410Text).toContain(
+        'This invite may have expired or been cancelled. Ask the team Owner to send you a new one.',
+      );
+      expect(signedOut410Text).toContain('Continue');
+      expect(
+        activeComponent!.root.findByProps({ testID: 'invite-invalid-link-action-button' }).props
+          .children,
+      ).toBe('Continue');
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'invite-invalid-link-secondary-button' }),
+      ).toHaveLength(0);
+
+      await act(async () => {
+        activeComponent!.root
+          .findByProps({ testID: 'invite-invalid-link-action-button' })
+          .props.onPress();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
     });
   });
 
@@ -995,7 +1014,18 @@ describe('Phase 16b: Accept Invite Flow (App Only)', () => {
 
       expect(usePendingInviteStore.getState().token).toBeNull();
       expect(mockSecureStorage.has(ROTA_PENDING_INVITE_KEY)).toBe(false);
-      expect(collectText(activeComponent!.toJSON())).toContain('This link is no longer valid');
+      const signedIn410NoTeamText = collectText(activeComponent!.toJSON());
+      expect(signedIn410NoTeamText).toContain('This link is no longer valid');
+      expect(signedIn410NoTeamText).toContain(
+        'This invite may have expired or been cancelled. Ask the team Owner to send you a new one.',
+      );
+      expect(
+        activeComponent!.root.findByProps({ testID: 'invite-invalid-link-action-button' }).props
+          .children,
+      ).toBe('Continue');
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'invite-invalid-link-secondary-button' }),
+      ).toHaveLength(0);
 
       await act(async () => {
         activeComponent!.root
@@ -1003,6 +1033,53 @@ describe('Phase 16b: Accept Invite Flow (App Only)', () => {
           .props.onPress();
       });
       expect(mockRouter.replace).toHaveBeenCalledWith('/create-team');
+    });
+
+    it('renders dead-link screen with "Continue" button routing to /home on 410 when signed in with a team', async () => {
+      await savePendingInvite(VALID_INVITE_TOKEN);
+      await setPendingInviteAutoAccept(true);
+      useAuthStore.setState({
+        status: 'signedIn',
+        user: { id: 'u_ex', email: 'existing@example.com' },
+        accessToken: 'acc_ex',
+      });
+
+      jest.spyOn(apiClient, 'post').mockRejectedValueOnce(
+        new ApiError({
+          code: 'TOKEN_USED',
+          status: 410,
+          message: 'This link is no longer valid',
+        }),
+      );
+      const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValueOnce(
+        buildMe('u_ex', 'existing@example.com', [
+          { teamId: 'team_harbour', teamName: 'Harbour Street Cafe', role: 'STAFF' },
+        ]),
+      );
+
+      await renderWithTheme(<InviteScreen />);
+
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/me');
+      expect(usePendingInviteStore.getState().token).toBeNull();
+      const signedIn410TeamText = collectText(activeComponent!.toJSON());
+      expect(signedIn410TeamText).toContain('This link is no longer valid');
+      expect(signedIn410TeamText).toContain(
+        'This invite may have expired or been cancelled. Ask the team Owner to send you a new one.',
+      );
+      expect(
+        activeComponent!.root.findByProps({ testID: 'invite-invalid-link-action-button' }).props
+          .children,
+      ).toBe('Continue');
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'invite-invalid-link-secondary-button' }),
+      ).toHaveLength(0);
+
+      await act(async () => {
+        activeComponent!.root
+          .findByProps({ testID: 'invite-invalid-link-action-button' })
+          .props.onPress();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home');
     });
 
     it('shows fixed-copy 403 FORBIDDEN wrong-account screen with no leaks and preserves invite on switch account', async () => {
