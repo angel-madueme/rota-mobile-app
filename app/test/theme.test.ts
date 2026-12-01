@@ -23,9 +23,7 @@ import {
   darkTheme,
 } from '../src/theme';
 
-function parseCssTokens(relativeFilePath: string): Record<string, string> {
-  const fullPath = path.resolve(__dirname, '../../docs/design-system/tokens', relativeFilePath);
-  const content = fs.readFileSync(fullPath, 'utf8');
+function parseCssTokenMap(content: string): Record<string, string> {
   const tokens: Record<string, string> = {};
   const regex = /--([a-zA-Z0-9_-]+)\s*:\s*([^;]+);/g;
   let match: RegExpExecArray | null;
@@ -36,6 +34,16 @@ function parseCssTokens(relativeFilePath: string): Record<string, string> {
     }
   }
   return tokens;
+}
+
+function parseCssTokens(relativeFilePath: string, afterMarker?: string): Record<string, string> {
+  const fullPath = path.resolve(__dirname, '../../docs/design-system/tokens', relativeFilePath);
+  const content = fs.readFileSync(fullPath, 'utf8');
+  if (!afterMarker) {
+    return parseCssTokenMap(content);
+  }
+  const markerIndex = content.indexOf(afterMarker);
+  return markerIndex === -1 ? {} : parseCssTokenMap(content.slice(markerIndex));
 }
 
 describe('Theme Design System Tokens Parity', () => {
@@ -250,6 +258,28 @@ describe('Theme Design System Tokens Parity', () => {
       expect(darkTheme.colors.primary).toBe('#57D6F7');
       expect(lightTheme.spacing.touchTarget).toBe(48);
       expect(darkTheme.spacing.touchTarget).toBe(48);
+    });
+  });
+
+  describe('Manager Role Tokens Parity', () => {
+    const darkColorsCss = parseCssTokens('colors.css', '[data-theme="dark"]');
+    const productCss = parseCssTokens('product.css');
+
+    it('matches colors.css and product.css for light and dark manager tokens', () => {
+      expect(productCss['--rota-role-manager-bg']).toBe('var(--md-sys-color-manager-container)');
+      expect(productCss['--rota-role-manager-fg']).toBe('var(--md-sys-color-on-manager-container)');
+
+      expect(lightColors.managerContainer).toBe(colorsCss['--md-sys-color-manager-container']);
+      expect(lightColors.onManagerContainer).toBe(colorsCss['--md-sys-color-on-manager-container']);
+      expect(lightColors.roleManagerBg).toBe(colorsCss['--md-sys-color-manager-container']);
+      expect(lightColors.roleManagerFg).toBe(colorsCss['--md-sys-color-on-manager-container']);
+
+      expect(darkColors.managerContainer).toBe(darkColorsCss['--md-sys-color-manager-container']);
+      expect(darkColors.onManagerContainer).toBe(
+        darkColorsCss['--md-sys-color-on-manager-container'],
+      );
+      expect(darkColors.roleManagerBg).toBe(darkColorsCss['--md-sys-color-manager-container']);
+      expect(darkColors.roleManagerFg).toBe(darkColorsCss['--md-sys-color-on-manager-container']);
     });
   });
 });

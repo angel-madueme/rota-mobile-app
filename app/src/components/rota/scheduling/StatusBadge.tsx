@@ -117,9 +117,8 @@ export const STATUS: Record<StatusBadgeStatus, StatusMeta> = {
   manager: {
     label: 'Manager',
     icon: 'shield_person',
-    // Uses existing M3 successContainer / onSuccessContainer green tokens so every role badge is distinct
-    bgKey: 'successContainer',
-    fgKey: 'onSuccessContainer',
+    bgKey: 'roleManagerBg',
+    fgKey: 'roleManagerFg',
   },
   staff: {
     label: 'Staff',

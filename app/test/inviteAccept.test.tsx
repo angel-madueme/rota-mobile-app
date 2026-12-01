@@ -1229,71 +1229,77 @@ describe('Phase 16b: Accept Invite Flow (App Only)', () => {
   });
 
   describe('5. Role & "You" Badge Colors', () => {
-    it('gives Owner (purple), Manager (green), Staff (grey), and You (cyan) distinct colors without changing icons', async () => {
+    it('gives Owner (purple), Manager (blue), Staff (grey), and You (cyan) distinct colors without changing icons', async () => {
       expect(STATUS.owner.icon).toBe('verified_user');
       expect(STATUS.manager.icon).toBe('shield_person');
       expect(STATUS.staff.icon).toBe('badge');
       expect(STATUS.mine.icon).toBe('person');
+      expect(STATUS.manager.bgKey).toBe('roleManagerBg');
+      expect(STATUS.manager.fgKey).toBe('roleManagerFg');
 
-      await act(async () => {
-        activeComponent = renderer.create(
-          <ThemeProvider initialMode="light">
-            <>
-              <StatusBadge testID="badge-owner" status="owner" />
-              <StatusBadge testID="badge-manager" status="manager" />
-              <StatusBadge testID="badge-staff" status="staff" />
-              <StatusBadge testID="badge-you" status="mine" label="You" />
-            </>
-          </ThemeProvider>,
+      for (const [mode, colors] of [
+        ['light', lightColors],
+        ['dark', darkColors],
+      ] as const) {
+        await act(async () => {
+          activeComponent = renderer.create(
+            <ThemeProvider initialMode={mode}>
+              <>
+                <StatusBadge testID="badge-owner" status="owner" />
+                <StatusBadge testID="badge-manager" status="manager" />
+                <StatusBadge testID="badge-staff" status="staff" />
+                <StatusBadge testID="badge-you" status="mine" label="You" />
+              </>
+            </ThemeProvider>,
+          );
+        });
+
+        const ownerBadge = activeComponent!.root.findByProps({
+          testID: 'badge-owner',
+          accessibilityRole: 'text',
+        });
+        const ownerStyle = StyleSheet.flatten(ownerBadge.props.style);
+        const managerBadge = activeComponent!.root.findByProps({
+          testID: 'badge-manager',
+          accessibilityRole: 'text',
+        });
+        const managerStyle = StyleSheet.flatten(managerBadge.props.style);
+        const staffBadge = activeComponent!.root.findByProps({
+          testID: 'badge-staff',
+          accessibilityRole: 'text',
+        });
+        const staffStyle = StyleSheet.flatten(staffBadge.props.style);
+        const youBadge = activeComponent!.root.findByProps({
+          testID: 'badge-you',
+          accessibilityRole: 'text',
+        });
+        const youStyle = StyleSheet.flatten(youBadge.props.style);
+
+        expect(ownerStyle.backgroundColor).toBe(colors.roleOwnerBg);
+        expect(managerStyle.backgroundColor).toBe(colors.roleManagerBg);
+        expect(colors.roleManagerBg).toBe(colors.managerContainer);
+        expect(staffStyle.backgroundColor).toBe(colors.roleStaffBg);
+        expect(youStyle.backgroundColor).toBe(colors.shiftMineBg);
+        expect(managerBadge.findByProps({ children: 'Manager' }).props.style.color).toBe(
+          colors.roleManagerFg,
         );
-      });
+        expect(colors.roleManagerFg).toBe(colors.onManagerContainer);
 
-      const ownerBadge = activeComponent!.root.findByProps({
-        testID: 'badge-owner',
-        accessibilityRole: 'text',
-      });
-      const ownerStyle = StyleSheet.flatten(ownerBadge.props.style);
-      const managerBadge = activeComponent!.root.findByProps({
-        testID: 'badge-manager',
-        accessibilityRole: 'text',
-      });
-      const managerStyle = StyleSheet.flatten(managerBadge.props.style);
-      const staffBadge = activeComponent!.root.findByProps({
-        testID: 'badge-staff',
-        accessibilityRole: 'text',
-      });
-      const staffStyle = StyleSheet.flatten(staffBadge.props.style);
-      const youBadge = activeComponent!.root.findByProps({
-        testID: 'badge-you',
-        accessibilityRole: 'text',
-      });
-      const youStyle = StyleSheet.flatten(youBadge.props.style);
+        // Verify all four badge backgrounds are pairwise distinct in light mode and dark mode
+        expect(
+          new Set([
+            ownerStyle.backgroundColor,
+            managerStyle.backgroundColor,
+            staffStyle.backgroundColor,
+            youStyle.backgroundColor,
+          ]).size,
+        ).toBe(4);
 
-      expect(ownerStyle.backgroundColor).toBe(lightColors.roleOwnerBg);
-      expect(managerStyle.backgroundColor).toBe(lightColors.successContainer);
-      expect(staffStyle.backgroundColor).toBe(lightColors.roleStaffBg);
-      expect(youStyle.backgroundColor).toBe(lightColors.shiftMineBg);
-      expect(managerBadge.findByProps({ children: 'Manager' }).props.style.color).toBe(
-        lightColors.onSuccessContainer,
-      );
-
-      // Verify all four badge backgrounds are pairwise distinct in light mode and dark mode
-      expect(
-        new Set([
-          ownerStyle.backgroundColor,
-          managerStyle.backgroundColor,
-          staffStyle.backgroundColor,
-          youStyle.backgroundColor,
-        ]).size,
-      ).toBe(4);
-      expect(
-        new Set([
-          darkColors.roleOwnerBg,
-          darkColors.successContainer,
-          darkColors.roleStaffBg,
-          darkColors.shiftMineBg,
-        ]).size,
-      ).toBe(4);
+        await act(async () => {
+          activeComponent?.unmount();
+        });
+        activeComponent = undefined;
+      }
     });
   });
 });
