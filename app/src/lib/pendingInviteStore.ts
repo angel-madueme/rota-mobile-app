@@ -44,6 +44,7 @@ export interface PendingInviteState {
 }
 
 let inFlightHydrate: Promise<void> | null = null;
+let storeEpoch = 0;
 
 /**
  * Pure check for whether a pending invite timestamp has exceeded the 7-day local retention window.
@@ -109,8 +110,14 @@ export const usePendingInviteStore = create<PendingInviteState>((set, get) => ({
     }
 
     inFlightHydrate = (async () => {
+      const hydrateStartEpoch = storeEpoch;
       try {
         const raw = await SecureStore.getItemAsync(ROTA_PENDING_INVITE_KEY);
+        // Never overwrite newer state written (savePendingInvite / clearPendingInvite) during async read
+        if (storeEpoch !== hydrateStartEpoch) {
+          return;
+        }
+
         if (!raw) {
           set({
             token: null,
@@ -130,6 +137,9 @@ export const usePendingInviteStore = create<PendingInviteState>((set, get) => ({
           isPendingInviteExpired(parsed.savedAt, now)
         ) {
           await deleteFromSecureStore();
+          if (storeEpoch !== hydrateStartEpoch) {
+            return;
+          }
           set({
             token: null,
             preview: null,
@@ -149,7 +159,13 @@ export const usePendingInviteStore = create<PendingInviteState>((set, get) => ({
         });
       } catch {
         // Corrupted payload or unavailable secure store: fail safe with no pending invite
+        if (storeEpoch !== hydrateStartEpoch) {
+          return;
+        }
         await deleteFromSecureStore();
+        if (storeEpoch !== hydrateStartEpoch) {
+          return;
+        }
         set({
           token: null,
           preview: null,
@@ -171,6 +187,7 @@ export const usePendingInviteStore = create<PendingInviteState>((set, get) => ({
       return;
     }
 
+    storeEpoch++;
     const nextPayload: PersistedPendingInvite = {
       token: cleanToken,
       savedAt: now,
@@ -190,6 +207,7 @@ export const usePendingInviteStore = create<PendingInviteState>((set, get) => ({
   },
 
   async setPreview(preview: InvitePreview | null) {
+    storeEpoch++;
     const { token, savedAt, autoAccept } = get();
     set({ preview });
     if (!token) {
@@ -204,6 +222,7 @@ export const usePendingInviteStore = create<PendingInviteState>((set, get) => ({
   },
 
   async setAutoAccept(autoAccept: boolean) {
+    storeEpoch++;
     const { token, savedAt, preview } = get();
     set({ autoAccept });
     if (!token) {
@@ -218,6 +237,7 @@ export const usePendingInviteStore = create<PendingInviteState>((set, get) => ({
   },
 
   async clearPendingInvite() {
+    storeEpoch++;
     set({
       token: null,
       preview: null,
