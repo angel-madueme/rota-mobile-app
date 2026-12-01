@@ -18,7 +18,7 @@ import { BackHandler, Dimensions, StyleSheet, TextInput } from 'react-native';
 import * as ReactNative from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import * as SecureStore from 'expo-secure-store';
-import { ThemeProvider } from '../src/theme';
+import { ThemeProvider, darkColors, lightColors } from '../src/theme';
 import { apiClient, ApiError } from '../src/lib/apiClient';
 import { useAuthStore } from '../src/lib/authStore';
 import { queryClient } from '../src/lib/queryClient';
@@ -47,6 +47,7 @@ import CreateTeamScreen from '../src/app/create-team';
 import SettingsScreen from '../src/app/home/settings';
 import TeamScreen from '../src/app/home/team';
 import RootLayout from '../src/app/_layout';
+import { STATUS, StatusBadge } from '../src/components/rota/scheduling/StatusBadge';
 
 const mockRouter = {
   push: jest.fn(),
@@ -1224,6 +1225,75 @@ describe('Phase 16b: Accept Invite Flow (App Only)', () => {
       expect(postSpy).toHaveBeenCalledTimes(3);
       expect(usePendingInviteStore.getState().token).toBe(VALID_INVITE_TOKEN);
       expect(collectText(activeComponent!.toJSON())).toContain('Unable to connect to server');
+    });
+  });
+
+  describe('5. Role & "You" Badge Colors', () => {
+    it('gives Owner (purple), Manager (green), Staff (grey), and You (cyan) distinct colors without changing icons', async () => {
+      expect(STATUS.owner.icon).toBe('verified_user');
+      expect(STATUS.manager.icon).toBe('shield_person');
+      expect(STATUS.staff.icon).toBe('badge');
+      expect(STATUS.mine.icon).toBe('person');
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider initialMode="light">
+            <>
+              <StatusBadge testID="badge-owner" status="owner" />
+              <StatusBadge testID="badge-manager" status="manager" />
+              <StatusBadge testID="badge-staff" status="staff" />
+              <StatusBadge testID="badge-you" status="mine" label="You" />
+            </>
+          </ThemeProvider>,
+        );
+      });
+
+      const ownerBadge = activeComponent!.root.findByProps({
+        testID: 'badge-owner',
+        accessibilityRole: 'text',
+      });
+      const ownerStyle = StyleSheet.flatten(ownerBadge.props.style);
+      const managerBadge = activeComponent!.root.findByProps({
+        testID: 'badge-manager',
+        accessibilityRole: 'text',
+      });
+      const managerStyle = StyleSheet.flatten(managerBadge.props.style);
+      const staffBadge = activeComponent!.root.findByProps({
+        testID: 'badge-staff',
+        accessibilityRole: 'text',
+      });
+      const staffStyle = StyleSheet.flatten(staffBadge.props.style);
+      const youBadge = activeComponent!.root.findByProps({
+        testID: 'badge-you',
+        accessibilityRole: 'text',
+      });
+      const youStyle = StyleSheet.flatten(youBadge.props.style);
+
+      expect(ownerStyle.backgroundColor).toBe(lightColors.roleOwnerBg);
+      expect(managerStyle.backgroundColor).toBe(lightColors.successContainer);
+      expect(staffStyle.backgroundColor).toBe(lightColors.roleStaffBg);
+      expect(youStyle.backgroundColor).toBe(lightColors.shiftMineBg);
+      expect(managerBadge.findByProps({ children: 'Manager' }).props.style.color).toBe(
+        lightColors.onSuccessContainer,
+      );
+
+      // Verify all four badge backgrounds are pairwise distinct in light mode and dark mode
+      expect(
+        new Set([
+          ownerStyle.backgroundColor,
+          managerStyle.backgroundColor,
+          staffStyle.backgroundColor,
+          youStyle.backgroundColor,
+        ]).size,
+      ).toBe(4);
+      expect(
+        new Set([
+          darkColors.roleOwnerBg,
+          darkColors.successContainer,
+          darkColors.roleStaffBg,
+          darkColors.shiftMineBg,
+        ]).size,
+      ).toBe(4);
     });
   });
 });
