@@ -26,10 +26,10 @@ This is Angel's first mobile app. When you use a new concept (secure store, deve
 
 | Data | Where |
 |---|---|
-| Access and refresh tokens | `expo-secure-store` (the access token may also sit in memory) |
+| Access, refresh, and pending invite tokens (plus invite preview and auto-accept state) | `expo-secure-store` (the access token may also sit in memory) |
 | Server data (shifts, roster, feed, settings, billing) | TanStack Query cache |
 | Upcoming shifts for offline | TanStack Query **persisted** cache (async storage persister) |
-| Active tab, active team id, form drafts, toasts | Zustand |
+| Active tab, active team id, form drafts, toasts, hydrated pending invite state | Zustand |
 
 - Server data goes through TanStack Query **only**. No `useEffect` + `fetch` + `useState` for server data. Do not copy server data into Zustand.
 - Zustand is the one client-state tool. Do not add another.
@@ -40,7 +40,7 @@ This is Angel's first mobile app. When you use a new concept (secure store, deve
 
 ## 3. Tokens and the API client
 
-- Tokens only in `expo-secure-store`. A grep of `/app` for `AsyncStorage` must show **no** token reads or writes (FR-AUTH-02).
+- Tokens (access, refresh, and pending invite tokens) only in `expo-secure-store`. A grep of `/app` for `AsyncStorage` must show **no** token reads or writes (FR-AUTH-02, decision record 0040).
 - One API client wraps `fetch`. It:
   - uses `EXPO_PUBLIC_API_URL` as the base URL,
   - attaches the access token and the active team id in the path (`/teams/:teamId/...`),
