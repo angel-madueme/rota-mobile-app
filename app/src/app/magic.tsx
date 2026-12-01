@@ -28,6 +28,11 @@ import { clearQueryClient } from '../lib/queryClient';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
 import { useMagicAttemptStore, clearMagicAttempt } from '../lib/magicAttemptStore';
 import { clearPendingEmail } from '../lib/pendingEmailStore';
+import {
+  hasActivePendingInvite,
+  hydratePendingInvite,
+  usePendingInviteStore,
+} from '../lib/pendingInviteStore';
 import { parseTokenParam } from '../lib/deepLinkParams';
 import { formatRetryAfter } from '../lib/formatRetryAfter';
 
@@ -105,7 +110,14 @@ export default function MagicScreen() {
         clearMagicAttempt();
         clearPendingEmail();
 
-        router.replace('/home' as Href);
+        if (!usePendingInviteStore.getState().hydrated) {
+          await hydratePendingInvite();
+        }
+        if (hasActivePendingInvite()) {
+          router.replace('/invite' as Href);
+        } else {
+          router.replace('/home' as Href);
+        }
       } catch (err: unknown) {
         if (err instanceof ApiError) {
           if (err.status === 410) {

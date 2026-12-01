@@ -109,6 +109,13 @@ export interface AcceptInviteResponse {
 }
 
 /**
+ * Fetches the current user profile and team memberships from GET /api/v1/me.
+ */
+export function fetchMe(): Promise<MeData> {
+  return apiClient.get<MeData>('/api/v1/me');
+}
+
+/**
  * Validates and previews a pending invite token without authentication or consuming it.
  */
 export function previewInvite(token: string): Promise<InvitePreview> {
@@ -191,7 +198,7 @@ export function useMeQuery() {
   return useQuery<MeData>(
     {
       queryKey: ME_QUERY_KEY,
-      queryFn: () => apiClient.get<MeData>('/api/v1/me'),
+      queryFn: fetchMe,
       enabled: status === 'signedIn',
       staleTime: 1000 * 60 * 5,
     },

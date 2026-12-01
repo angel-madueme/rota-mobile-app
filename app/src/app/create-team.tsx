@@ -17,6 +17,10 @@ import { Button } from '../components/actions/Button';
 import { Alert } from '../components/feedback/Alert';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
+import {
+  isPendingInviteExpired,
+  usePendingInviteStore,
+} from '../lib/pendingInviteStore';
 import { queryClient } from '../lib/queryClient';
 import {
   ME_QUERY_KEY,
@@ -31,6 +35,20 @@ export default function CreateTeamScreen() {
   const { theme } = useTheme();
   const insets = useScreenInsets();
   const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
+  const pendingToken = usePendingInviteStore((s) => s.token);
+  const pendingSavedAt = usePendingInviteStore((s) => s.savedAt);
+  const pendingHydrated = usePendingInviteStore((s) => s.hydrated);
+
+  // Pending invite must be handled before creating a new team
+  useEffect(() => {
+    if (
+      pendingHydrated &&
+      pendingToken &&
+      !isPendingInviteExpired(pendingSavedAt)
+    ) {
+      router.replace('/invite' as Href);
+    }
+  }, [pendingHydrated, pendingToken, pendingSavedAt, router]);
 
   // Form state
   const [deviceTimeZone] = useState(() => getDefaultTimeZone());

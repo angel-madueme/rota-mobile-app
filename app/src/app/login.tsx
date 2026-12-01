@@ -21,6 +21,8 @@ import { apiClient, ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
 import { setPendingEmail } from '../lib/pendingEmailStore';
 import {
+  hasActivePendingInvite,
+  hydratePendingInvite,
   isPendingInviteExpired,
   usePendingInviteStore,
 } from '../lib/pendingInviteStore';
@@ -46,13 +48,28 @@ export default function LoginScreen() {
 
   const hasNavigated = useRef(false);
 
-  // Scenario K (Phase 10c & Decision 0031):
-  // Redirect to /home only when status is "signedIn", never while "loading".
-  // Exactly one router.replace('/home') whether landed on /login while signed in or after form login.
+  useEffect(() => {
+    void hydratePendingInvite();
+  }, []);
+
+  // Scenario K (Phase 10c & Decision 0031) & Phase 16b invite gate:
+  // Redirect once when status becomes "signedIn", routing to /invite first when a pending invite exists.
   useEffect(() => {
     if (status === 'signedIn' && !hasNavigated.current) {
       hasNavigated.current = true;
-      router.replace('/home' as Href);
+      const routeNext = () => {
+        if (hasActivePendingInvite()) {
+          router.replace('/invite' as Href);
+        } else {
+          router.replace('/home' as Href);
+        }
+      };
+
+      if (usePendingInviteStore.getState().hydrated) {
+        routeNext();
+      } else {
+        void hydratePendingInvite().then(routeNext);
+      }
     }
   }, [status, router]);
 
