@@ -452,7 +452,7 @@ export const lightColors: ColorTheme = {
   secondaryContainer: '#E5DEFF',
   onSecondaryContainer: '#443798',
 
-  managerContainer: '#93B4FF',
+  managerContainer: '#B2D5FE',
   onManagerContainer: '#001A4D',
 
   tertiary: '#585C7E',
@@ -556,7 +556,7 @@ export const lightColors: ColorTheme = {
 
   roleOwnerBg: '#DEE0FF',
   roleOwnerFg: '#404565',
-  roleManagerBg: '#93B4FF',
+  roleManagerBg: '#B2D5FE',
   roleManagerFg: '#001A4D',
   roleStaffBg: '#E7E8EE',
   roleStaffFg: '#64748B',
@@ -594,7 +594,7 @@ export const darkColors: ColorTheme = {
   secondaryContainer: '#443798',
   onSecondaryContainer: '#E5DEFF',
 
-  managerContainer: '#2A5BC0',
+  managerContainer: '#034A78',
   onManagerContainer: '#EAF0FF',
 
   tertiary: '#C0C4EB',
@@ -699,7 +699,7 @@ export const darkColors: ColorTheme = {
 
   roleOwnerBg: '#404565',
   roleOwnerFg: '#DEE0FF',
-  roleManagerBg: '#2A5BC0',
+  roleManagerBg: '#034A78',
   roleManagerFg: '#EAF0FF',
   roleStaffBg: '#32353A',
   roleStaffFg: '#BFC7D5',
