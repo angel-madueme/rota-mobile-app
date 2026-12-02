@@ -210,6 +210,11 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
     await testEmailQueue.drain();
     sentEmails = []; // Reset email collector
 
+    await db.user.update({
+      where: { email },
+      data: { emailVerifiedAt: new Date() },
+    });
+
     // Second sign-up with identical email but different password
     const secondRes = await request(app)
       .post('/api/v1/auth/signup')
@@ -260,6 +265,11 @@ describe('Auth Sign-up Integration Tests (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)', 
 
     await testEmailQueue.drain();
     sentEmails = []; // Reset email collector
+
+    await db.user.update({
+      where: { email: lowerEmail },
+      data: { emailVerifiedAt: new Date() },
+    });
 
     // Second sign-up with untrimmed mixed-case email
     const secondRes = await request(app)
