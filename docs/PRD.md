@@ -205,7 +205,7 @@ Format: **ID** (priority) `Brief:` tags. Then the rule and its acceptance criter
 **FR-AUTH-01** (M) `Brief: F-01, AU-01`
 Users sign up and log in with email and password. (Magic link sign-in was removed from the login UI under decision 0028; the server route and /magic redemption screen remain for email verification).
 - AC: Sign-up validates email format and the 6-rule password policy: 10 to 128 characters, uppercase, lowercase, number, symbol, and no whitespace (decisions 0027 and 0029; checklist shown in the app, with inline error on whitespace). Passwords are hashed with bcrypt (cost 12).
-- AC: Sign-up always returns the same "Check your email" response, whether or not the email already has an account (see FR-AUTH-07).
+- AC: Sign-up always returns the same "Check your email" response, whether the email is new, already registered and unverified (replacing its unverified credentials and tokens), or already verified (see FR-AUTH-07, decision record 0041).
 - AC: Login errors never reveal whether the email exists ("Email or password is incorrect"). A correct password on an unverified email returns `403 EMAIL_NOT_VERIFIED`. Login enforces no composition rules and no trimming.
 - AC: Magic link tokens are random, hashed in the database, single use, and expire in 15 minutes.
 - AC: Requesting a magic link for an unknown email returns the same success message and sends nothing.
@@ -248,7 +248,7 @@ Sign-up, login, magic-link request, password-reset request, and invite endpoints
 Email verification. New password accounts must verify their email before they can log in.
 - Why: invites are bound to an email address. Without verification, an attacker could sign up with a victim's invited email and accept the invite first.
 - AC: Sign-up for a new email creates the user (unverified) and sends a verification link (HTTPS landing page, 24-hour single-use token). Opening it verifies the email and logs the user in.
-- AC: Sign-up for an email that already has an account sends that person a short "someone tried to sign up" email with a sign-in link. The API response is identical in both cases.
+- AC: Sign-up for an email that already has a verified account sends that person a short "someone tried to sign up" email with a sign-in link and leaves credentials and sessions untouched; sign-up for an existing unverified account atomically replaces the password hash, invalidates outstanding verification and magic-link tokens (`410 TOKEN_USED`), revokes any sessions, and sends a fresh verification link (decision record 0041). The API response is identical in all cases.
 - AC: Creating a team and accepting an invite both require a verified email.
 - AC: The verification link uses the existing `/l/magic` landing route. `POST /auth/magic-link/verify` accepts both `MAGIC` and `VERIFY_EMAIL` tokens; the server checks the token type and sets `emailVerifiedAt` (decision record 0002).
 - AC: A test proves an attacker who registers the invited email without verifying it cannot accept the invite.
@@ -1277,4 +1277,5 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.15 | 2026-11-26 | Clarify phased tab bar rollout in Section 14.3: tabs appear as their features ship, showing Team and Settings in Milestone 2 and adding Schedule and Activity in Milestone 3 (decision record 0038). |
 | 1.16 | 2026-11-30 | Add `POST /invites/preview` and `GET /l/invite` details, add invite preview and accept rate limits and fail-closed `(503)` policy to Section 12.5, and defer `FR-TEAM-02` copy invite link to Phase 18 (decision record 0039). |
 | 1.17 | 2026-12-01 | Document pending invite storage in `expo-secure-store` (never `AsyncStorage`), 7-day local retention, and Zustand invite flow state in Section 14.4 (decision record 0040). |
+| 1.18 | 2026-12-02 | Update FR-AUTH-01 and FR-AUTH-07 for unverified sign-up replacement: an existing unverified account replaces its password, invalidates prior verification and magic-link tokens, revokes sessions, and sends a fresh verification email, while existing verified accounts still receive only the notice email with identical API responses (decision record 0041). |
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.19 (audited against PRD v1.4) |
+| Version | 2.20 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.20 | 2026-12-02 | Updated unverified sign-up replacement behavior across `docs/PRD.md` (`FR-AUTH-01`, `FR-AUTH-07`), `docs/API-CONTRACT.md` §5.1, `docs/SECURITY.md`, `.agents/rules/security.md` §3, and `.agents/skills/auth-and-sessions/SKILL.md`, and recorded deferred Rule 2 open question plus accepted residual risk (decision record 0041). |
 | 2.19 | 2026-12-01 | Documented pending invite storage in `expo-secure-store` (never `AsyncStorage`), 7-day local expiry, and Zustand invite flow state across `docs/PRD.md` §14.4, `.agents/rules/mobile-app.md`, and `AGENTS.md` §11.2 (decision record 0040). |
 | 2.18 | 2026-11-30 | Documented `POST /api/v1/invites/preview`, `POST /api/v1/invites/accept`, and `GET /l/invite` landing route, added invite preview and accept rate limits and fail-closed `(503)` policy to `docs/PRD.md` §12.5 and `.agents/rules/security.md` §6, and deferred `FR-TEAM-02` copy invite link to Phase 18 (decision record 0039). |
 | 2.17 | 2026-11-26 | Documented phased tab bar rollout (Team and Settings in Milestone 2; Schedule and Activity in Milestone 3) in `docs/PRD.md` §14.3 and `.agents/rules/design-system.md` §9 (decision record 0038). |

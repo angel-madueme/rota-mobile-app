@@ -68,7 +68,7 @@ Rules:
 
 | Situation | Response |
 |---|---|
-| Sign-up, any email | Same "Check your email" response whether or not the email exists. Existing email gets a short "someone tried to sign up" email with a sign-in link |
+| Sign-up, any email | Same "Check your email" response whether or not the email exists. Existing verified email gets a short "someone tried to sign up" email with a sign-in link and nothing changes; existing unverified email replaces the password, invalidates prior verification/magic tokens (`410 TOKEN_USED`), revokes any sessions, and sends a fresh verification email (decision 0041) |
 | Login fails | "Email or password is incorrect". Never say which |
 | Correct password, unverified email | `403 EMAIL_NOT_VERIFIED` |
 | Magic link or reset requested for unknown email | Same success message, nothing sent |

@@ -71,9 +71,10 @@ The access token carries only `sub` (user id) and `sid` (session id). **No role,
 1. Zod: email (lowercased, trimmed), password (min 10 characters), strict object.
 2. Rate limit (IP and email).
 3. Always run `bcrypt.hash(password, 12)`, even if the account exists. This keeps timing similar.
-4. Look up the user by lowercased email.
+4. Run the lookup and persistence in one database transaction:
    - **No user:** create the user (`emailVerifiedAt = null`), create a `VERIFY_EMAIL` one-time token (24 hours), enqueue the verification email job.
-   - **User exists:** enqueue the "someone tried to sign up" email job with a sign-in link. Create nothing.
+   - **User exists (unverified, `emailVerifiedAt = null`):** in the same transaction, replace `passwordHash` with the new password's hash, invalidate all outstanding `VERIFY_EMAIL` and `MAGIC` tokens (`usedAt = now`), revoke all sessions and refresh tokens (recording revoked session IDs in Redis after commit), create a fresh 24-hour `VERIFY_EMAIL` token, and enqueue the verification email job.
+   - **User exists (verified, `emailVerifiedAt != null`):** leave password, tokens, and sessions untouched, and enqueue the "someone tried to sign up" email job with a sign-in link.
 5. Return the **identical** response in both cases ("Check your email") with the same status.
 6. Email is sent only from the `emails` queue, never in the request.
 
@@ -196,7 +197,7 @@ The app makes refresh **single-flight** (see `mobile-app.md`), otherwise two par
 - Redis down: valid token is accepted with a `DEGRADED_AUTH` warning; login, reset, and payment routes return `503`.
 - Magic link: single use, expiry, verifies the email, unknown email gets the same response and sends nothing.
 - Reset: single use (`410`), revokes all sessions, unknown email gets the same response.
-- Sign-up: identical responses for new and existing emails; the existing-email path sends the "someone tried" email.
+- Sign-up: identical responses for new, existing unverified, and existing verified emails; existing verified email sends the "someone tried" notice untouched, while existing unverified email replaces the password, invalidates prior verification/magic tokens and sessions, and sends a fresh verification email.
 - Login: generic error for unknown email and wrong password; `403 EMAIL_NOT_VERIFIED` only with the correct password.
 - Unverified user cannot create a team or accept an invite; the invite takeover attempt fails.
 - Rate limits on login, magic link, and reset.
