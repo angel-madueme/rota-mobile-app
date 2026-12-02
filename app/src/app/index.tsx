@@ -12,14 +12,23 @@ import React, { useEffect, useState } from 'react';
 import { useRouter, type Href } from 'expo-router';
 import { useAuthStore } from '../lib/authStore';
 import { hasSeenOnboarding } from '../lib/onboardingStore';
+import {
+  clearPendingInvite,
+  hydratePendingInvite,
+  isPendingInviteExpired,
+  usePendingInviteStore,
+} from '../lib/pendingInviteStore';
 import { Splash } from '../components/brand/Splash';
 import { useMeQuery } from '../lib/teams';
 
 export default function IndexRoute() {
   const router = useRouter();
   const status = useAuthStore((s) => s.status);
+  const pendingToken = usePendingInviteStore((s) => s.token);
+  const pendingSavedAt = usePendingInviteStore((s) => s.savedAt);
   const [minTimeElapsed, setMinTimeElapsed] = useState(false);
   const [hasSeen, setHasSeen] = useState<boolean | null>(null);
+  const [inviteHydrated, setInviteHydrated] = useState(false);
 
   // TanStack Query for /me when signedIn
   const { data: meData, isLoading: meLoading } = useMeQuery();
@@ -32,12 +41,13 @@ export default function IndexRoute() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Read onboarding flag from SecureStore
+  // Read onboarding flag and hydrate pending invite from SecureStore
   useEffect(() => {
     let mounted = true;
-    hasSeenOnboarding().then((seen) => {
+    Promise.all([hasSeenOnboarding(), hydratePendingInvite()]).then(([seen]) => {
       if (mounted) {
         setHasSeen(seen);
+        setInviteHydrated(true);
       }
     });
     return () => {
@@ -45,10 +55,19 @@ export default function IndexRoute() {
     };
   }, []);
 
-  // Navigate once minimum time has elapsed, auth bootstrap is settled, and flag is read
+  // Navigate once minimum time has elapsed, auth bootstrap is settled, and storage flags are read
   useEffect(() => {
-    if (!minTimeElapsed || status === 'loading' || hasSeen === null) {
+    if (!minTimeElapsed || status === 'loading' || hasSeen === null || !inviteHydrated) {
       return;
+    }
+
+    if (pendingToken) {
+      if (!isPendingInviteExpired(pendingSavedAt)) {
+        // Pending invite takes precedence over Create Team, Home, Login, and Onboarding
+        router.replace('/invite' as Href);
+        return;
+      }
+      void clearPendingInvite();
     }
 
     if (status === 'signedIn') {
@@ -65,7 +84,16 @@ export default function IndexRoute() {
     } else {
       router.replace('/onboarding');
     }
-  }, [minTimeElapsed, status, hasSeen, meData, router]);
+  }, [
+    minTimeElapsed,
+    status,
+    hasSeen,
+    inviteHydrated,
+    pendingToken,
+    pendingSavedAt,
+    meData,
+    router,
+  ]);
 
   return (
     <Splash

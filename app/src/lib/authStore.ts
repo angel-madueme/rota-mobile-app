@@ -9,6 +9,8 @@ import { create } from 'zustand';
 import { AuthUser, secureStore } from './secureStore';
 import { clearQueryClient } from './queryClient';
 import { clearPendingEmail } from './pendingEmailStore';
+import { clearPendingInvite } from './pendingInviteStore';
+import { clearToast } from './toastStore';
 import {
   apiClient,
   invalidateInFlightRefresh,
@@ -19,6 +21,11 @@ import {
 import { logger } from './logger';
 
 export type AuthStatus = 'loading' | 'signedOut' | 'signedIn';
+
+export interface LogoutOptions {
+  /** Keeps the pending invite when switching accounts from the wrong-account screen. */
+  preservePendingInvite?: boolean;
+}
 
 export interface AuthState {
   status: AuthStatus;
@@ -34,8 +41,8 @@ export interface AuthState {
   }) => Promise<void>;
   setAccessToken: (token: string) => void;
   setActiveTeamId: (teamId: string | null) => void;
-  logout: () => Promise<void>;
-  logoutAll: () => Promise<void>;
+  logout: (options?: LogoutOptions) => Promise<void>;
+  logoutAll: (options?: LogoutOptions) => Promise<void>;
   clearSessionLocally: () => Promise<void>;
 }
 
@@ -97,7 +104,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ accessToken });
   },
 
-  async logout() {
+  async logout(options?: LogoutOptions) {
     invalidateInFlightRefresh();
     const currentToken = get().accessToken;
 
@@ -120,10 +127,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
     }
 
+    if (!options?.preservePendingInvite) {
+      await clearPendingInvite();
+    }
     await get().clearSessionLocally();
   },
 
-  async logoutAll() {
+  async logoutAll(options?: LogoutOptions) {
     invalidateInFlightRefresh();
     const currentToken = get().accessToken;
 
@@ -145,6 +155,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
     }
 
+    if (!options?.preservePendingInvite) {
+      await clearPendingInvite();
+    }
     await get().clearSessionLocally();
   },
 
@@ -153,6 +166,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await secureStore.clear();
     clearQueryClient();
     clearPendingEmail();
+    clearToast();
     set({
       status: 'signedOut',
       user: null,

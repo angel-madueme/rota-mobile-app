@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.18 (audited against PRD v1.4) |
+| Version | 2.19 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -403,7 +403,7 @@ Detail lives in `.agents/rules/mobile-app.md`. Read `docs/design-system/` before
 
 ### 11.2 Tokens and storage
 
-- Tokens only in `expo-secure-store` (N-10). The access token may be copied into memory.
+- Tokens (access, refresh, and pending invite tokens) only in `expo-secure-store` (N-10). The access token may be copied into memory. Pending invites expire locally after 7 days (decision record 0040).
 - The persisted query cache (AsyncStorage) holds only upcoming shifts for offline viewing, with "last updated". It never holds tokens, payment data, or other users' data. Clear it on logout.
 - On a `401`, try one refresh. If refresh fails, clear the session and go to sign-in. Never loop.
 - On `TOKEN_REUSED`, clear the session immediately.
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.19 | 2026-12-01 | Documented pending invite storage in `expo-secure-store` (never `AsyncStorage`), 7-day local expiry, and Zustand invite flow state across `docs/PRD.md` §14.4, `.agents/rules/mobile-app.md`, and `AGENTS.md` §11.2 (decision record 0040). |
 | 2.18 | 2026-11-30 | Documented `POST /api/v1/invites/preview`, `POST /api/v1/invites/accept`, and `GET /l/invite` landing route, added invite preview and accept rate limits and fail-closed `(503)` policy to `docs/PRD.md` §12.5 and `.agents/rules/security.md` §6, and deferred `FR-TEAM-02` copy invite link to Phase 18 (decision record 0039). |
 | 2.17 | 2026-11-26 | Documented phased tab bar rollout (Team and Settings in Milestone 2; Schedule and Activity in Milestone 3) in `docs/PRD.md` §14.3 and `.agents/rules/design-system.md` §9 (decision record 0038). |
 | 2.16 | 2026-11-26 | Added invite creation to the fail-closed (503) rate-limiter list in `.agents/rules/security.md` and `docs/PRD.md` §12.5, and implemented Phase 14 server invite endpoints (`POST`/`GET`/`DELETE /teams/:teamId/invites`) with `EmailQueue` dispatch and active-member `400 VALIDATION_ERROR` (decision record 0037). |

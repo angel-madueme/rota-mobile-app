@@ -20,6 +20,12 @@ import { Alert } from '../components/feedback/Alert';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
 import { setPendingEmail } from '../lib/pendingEmailStore';
+import {
+  hasActivePendingInvite,
+  hydratePendingInvite,
+  isPendingInviteExpired,
+  usePendingInviteStore,
+} from '../lib/pendingInviteStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
 import { formatRetryAfter } from '../lib/formatRetryAfter';
 import { formatCountdown } from '../lib/formatCountdown';
@@ -32,16 +38,38 @@ export default function LoginScreen() {
   const params = useLocalSearchParams<{ notice?: string }>();
   const status = useAuthStore((s) => s.status);
   const setSession = useAuthStore((s) => s.setSession);
+  const pendingToken = usePendingInviteStore((s) => s.token);
+  const pendingSavedAt = usePendingInviteStore((s) => s.savedAt);
+  const pendingPreviewEmail = usePendingInviteStore((s) => s.preview?.email ?? null);
+  const lockedInviteEmail =
+    pendingToken && !isPendingInviteExpired(pendingSavedAt) && pendingPreviewEmail
+      ? pendingPreviewEmail.trim()
+      : null;
 
   const hasNavigated = useRef(false);
 
-  // Scenario K (Phase 10c & Decision 0031):
-  // Redirect to /home only when status is "signedIn", never while "loading".
-  // Exactly one router.replace('/home') whether landed on /login while signed in or after form login.
+  useEffect(() => {
+    void hydratePendingInvite();
+  }, []);
+
+  // Scenario K (Phase 10c & Decision 0031) & Phase 16b invite gate:
+  // Redirect once when status becomes "signedIn", routing to /invite first when a pending invite exists.
   useEffect(() => {
     if (status === 'signedIn' && !hasNavigated.current) {
       hasNavigated.current = true;
-      router.replace('/home' as Href);
+      const routeNext = () => {
+        if (hasActivePendingInvite()) {
+          router.replace('/invite' as Href);
+        } else {
+          router.replace('/home' as Href);
+        }
+      };
+
+      if (usePendingInviteStore.getState().hydrated) {
+        routeNext();
+      } else {
+        void hydratePendingInvite().then(routeNext);
+      }
     }
   }, [status, router]);
 
@@ -65,7 +93,8 @@ export default function LoginScreen() {
     return () => clearTimeout(timer);
   }, [cooldown]);
 
-  const emailValid = /^\S+@\S+\.\S+$/.test(email.trim());
+  const effectiveEmail = lockedInviteEmail ?? email;
+  const emailValid = /^\S+@\S+\.\S+$/.test(effectiveEmail.trim());
 
   // Derived rate-limit message: shown strictly while cooldown > 0, auto-clearing when cooldown hits 0
   const rateLimitMsg =
@@ -73,7 +102,7 @@ export default function LoginScreen() {
   const displayError = rateLimitMsg ?? errorMsg;
 
   const handlePasswordLogin = async () => {
-    if (!email.trim() || !password || password.length > 128 || loading || cooldown > 0) {
+    if (!effectiveEmail.trim() || !password || password.length > 128 || loading || cooldown > 0) {
       if (password.length > 128) {
         setPasswordError('Password cannot exceed 128 characters.');
       }
@@ -85,7 +114,7 @@ export default function LoginScreen() {
     setEmailError(null);
     setPasswordError(null);
 
-    const cleanEmail = email.trim().toLowerCase();
+    const cleanEmail = effectiveEmail.trim().toLowerCase();
 
     try {
       const response = await apiClient.post<{
@@ -223,8 +252,13 @@ export default function LoginScreen() {
           autoCapitalize="none"
           autoComplete="email"
           textContentType="emailAddress"
-          value={email}
+          value={effectiveEmail}
+          readOnly={Boolean(lockedInviteEmail)}
+          supportingText={
+            lockedInviteEmail ? 'This invite is for this email address.' : undefined
+          }
           onChangeText={(val) => {
+            if (lockedInviteEmail) return;
             setEmail(val);
             if (errorMsg) setErrorMsg(null);
             if (emailError) setEmailError(null);

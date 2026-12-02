@@ -18,6 +18,10 @@ import { Alert } from '../components/feedback/Alert';
 import { Icon } from '../components/core/Icon';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { setPendingEmail } from '../lib/pendingEmailStore';
+import {
+  isPendingInviteExpired,
+  usePendingInviteStore,
+} from '../lib/pendingInviteStore';
 import { useServerWakeNotice } from '../lib/useServerWakeNotice';
 import { formatRetryAfter } from '../lib/formatRetryAfter';
 import {
@@ -30,6 +34,13 @@ import {
 export default function SignUpScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const pendingToken = usePendingInviteStore((s) => s.token);
+  const pendingSavedAt = usePendingInviteStore((s) => s.savedAt);
+  const pendingPreviewEmail = usePendingInviteStore((s) => s.preview?.email ?? null);
+  const lockedInviteEmail =
+    pendingToken && !isPendingInviteExpired(pendingSavedAt) && pendingPreviewEmail
+      ? pendingPreviewEmail.trim()
+      : null;
 
   // Form state
   const [email, setEmail] = useState('');
@@ -52,7 +63,8 @@ export default function SignUpScreen() {
     return () => clearTimeout(timer);
   }, [cooldown]);
 
-  const emailValid = /^\S+@\S+\.\S+$/.test(email.trim());
+  const effectiveEmail = lockedInviteEmail ?? email;
+  const emailValid = /^\S+@\S+\.\S+$/.test(effectiveEmail.trim());
   const showPasswordRules = passwordFocused || password.length > 0;
   const passwordRules = validatePasswordRules(password);
   const passwordValid = isPasswordValid(password);
@@ -79,7 +91,7 @@ export default function SignUpScreen() {
     setLoading(true);
     setErrorMsg(null);
 
-    const emailToSubmit = email.trim().toLowerCase();
+    const emailToSubmit = effectiveEmail.trim().toLowerCase();
 
     try {
       await apiClient.post('/api/v1/auth/signup', {
@@ -206,8 +218,13 @@ export default function SignUpScreen() {
           autoCapitalize="none"
           autoComplete="email"
           textContentType="emailAddress"
-          value={email}
+          value={effectiveEmail}
+          readOnly={Boolean(lockedInviteEmail)}
+          supportingText={
+            lockedInviteEmail ? 'This invite is for this email address.' : undefined
+          }
           onChangeText={(val) => {
+            if (lockedInviteEmail) return;
             setEmail(val);
             if (errorMsg) setErrorMsg(null);
             if (emailError) setEmailError(null);

@@ -9,6 +9,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from './apiClient';
 import { queryClient } from './queryClient';
 import { useAuthStore } from './authStore';
+import type { InvitePreview } from './pendingInviteStore';
 export {
   CURATED_TIME_ZONES,
   formatFallbackTimeZoneLabel,
@@ -93,6 +94,45 @@ export interface RevokeInviteResponse {
   revoked: true;
 }
 
+export interface AcceptInviteResponse {
+  membership: {
+    id: string;
+    teamId: string;
+    userId: string;
+    role: TeamRole;
+    createdAt: string;
+  };
+  team: {
+    id: string;
+    name: string;
+  };
+}
+
+/**
+ * Fetches the current user profile and team memberships from GET /api/v1/me.
+ */
+export function fetchMe(): Promise<MeData> {
+  return apiClient.get<MeData>('/api/v1/me');
+}
+
+/**
+ * Validates and previews a pending invite token without authentication or consuming it.
+ */
+export function previewInvite(token: string): Promise<InvitePreview> {
+  return apiClient.post<InvitePreview>(
+    '/api/v1/invites/preview',
+    { token },
+    { skipAuth: true },
+  );
+}
+
+/**
+ * Accepts a pending invite for the signed-in user.
+ */
+export function acceptInvite(token: string): Promise<AcceptInviteResponse> {
+  return apiClient.post<AcceptInviteResponse>('/api/v1/invites/accept', { token });
+}
+
 const ROLE_SORT_ORDER: Record<TeamRole, number> = {
   OWNER: 0,
   MANAGER: 1,
@@ -158,7 +198,7 @@ export function useMeQuery() {
   return useQuery<MeData>(
     {
       queryKey: ME_QUERY_KEY,
-      queryFn: () => apiClient.get<MeData>('/api/v1/me'),
+      queryFn: fetchMe,
       enabled: status === 'signedIn',
       staleTime: 1000 * 60 * 5,
     },

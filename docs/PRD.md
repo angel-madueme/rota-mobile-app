@@ -908,12 +908,12 @@ Each data screen has: loading (skeleton), empty (designed), error with retry, an
 
 | Data | Where |
 |---|---|
-| Access and refresh tokens | `expo-secure-store` |
+| Access, refresh, and pending invite tokens (plus invite preview and auto-accept state) | `expo-secure-store` |
 | Server data (shifts, roster, feed, settings, billing) | TanStack Query cache |
 | Upcoming shifts for offline | TanStack Query persisted cache (async storage persister) |
-| Active tab, active team id, form drafts, toasts | Zustand |
+| Active tab, active team id, form drafts, toasts, hydrated pending invite state | Zustand |
 
-The persisted cache holds schedule data only, never tokens or billing details. It is cleared on logout.
+The persisted cache holds schedule data only, never tokens, pending invites, or billing details. Access and refresh tokens are cleared on logout; pending invites are cleared on accept, 410 (after refetching `/me`), explicit dismiss ("Not now"), Settings logout/logout-all, and after 7 days (decision record 0040).
 
 ---
 
@@ -1276,4 +1276,5 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.14 | 2026-11-26 | Include invite creation (`POST /teams/:teamId/invites`) in the fail-closed (503) rate-limiter list when Redis is unavailable (Section 12.5, decision record 0037). |
 | 1.15 | 2026-11-26 | Clarify phased tab bar rollout in Section 14.3: tabs appear as their features ship, showing Team and Settings in Milestone 2 and adding Schedule and Activity in Milestone 3 (decision record 0038). |
 | 1.16 | 2026-11-30 | Add `POST /invites/preview` and `GET /l/invite` details, add invite preview and accept rate limits and fail-closed `(503)` policy to Section 12.5, and defer `FR-TEAM-02` copy invite link to Phase 18 (decision record 0039). |
+| 1.17 | 2026-12-01 | Document pending invite storage in `expo-secure-store` (never `AsyncStorage`), 7-day local retention, and Zustand invite flow state in Section 14.4 (decision record 0040). |
 

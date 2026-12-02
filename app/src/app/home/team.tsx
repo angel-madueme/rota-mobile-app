@@ -26,6 +26,7 @@ import { Splash } from '../../components/brand/Splash';
 import { useAuthStore } from '../../lib/authStore';
 import { useTeamRouteSync } from '../../lib/useTeamRouteSync';
 import { mapInviteError } from '../../lib/inviteErrors';
+import { clearToast, useToastStore } from '../../lib/toastStore';
 import { queryClient } from '../../lib/queryClient';
 import {
   ME_QUERY_KEY,
@@ -74,6 +75,8 @@ export default function TeamScreen(): React.ReactElement {
   const [isCancelling, setIsCancelling] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
   const isCancellingRef = useRef(false);
+  const queuedToast = useToastStore((s) => s.message);
+  const visibleSnackbarMessage = snackbarMessage ?? queuedToast;
 
   const sortedMembers = useMemo(
     () => sortTeamMembers(membersQuery.data ?? []),
@@ -459,7 +462,7 @@ export default function TeamScreen(): React.ReactElement {
         )}
       </Screen>
 
-      {snackbarMessage ? (
+      {visibleSnackbarMessage ? (
         <View
           pointerEvents="box-none"
           style={[
@@ -472,9 +475,12 @@ export default function TeamScreen(): React.ReactElement {
         >
           <Snackbar
             testID="team-snackbar"
-            open={Boolean(snackbarMessage)}
-            message={snackbarMessage}
-            onClose={() => setSnackbarMessage(null)}
+            open={Boolean(visibleSnackbarMessage)}
+            message={visibleSnackbarMessage}
+            onClose={() => {
+              setSnackbarMessage(null);
+              clearToast();
+            }}
           />
         </View>
       ) : null}

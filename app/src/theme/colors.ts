@@ -309,6 +309,9 @@ export interface ColorTheme {
   secondaryContainer: string;
   onSecondaryContainer: string;
 
+  managerContainer: string;
+  onManagerContainer: string;
+
   tertiary: string;
   onTertiary: string;
   tertiaryContainer: string;
@@ -449,6 +452,9 @@ export const lightColors: ColorTheme = {
   secondaryContainer: '#E5DEFF',
   onSecondaryContainer: '#443798',
 
+  managerContainer: '#B2D5FE',
+  onManagerContainer: '#001A4D',
+
   tertiary: '#585C7E',
   onTertiary: '#FFFFFF',
   tertiaryContainer: '#DEE0FF',
@@ -550,8 +556,8 @@ export const lightColors: ColorTheme = {
 
   roleOwnerBg: '#DEE0FF',
   roleOwnerFg: '#404565',
-  roleManagerBg: '#E5DEFF',
-  roleManagerFg: '#443798',
+  roleManagerBg: '#B2D5FE',
+  roleManagerFg: '#001A4D',
   roleStaffBg: '#E7E8EE',
   roleStaffFg: '#64748B',
 
@@ -587,6 +593,9 @@ export const darkColors: ColorTheme = {
   onSecondary: '#2D1C81',
   secondaryContainer: '#443798',
   onSecondaryContainer: '#E5DEFF',
+
+  managerContainer: '#034A78',
+  onManagerContainer: '#EAF0FF',
 
   tertiary: '#C0C4EB',
   onTertiary: '#2A2E4D',
@@ -690,8 +699,8 @@ export const darkColors: ColorTheme = {
 
   roleOwnerBg: '#404565',
   roleOwnerFg: '#DEE0FF',
-  roleManagerBg: '#443798',
-  roleManagerFg: '#E5DEFF',
+  roleManagerBg: '#034A78',
+  roleManagerFg: '#EAF0FF',
   roleStaffBg: '#32353A',
   roleStaffFg: '#BFC7D5',
 
