@@ -9,6 +9,7 @@ import { healthRouter } from './routes/health.js';
 import { landingRouter } from './routes/landing.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { teamsRouter } from './modules/teams/teams.routes.js';
+import { membersRouter } from './modules/members/members.routes.js';
 import { invitesRouter, inviteActionsRouter } from './modules/invites/invites.routes.js';
 import { meRouter } from './routes/me.js';
 import { generalIpRateLimit } from './middleware/rateLimit.js';
@@ -68,6 +69,7 @@ export function createApp(): Express {
   app.use(healthRouter);
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/teams', teamsRouter);
+  app.use('/api/v1/teams', membersRouter);
   app.use('/api/v1/teams', invitesRouter);
   app.use('/api/v1/invites', inviteActionsRouter);
   app.use('/api/v1/invites', inviteActionsRouter);
