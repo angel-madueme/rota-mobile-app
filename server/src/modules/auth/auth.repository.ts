@@ -23,6 +23,30 @@ export interface CreatedUserWithToken {
   tokenId: string;
 }
 
+export interface SignupPersistenceParams {
+  email: string;
+  passwordHash: string;
+  tokenHash: string;
+  expiresAt: Date;
+  now: Date;
+}
+
+export type SignupPersistenceResult =
+  | { kind: 'CREATED'; userId: string; tokenId: string }
+  | {
+      kind: 'REPLACED_UNVERIFIED';
+      userId: string;
+      tokenId: string;
+      revokedSessionIds: string[];
+    }
+  | { kind: 'EXISTING_VERIFIED'; userId: string };
+
+class ExistingVerifiedRollbackError extends Error {
+  constructor(public readonly userId: string) {
+    super('User email was verified concurrently');
+  }
+}
+
 export interface CreateSessionParams {
   userId: string;
   deviceId?: string | null;
@@ -84,9 +108,162 @@ export class AuthRepository {
     });
   }
 
+  async createVerificationToken(
+    params: {
+      userId: string;
+      tokenHash: string;
+      expiresAt: Date;
+    },
+    client: GlobalDbClient = this.db,
+  ): Promise<string> {
+    const token = await client.oneTimeToken.create({
+      data: {
+        id: nanoid(),
+        userId: params.userId,
+        type: 'VERIFY_EMAIL',
+        tokenHash: params.tokenHash,
+        expiresAt: params.expiresAt,
+        usedAt: null,
+      },
+    });
+    return token.id;
+  }
+
+  /**
+   * Atomically handles sign-up persistence in one database transaction:
+   * - Brand-new email: creates unverified user and fresh VERIFY_EMAIL token.
+   * - Existing verified email: touches nothing and returns EXISTING_VERIFIED.
+   * - Existing unverified email: replaces passwordHash, invalidates all outstanding
+   *   VERIFY_EMAIL and MAGIC tokens, revokes all sessions/refresh tokens, and
+   *   creates a fresh VERIFY_EMAIL token.
+   */
+  async signupWithVerificationToken(
+    params: SignupPersistenceParams,
+  ): Promise<SignupPersistenceResult> {
+    const normalizedEmail = params.email.toLowerCase();
+
+    const runTransaction = async (): Promise<SignupPersistenceResult> => {
+      return this.db.$transaction(async (tx) => {
+        // Lock existing user row first so concurrent sign-ups for the same email serialize
+        // and re-read committed emailVerifiedAt/tokens after acquiring the lock.
+        const lockedUsers = await tx.$queryRaw<
+          Array<{ id: string; emailVerifiedAt: Date | null }>
+        >`
+          SELECT id, email_verified_at AS "emailVerifiedAt"
+          FROM users
+          WHERE email = ${normalizedEmail}
+          FOR UPDATE
+        `;
+        const existing = lockedUsers[0] ?? null;
+
+        if (!existing) {
+          const user = await tx.user.create({
+            data: {
+              id: nanoid(),
+              email: normalizedEmail,
+              passwordHash: params.passwordHash,
+              emailVerifiedAt: null,
+            },
+          });
+
+          const tokenId = await this.createVerificationToken(
+            {
+              userId: user.id,
+              tokenHash: params.tokenHash,
+              expiresAt: params.expiresAt,
+            },
+            tx,
+          );
+
+          return {
+            kind: 'CREATED',
+            userId: user.id,
+            tokenId,
+          };
+        }
+
+        if (existing.emailVerifiedAt !== null) {
+          return {
+            kind: 'EXISTING_VERIFIED',
+            userId: existing.id,
+          };
+        }
+
+        // Invalidate all outstanding VERIFY_EMAIL and MAGIC tokens while holding the user lock.
+        await tx.oneTimeToken.updateMany({
+          where: {
+            userId: existing.id,
+            type: { in: ['VERIFY_EMAIL', 'MAGIC'] },
+            usedAt: null,
+            user: { emailVerifiedAt: null },
+          },
+          data: {
+            usedAt: params.now,
+          },
+        });
+
+        // Replace password only while emailVerifiedAt remains null (guards against concurrent verification).
+        const updatedUser = await tx.user.updateMany({
+          where: {
+            id: existing.id,
+            emailVerifiedAt: null,
+          },
+          data: {
+            passwordHash: params.passwordHash,
+          },
+        });
+
+        if (updatedUser.count !== 1) {
+          throw new ExistingVerifiedRollbackError(existing.id);
+        }
+
+        const revokedSessionIds = await this.revokeAllUserSessionsInDb(existing.id, params.now, tx);
+
+        const tokenId = await this.createVerificationToken(
+          {
+            userId: existing.id,
+            tokenHash: params.tokenHash,
+            expiresAt: params.expiresAt,
+          },
+          tx,
+        );
+
+        return {
+          kind: 'REPLACED_UNVERIFIED',
+          userId: existing.id,
+          tokenId,
+          revokedSessionIds,
+        };
+      });
+    };
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await runTransaction();
+      } catch (err: unknown) {
+        if (err instanceof ExistingVerifiedRollbackError) {
+          return {
+            kind: 'EXISTING_VERIFIED',
+            userId: err.userId,
+          };
+        }
+        const isUniqueConflict =
+          typeof err === 'object' &&
+          err !== null &&
+          'code' in err &&
+          (err as { code?: string }).code === 'P2002';
+        if (isUniqueConflict && attempt === 0) {
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    return runTransaction();
+  }
+
   async createUserWithVerificationToken(data: CreateUserData): Promise<CreatedUserWithToken> {
     const userId = nanoid();
-    const tokenId = nanoid();
 
     return this.db.$transaction(async (tx) => {
       const user = await tx.user.create({
@@ -98,20 +275,18 @@ export class AuthRepository {
         },
       });
 
-      const token = await tx.oneTimeToken.create({
-        data: {
-          id: tokenId,
+      const tokenId = await this.createVerificationToken(
+        {
           userId: user.id,
-          type: 'VERIFY_EMAIL',
           tokenHash: data.tokenHash,
           expiresAt: data.expiresAt,
-          usedAt: null,
         },
-      });
+        tx,
+      );
 
       return {
         userId: user.id,
-        tokenId: token.id,
+        tokenId,
       };
     });
   }
