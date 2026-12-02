@@ -19,6 +19,7 @@ When `POST /api/v1/auth/signup` runs (`AuthService.signup` and `AuthRepository.s
 2. Execute persistence in one global PostgreSQL transaction:
    - **Brand-new email:** Create an unverified user (`emailVerifiedAt: null`) and a fresh 24-hour `VERIFY_EMAIL` one-time token (SHA-256 hash stored). Queue `VERIFY_EMAIL`.
    - **Existing unverified account (`emailVerifiedAt === null`):** In the same single transaction:
+     - Lock the user row at the start of the transaction with `SELECT ... FOR UPDATE` and re-read `emailVerifiedAt` after acquiring the lock so concurrent sign-ups for the same email serialize cleanly.
      - Invalidate all outstanding unused `VERIFY_EMAIL` and `MAGIC` tokens for that user (`usedAt = now`), so any prior verification or magic links fail with HTTP `410` (`TOKEN_USED`, "This link is no longer valid").
      - Replace `passwordHash` with the new password hash (guarded by `emailVerifiedAt: null` so a concurrent verification cannot be overwritten).
      - Revoke all active `AuthSession` rows (`revokedAt = now`) and unused `RefreshToken` rows (`usedAt = now`) for that user, then record any revoked session IDs in Redis (`revoked:session:<sid>`, 960-second TTL) after commit.

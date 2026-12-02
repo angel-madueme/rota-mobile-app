@@ -144,10 +144,17 @@ export class AuthRepository {
 
     const runTransaction = async (): Promise<SignupPersistenceResult> => {
       return this.db.$transaction(async (tx) => {
-        const existing = await tx.user.findUnique({
-          where: { email: normalizedEmail },
-          select: { id: true, emailVerifiedAt: true },
-        });
+        // Lock existing user row first so concurrent sign-ups for the same email serialize
+        // and re-read committed emailVerifiedAt/tokens after acquiring the lock.
+        const lockedUsers = await tx.$queryRaw<
+          Array<{ id: string; emailVerifiedAt: Date | null }>
+        >`
+          SELECT id, email_verified_at AS "emailVerifiedAt"
+          FROM users
+          WHERE email = ${normalizedEmail}
+          FOR UPDATE
+        `;
+        const existing = lockedUsers[0] ?? null;
 
         if (!existing) {
           const user = await tx.user.create({
@@ -182,8 +189,7 @@ export class AuthRepository {
           };
         }
 
-        // Invalidate outstanding VERIFY_EMAIL and MAGIC tokens first so lock order
-        // matches redeemTokenAndCreateSession (one_time_tokens -> users).
+        // Invalidate all outstanding VERIFY_EMAIL and MAGIC tokens while holding the user lock.
         await tx.oneTimeToken.updateMany({
           where: {
             userId: existing.id,

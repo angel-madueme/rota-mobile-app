@@ -757,4 +757,317 @@ describe('Phase 16c: Unverified Sign-Up Replacement & Hijack Prevention', () => 
     expect(sentMailPayloads[0].text).toContain(expectedLine);
     expect(sentMailPayloads[0].html).toContain(expectedLine);
   });
+
+  it(
+    'serializes concurrent sign-ups for the same unverified email so only one token and matching password survive',
+    async () => {
+      const app = createTestApp();
+      const email = `test-p16c-concurrent-${Date.now()}-${nanoid(6)}@example.com`.toLowerCase();
+      const initialPass = 'InitialOldPass0!';
+      const passA = 'ConcurrentPassA1!';
+      const passB = 'ConcurrentPassB2!';
+      const initialHash = await hashPassword(initialPass);
+
+      const user = await db.user.create({
+        data: {
+          id: nanoid(),
+          email,
+          passwordHash: initialHash,
+          emailVerifiedAt: null,
+        },
+      });
+
+      const initialRawToken = newSecretToken();
+      await db.oneTimeToken.create({
+        data: {
+          id: nanoid(),
+          userId: user.id,
+          type: 'VERIFY_EMAIL',
+          tokenHash: hashToken(initialRawToken),
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          usedAt: null,
+        },
+      });
+
+      const ipSet = new Set<string>();
+      const pickDistinctIp = (): string => {
+        let candidate = nextClientIp();
+        while (ipSet.has(candidate)) {
+          candidate = nextClientIp();
+        }
+        ipSet.add(candidate);
+        return candidate;
+      };
+      const ip1 = pickDistinctIp();
+      const ip2 = pickDistinctIp();
+      const ip3 = pickDistinctIp();
+      const ip4 = pickDistinctIp();
+      const ip5 = pickDistinctIp();
+
+      const keysToCleanup = [
+        `ratelimit:ip:signup:${ip1}`,
+        `ratelimit:ip:signup:${ip2}`,
+        `ratelimit:id:signup:${email}`,
+        `ratelimit:ip:login:${ip4}`,
+        `ratelimit:ip:login:${ip5}`,
+        `ratelimit:id:login:${email}`,
+        `ratelimit:ip:general:${ip1}`,
+        `ratelimit:ip:general:${ip2}`,
+        `ratelimit:ip:general:${ip3}`,
+        `ratelimit:ip:general:${ip4}`,
+        `ratelimit:ip:general:${ip5}`,
+      ];
+
+      // Capture each request's (tokenHash, passwordHash) pair cleanly without altering DB locking
+      const origSignupPersist = authRepo.signupWithVerificationToken.bind(authRepo);
+      const persistAttempts: Array<{ tokenHash: string; passwordHash: string }> = [];
+      vi.spyOn(authRepo, 'signupWithVerificationToken').mockImplementation(async (params) => {
+        persistAttempts.push({
+          tokenHash: params.tokenHash,
+          passwordHash: params.passwordHash,
+        });
+        return origSignupPersist(params);
+      });
+
+      try {
+        const [resA, resB] = await Promise.all([
+          request(app)
+            .post('/api/v1/auth/signup')
+            .set('X-Forwarded-For', xff(ip1))
+            .send({ email, password: passA }),
+          request(app)
+            .post('/api/v1/auth/signup')
+            .set('X-Forwarded-For', xff(ip2))
+            .send({ email, password: passB }),
+        ]);
+
+        expect(resA.status).toBe(200);
+        expect(resA.body).toEqual({ data: { message: 'Check your email' } });
+        expect(resB.status).toBe(200);
+        expect(resB.body).toEqual({ data: { message: 'Check your email' } });
+        await testEmailQueue.drain();
+
+        expect(persistAttempts).toHaveLength(2);
+        expect(sentEmails).toHaveLength(2);
+        expect(sentEmails.every((mail) => mail.template === 'VERIFY_EMAIL')).toBe(true);
+
+        const attemptA = (await verifyPassword(passA, persistAttempts[0].passwordHash))
+          ? persistAttempts[0]
+          : persistAttempts[1];
+        const attemptB = attemptA === persistAttempts[0] ? persistAttempts[1] : persistAttempts[0];
+        expect(await verifyPassword(passA, attemptA.passwordHash)).toBe(true);
+        expect(await verifyPassword(passB, attemptB.passwordHash)).toBe(true);
+
+        const emailForA = sentEmails.find((mail) => hashToken(mail.token) === attemptA.tokenHash);
+        const emailForB = sentEmails.find((mail) => hashToken(mail.token) === attemptB.tokenHash);
+        expect(emailForA).toBeDefined();
+        expect(emailForB).toBeDefined();
+
+        const usersAfter = await db.user.findMany({ where: { email } });
+        expect(usersAfter).toHaveLength(1);
+        expect(usersAfter[0].emailVerifiedAt).toBeNull();
+
+        const tokensAfter = await db.oneTimeToken.findMany({
+          where: { userId: usersAfter[0].id, type: 'VERIFY_EMAIL' },
+        });
+        expect(tokensAfter).toHaveLength(3);
+
+        const unusedTokens = tokensAfter.filter((t) => t.usedAt === null);
+        const usedTokens = tokensAfter.filter((t) => t.usedAt !== null);
+        expect(unusedTokens).toHaveLength(1);
+        expect(usedTokens).toHaveLength(2);
+
+        const survivingHash = unusedTokens[0].tokenHash;
+        expect([attemptA.tokenHash, attemptB.tokenHash]).toContain(survivingHash);
+
+        const aWon = survivingHash === attemptA.tokenHash;
+        const winningPass = aWon ? passA : passB;
+        const losingPass = aWon ? passB : passA;
+        const winningToken = (aWon ? emailForA : emailForB)!.token;
+        const losingToken = (aWon ? emailForB : emailForA)!.token;
+
+        // Stored passwordHash must belong to the same concurrent request whose token survived
+        expect(await verifyPassword(winningPass, usersAfter[0].passwordHash!)).toBe(true);
+        expect(await verifyPassword(losingPass, usersAfter[0].passwordHash!)).toBe(false);
+        expect(await verifyPassword(initialPass, usersAfter[0].passwordHash!)).toBe(false);
+
+        // Prior token and losing concurrent token both fail with 410 TOKEN_USED
+        const initialVerify = await request(app)
+          .post('/api/v1/auth/magic-link/verify')
+          .set('X-Forwarded-For', xff(ip3))
+          .send({ token: initialRawToken });
+        expect(initialVerify.status).toBe(410);
+        expect(initialVerify.body).toEqual({
+          error: {
+            code: 'TOKEN_USED',
+            message: 'This link is no longer valid',
+          },
+        });
+
+        const losingVerify = await request(app)
+          .post('/api/v1/auth/magic-link/verify')
+          .set('X-Forwarded-For', xff(ip3))
+          .send({ token: losingToken });
+        expect(losingVerify.status).toBe(410);
+        expect(losingVerify.body).toEqual({
+          error: {
+            code: 'TOKEN_USED',
+            message: 'This link is no longer valid',
+          },
+        });
+
+        // Winning concurrent token verifies the account cleanly
+        const winningVerify = await request(app)
+          .post('/api/v1/auth/magic-link/verify')
+          .set('X-Forwarded-For', xff(ip3))
+          .send({ token: winningToken });
+        expect(winningVerify.status).toBe(200);
+        expect(winningVerify.body.data.accessToken).toBeDefined();
+
+        // Only the winning concurrent password can log in
+        const winningLogin = await request(app)
+          .post('/api/v1/auth/login')
+          .set('X-Forwarded-For', xff(ip4))
+          .send({ email, password: winningPass });
+        expect(winningLogin.status).toBe(200);
+        expect(winningLogin.body.data.accessToken).toBeDefined();
+
+        const losingLogin = await request(app)
+          .post('/api/v1/auth/login')
+          .set('X-Forwarded-For', xff(ip5))
+          .send({ email, password: losingPass });
+        expect(losingLogin.status).toBe(401);
+        expect(losingLogin.body).toEqual({
+          error: {
+            code: 'UNAUTHENTICATED',
+            message: 'Email or password is incorrect',
+          },
+        });
+      } finally {
+        vi.restoreAllMocks();
+        await redis.del(...keysToCleanup);
+      }
+    },
+    30_000,
+  );
+
+  it('keeps verified password and session intact if account verifies right before sign-up acquires row lock', async () => {
+    const app = createTestApp();
+    const email = `test-p16c-verified-race-${Date.now()}-${nanoid(6)}@example.com`.toLowerCase();
+    const ownerPass = 'VerifiedRacePass1!';
+    const attackerPass = 'AttackerRacePass2!';
+    const ownerHash = await hashPassword(ownerPass);
+
+    const user = await db.user.create({
+      data: {
+        id: nanoid(),
+        email,
+        passwordHash: ownerHash,
+        emailVerifiedAt: null,
+      },
+    });
+
+    const verifyRaw = newSecretToken();
+    await db.oneTimeToken.create({
+      data: {
+        id: nanoid(),
+        userId: user.id,
+        type: 'VERIFY_EMAIL',
+        tokenHash: hashToken(verifyRaw),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        usedAt: null,
+      },
+    });
+
+    const ipSignup = nextClientIp();
+    const ipVerify = nextClientIp();
+    const ipLoginOwner = nextClientIp();
+    const ipLoginAttacker = nextClientIp();
+    const keysToCleanup = [
+      `ratelimit:ip:signup:${ipSignup}`,
+      `ratelimit:id:signup:${email}`,
+      `ratelimit:ip:login:${ipLoginOwner}`,
+      `ratelimit:ip:login:${ipLoginAttacker}`,
+      `ratelimit:id:login:${email}`,
+      `ratelimit:ip:general:${ipSignup}`,
+      `ratelimit:ip:general:${ipVerify}`,
+      `ratelimit:ip:general:${ipLoginOwner}`,
+      `ratelimit:ip:general:${ipLoginAttacker}`,
+    ];
+
+    // Simulate owner completing verification right after signup hashed attackerPass
+    // and right before signupWithVerificationToken enters PostgreSQL SELECT ... FOR UPDATE.
+    const origSignupPersist = authRepo.signupWithVerificationToken.bind(authRepo);
+    let createdSessionId = '';
+    vi.spyOn(authRepo, 'signupWithVerificationToken').mockImplementationOnce(async (params) => {
+      const verifyRes = await request(app)
+        .post('/api/v1/auth/magic-link/verify')
+        .set('X-Forwarded-For', xff(ipVerify))
+        .send({ token: verifyRaw });
+      expect(verifyRes.status).toBe(200);
+
+      const sessions = await db.authSession.findMany({ where: { userId: user.id } });
+      expect(sessions).toHaveLength(1);
+      createdSessionId = sessions[0].id;
+      keysToCleanup.push(`revoked:session:${createdSessionId}`);
+
+      return origSignupPersist(params);
+    });
+
+    try {
+      const attackerSignup = await request(app)
+        .post('/api/v1/auth/signup')
+        .set('X-Forwarded-For', xff(ipSignup))
+        .send({ email, password: attackerPass });
+
+      expect(attackerSignup.status).toBe(200);
+      expect(attackerSignup.body).toEqual({ data: { message: 'Check your email' } });
+      await testEmailQueue.drain();
+
+      // Treated as EXISTING_VERIFIED: existing-account notice sent, no verification token added
+      expect(sentEmails).toHaveLength(1);
+      expect(sentEmails[0].template).toBe('SIGNUP_EXISTING_ACCOUNT');
+      expect(sentEmails[0].token).toBe('');
+
+      const dbUser = await db.user.findUnique({ where: { id: user.id } });
+      expect(dbUser!.emailVerifiedAt).not.toBeNull();
+      expect(dbUser!.passwordHash).toBe(ownerHash);
+      expect(await verifyPassword(ownerPass, dbUser!.passwordHash!)).toBe(true);
+      expect(await verifyPassword(attackerPass, dbUser!.passwordHash!)).toBe(false);
+
+      const allTokens = await db.oneTimeToken.findMany({ where: { userId: user.id } });
+      expect(allTokens).toHaveLength(1);
+      expect(allTokens[0].tokenHash).toBe(hashToken(verifyRaw));
+      expect(allTokens[0].usedAt).not.toBeNull();
+
+      // Verification session was not revoked
+      expect(createdSessionId).not.toBe('');
+      const sessionAfter = await db.authSession.findUnique({ where: { id: createdSessionId } });
+      expect(sessionAfter!.revokedAt).toBeNull();
+      expect(await redis.get(`revoked:session:${createdSessionId}`)).toBeNull();
+
+      // Owner logs in, attacker does not
+      const ownerLogin = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', xff(ipLoginOwner))
+        .send({ email, password: ownerPass });
+      expect(ownerLogin.status).toBe(200);
+      expect(ownerLogin.body.data.accessToken).toBeDefined();
+
+      const attackerLogin = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', xff(ipLoginAttacker))
+        .send({ email, password: attackerPass });
+      expect(attackerLogin.status).toBe(401);
+      expect(attackerLogin.body).toEqual({
+        error: {
+          code: 'UNAUTHENTICATED',
+          message: 'Email or password is incorrect',
+        },
+      });
+    } finally {
+      vi.restoreAllMocks();
+      await redis.del(...keysToCleanup);
+    }
+  });
 });
