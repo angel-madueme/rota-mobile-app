@@ -3,12 +3,14 @@ import request from 'supertest';
 import { nanoid } from 'nanoid';
 import { app } from '../src/app.js';
 import { getGlobal, getShardClient } from '../src/lib/db.js';
+import { getRedis } from '../src/lib/redis.js';
 import { signAccessToken } from '../src/lib/tokens.js';
 import { config, DEV_JWT_ACCESS_SECRET_PLACEHOLDER } from '../src/config/env.js';
 import { TEAM_INITIAL_STATUS } from '../src/modules/teams/teams.constants.js';
 
 describe('Milestone 2 Server Core: Teams, Roles, and Isolation Tests', () => {
   const db = getGlobal('write');
+  const redis = getRedis();
   const secret = config.JWT_ACCESS_SECRET || DEV_JWT_ACCESS_SECRET_PLACEHOLDER;
 
   const testUserIds: string[] = [];
@@ -48,6 +50,7 @@ describe('Milestone 2 Server Core: Teams, Roles, and Isolation Tests', () => {
       await db.team.deleteMany({ where: { id: { in: testTeamIds } } });
     }
     if (testUserIds.length > 0) {
+      await redis.del(...testUserIds.map((id) => `ratelimit:id:user:${id.toLowerCase()}`));
       await db.authSession.deleteMany({ where: { userId: { in: testUserIds } } });
       await db.user.deleteMany({ where: { id: { in: testUserIds } } });
     }
@@ -264,6 +267,64 @@ describe('Milestone 2 Server Core: Teams, Roles, and Isolation Tests', () => {
       expect(r3.status).toBe(404);
       expect(r3.body.error.code).toBe('NOT_FOUND');
     });
+
+    it('returns 404 NOT_FOUND on member role change and removal routes across teams and for non-members', async () => {
+      const ownerA = await createTestUser({ emailVerified: true });
+      const ownerB = await createTestUser({ emailVerified: true });
+      const memberB = await createTestUser({ emailVerified: true });
+      const nonMember = await createTestUser({ emailVerified: true });
+
+      const teamARes = await request(app)
+        .post('/api/v1/teams')
+        .set('Authorization', `Bearer ${ownerA.token}`)
+        .send({ name: 'Iso Team A', timeZone: 'UTC' });
+      const teamAId = teamARes.body.data.id;
+      testTeamIds.push(teamAId);
+
+      const teamBRes = await request(app)
+        .post('/api/v1/teams')
+        .set('Authorization', `Bearer ${ownerB.token}`)
+        .send({ name: 'Iso Team B', timeZone: 'UTC' });
+      const teamBId = teamBRes.body.data.id;
+      testTeamIds.push(teamBId);
+
+      await db.membership.create({
+        data: { id: nanoid(), teamId: teamBId, userId: memberB.userId, role: 'STAFF' },
+      });
+
+      const crossPatch = await request(app)
+        .patch(`/api/v1/teams/${teamBId}/members/${memberB.userId}`)
+        .set('Authorization', `Bearer ${ownerA.token}`)
+        .send({ role: 'MANAGER' });
+      expect(crossPatch.status).toBe(404);
+      expect(crossPatch.body.error.code).toBe('NOT_FOUND');
+
+      const crossDelete = await request(app)
+        .delete(`/api/v1/teams/${teamBId}/members/${memberB.userId}`)
+        .set('Authorization', `Bearer ${ownerA.token}`);
+      expect(crossDelete.status).toBe(404);
+      expect(crossDelete.body.error.code).toBe('NOT_FOUND');
+
+      const foreignTargetPatch = await request(app)
+        .patch(`/api/v1/teams/${teamAId}/members/${memberB.userId}`)
+        .set('Authorization', `Bearer ${ownerA.token}`)
+        .send({ role: 'MANAGER' });
+      expect(foreignTargetPatch.status).toBe(404);
+      expect(foreignTargetPatch.body.error.code).toBe('NOT_FOUND');
+
+      const nonMemberPatch = await request(app)
+        .patch(`/api/v1/teams/${teamBId}/members/${memberB.userId}`)
+        .set('Authorization', `Bearer ${nonMember.token}`)
+        .send({ role: 'MANAGER' });
+      expect(nonMemberPatch.status).toBe(404);
+      expect(nonMemberPatch.body.error.code).toBe('NOT_FOUND');
+
+      const nonMemberDelete = await request(app)
+        .delete(`/api/v1/teams/${teamBId}/members/${memberB.userId}`)
+        .set('Authorization', `Bearer ${nonMember.token}`);
+      expect(nonMemberDelete.status).toBe(404);
+      expect(nonMemberDelete.body.error.code).toBe('NOT_FOUND');
+    });
   });
 
   describe('Role Hierarchy & Permissions (FR-PERM-01, FR-SEC-01)', () => {
@@ -342,6 +403,56 @@ describe('Milestone 2 Server Core: Teams, Roles, and Isolation Tests', () => {
       expect(oPatch.status).toBe(200);
       expect(oPatch.body.data.name).toBe('Owner Updated Name');
       expect(oPatch.body.data.timeZone).toBe('Asia/Tokyo');
+    });
+
+    it('enforces Owner-only permission matrix on member role change and removal routes', async () => {
+      const owner = await createTestUser({ emailVerified: true });
+      const manager = await createTestUser({ emailVerified: true });
+      const staff = await createTestUser({ emailVerified: true });
+      const target = await createTestUser({ emailVerified: true });
+
+      const teamRes = await request(app)
+        .post('/api/v1/teams')
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({ name: 'Member Matrix Team', timeZone: 'Europe/London' });
+      const teamId = teamRes.body.data.id;
+      testTeamIds.push(teamId);
+
+      await db.membership.createMany({
+        data: [
+          { id: nanoid(), teamId, userId: manager.userId, role: 'MANAGER' },
+          { id: nanoid(), teamId, userId: staff.userId, role: 'STAFF' },
+          { id: nanoid(), teamId, userId: target.userId, role: 'STAFF' },
+        ],
+      });
+
+      for (const actor of [manager, staff]) {
+        const denyPatch = await request(app)
+          .patch(`/api/v1/teams/${teamId}/members/${target.userId}`)
+          .set('Authorization', `Bearer ${actor.token}`)
+          .send({ role: 'MANAGER' });
+        expect(denyPatch.status).toBe(403);
+        expect(denyPatch.body.error.code).toBe('FORBIDDEN');
+
+        const denyDelete = await request(app)
+          .delete(`/api/v1/teams/${teamId}/members/${target.userId}`)
+          .set('Authorization', `Bearer ${actor.token}`);
+        expect(denyDelete.status).toBe(403);
+        expect(denyDelete.body.error.code).toBe('FORBIDDEN');
+      }
+
+      const allowPatch = await request(app)
+        .patch(`/api/v1/teams/${teamId}/members/${target.userId}`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({ role: 'MANAGER' });
+      expect(allowPatch.status).toBe(200);
+      expect(allowPatch.body.data.membership.role).toBe('MANAGER');
+
+      const allowDelete = await request(app)
+        .delete(`/api/v1/teams/${teamId}/members/${target.userId}`)
+        .set('Authorization', `Bearer ${owner.token}`);
+      expect(allowDelete.status).toBe(200);
+      expect(allowDelete.body.data.removed).toBe(true);
     });
   });
 

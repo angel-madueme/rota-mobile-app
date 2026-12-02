@@ -1021,3 +1021,62 @@ Accepts a pending invite for the signed-in user in a single primary global-datab
   - `410 TOKEN_USED` (this link is no longer valid): Invite token is unknown, expired, revoked, or already accepted (`"This link is no longer valid"`).
   - `429 RATE_LIMITED` (too many requests): IP or user accept rate limit exceeded (includes `Retry-After` header).
   - `503 INTERNAL` (service temporarily unavailable): Redis unavailable on fail-closed rate limiter (`"Service temporarily unavailable"`).
+
+#### 11. `PATCH /api/v1/teams/:teamId/members/:userId`
+Changes an active non-owner member's role to `MANAGER` or `STAFF` in a single primary global-database transaction with a `SELECT ... FOR UPDATE` lock on the target `memberships` row (Decision 0042). Setting the role a member already holds succeeds with `200 OK` and no change.
+- **Minimum Role**: `OWNER` only.
+- **Rate Limits**: Standard authenticated limits: `300` per minute per IP (`generalIpRateLimit`) and `600` per minute per user (`perUserRateLimit`), both fail-open.
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId` (String), `userId` (String).
+- **Request Body** (`application/json`):
+  ```json
+  {
+    "role": "MANAGER"
+  }
+  ```
+  - `role`: `"MANAGER"` or `"STAFF"` (`"OWNER"` is rejected with `400 VALIDATION_ERROR`).
+  - Unknown fields rejected with `400 VALIDATION_ERROR` (`.strict()`).
+- **Response** (`200 OK`, request succeeded):
+  ```json
+  {
+    "data": {
+      "membership": {
+        "id": "mem_002",
+        "teamId": "team_abc123",
+        "userId": "usr_staff1",
+        "role": "MANAGER",
+        "createdAt": "2026-11-30T07:00:00.000Z"
+      }
+    }
+  }
+  ```
+- **Errors**:
+  - `400 VALIDATION_ERROR` (the request was invalid): Missing/invalid `role` (including `"OWNER"`), invalid path params, or unexpected payload keys.
+  - `401 UNAUTHENTICATED` (not signed in): Missing, invalid, expired, or revoked bearer token.
+  - `403 FORBIDDEN` (signed in but not allowed): Caller is `MANAGER` or `STAFF` (`"Insufficient permissions"`), or target membership belongs to the team's `OWNER` (`"This action is not allowed for the team owner"`).
+  - `404 NOT_FOUND` (does not exist or you cannot see it): Team does not exist, caller is not a member of `:teamId`, or target `:userId` is not a member of `:teamId`.
+  - `429 RATE_LIMITED` (too many requests): Exceeded `300/min` per IP or `600/min` per user limit (includes `Retry-After` header).
+
+#### 12. `DELETE /api/v1/teams/:teamId/members/:userId`
+Removes an active non-owner member from the team in a single primary global-database transaction with a `SELECT ... FOR UPDATE` lock on the target `memberships` row, deleting only the `memberships` row and freeing one seat immediately (Decision 0042). Pending invites, other team memberships, and the `users` row are untouched. Shift, swap, and activity cleanup (`FR-TEAM-04`) is deferred to Milestone 3.
+- **Minimum Role**: `OWNER` only.
+- **Rate Limits**: Standard authenticated limits: `300` per minute per IP (`generalIpRateLimit`) and `600` per minute per user (`perUserRateLimit`), both fail-open.
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId` (String), `userId` (String).
+- **Request Body**: None.
+- **Response** (`200 OK`, request succeeded):
+  ```json
+  {
+    "data": {
+      "id": "mem_002",
+      "userId": "usr_staff1",
+      "removed": true
+    }
+  }
+  ```
+- **Errors**:
+  - `400 VALIDATION_ERROR` (the request was invalid): Invalid path parameters.
+  - `401 UNAUTHENTICATED` (not signed in): Missing, invalid, expired, or revoked bearer token.
+  - `403 FORBIDDEN` (signed in but not allowed): Caller is `MANAGER` or `STAFF` (`"Insufficient permissions"`), or target membership belongs to the team's `OWNER` (`"This action is not allowed for the team owner"`).
+  - `404 NOT_FOUND` (does not exist or you cannot see it): Team does not exist, caller is not a member of `:teamId`, target `:userId` is not a member of `:teamId`, or member was already removed.
+  - `429 RATE_LIMITED` (too many requests): Exceeded `300/min` per IP or `600/min` per user limit (includes `Retry-After` header).
