@@ -88,11 +88,14 @@ export class AuthService {
   }
 
   /**
-   * Flow 1: Sign-up (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07)
+   * Flow 1: Sign-up (FR-AUTH-01, FR-AUTH-06, FR-AUTH-07, decision 0041)
    * - Validates password policy (min 10 characters)
-   * - Always runs bcrypt cost 12 hashing for uniform timing protection
-   * - If user exists: enqueues "someone tried to sign up" email with sign-in link, creates nothing
-   * - If new user: creates unverified user, stores SHA-256 token hash (24h expiry), queues verification email
+   * - Always runs bcrypt cost 12 hashing once upfront for uniform timing protection
+   * - Brand-new email: creates unverified user, stores SHA-256 token hash (24h expiry), queues verification email
+   * - Existing unverified email: in one DB transaction replaces passwordHash, invalidates outstanding
+   *   VERIFY_EMAIL and MAGIC tokens, revokes all sessions/refresh tokens, creates fresh VERIFY_EMAIL token,
+   *   records any revoked sessions in Redis after commit, and queues fresh verification email
+   * - Existing verified email: enqueues "someone tried to sign up" email with sign-in link, touches nothing
    * - Always returns identical envelope response: { message: 'Check your email' }
    */
   async signup(input: SignupInput): Promise<SignupResult> {
@@ -109,19 +112,33 @@ export class AuthService {
       );
     }
 
-    // 2. Uniform timing protection: always compute bcrypt cost 12 hash
+    // 2. Uniform timing protection: always compute bcrypt cost 12 hash once upfront
     const passwordHash = await hashPassword(password);
 
-    // 3. Look up user by lowercased email
-    const existingUser = await this.repo.findUserByEmail(email);
+    // 3. Prepare secret verification token (32 random bytes) and SHA-256 hash
+    const rawToken = newSecretToken();
+    const tokenHash = hashToken(rawToken);
 
-    if (existingUser) {
-      // Existing user: send "someone tried to sign up" notice, create no DB records
+    // 24-hour expiration for VERIFY_EMAIL one-time token per FR-AUTH-07
+    const now = this.clock.now();
+    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+    // 4. Persist atomically in one transaction based on account state
+    const result = await this.repo.signupWithVerificationToken({
+      email,
+      passwordHash,
+      tokenHash,
+      expiresAt,
+      now,
+    });
+
+    if (result.kind === 'EXISTING_VERIFIED') {
+      // Verified user: send "someone tried to sign up" notice, touch nothing in DB
       try {
         await this.emailQueue.add('SIGNUP_EXISTING_ACCOUNT', {
           to: email,
           template: 'SIGNUP_EXISTING_ACCOUNT',
-          token: '', // No token generated or stored for existing user
+          token: '', // No token generated or stored for verified existing user
         });
       } catch (err) {
         logger.warn({ err }, 'Failed to queue existing account signup notification');
@@ -130,22 +147,16 @@ export class AuthService {
       return { message: 'Check your email' };
     }
 
-    // 4. New user: generate secret token (32 random bytes) and SHA-256 hash
-    const rawToken = newSecretToken();
-    const tokenHash = hashToken(rawToken);
+    if (result.kind === 'REPLACED_UNVERIFIED' && result.revokedSessionIds.length > 0) {
+      // Write session revocations to Redis only after database transaction commits
+      await Promise.all(
+        result.revokedSessionIds.map(async (sessionId) => {
+          await this.recordSessionRevocationInRedis(sessionId);
+        }),
+      );
+    }
 
-    // 24-hour expiration for VERIFY_EMAIL one-time token per FR-AUTH-07
-    const now = this.clock.now();
-    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-
-    await this.repo.createUserWithVerificationToken({
-      email,
-      passwordHash,
-      tokenHash,
-      expiresAt,
-    });
-
-    // 5. Queue verification email with raw token
+    // 5. Queue verification email with raw token for new or replaced unverified account
     try {
       await this.emailQueue.add('VERIFY_EMAIL', {
         to: email,
