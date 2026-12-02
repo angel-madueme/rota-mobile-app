@@ -291,7 +291,7 @@ Accepting an invite lands the user in the right team.
 **FR-TEAM-04** (M) `Brief: F-02`
 The Owner can change a member's role (Manager or Staff) and remove a member.
 - AC: Removing a member frees a seat inside the current seat limit. It does not reduce billing (see D-16).
-- AC: Removing a member unassigns their future shifts and cancels their pending swap requests, and writes activity events.
+- AC: Removing a member unassigns their future shifts and cancels their pending swap requests, and writes activity events (deferred to Milestone 3 when shifts, swaps, and the activity feed ship; in Milestone 2 removal deletes only the membership row, decision record 0042).
 - AC: A removed member's sessions for that team stop working immediately (membership is checked on every request).
 
 **FR-TEAM-05** (S) `Brief: F-02`
@@ -1278,4 +1278,5 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.16 | 2026-11-30 | Add `POST /invites/preview` and `GET /l/invite` details, add invite preview and accept rate limits and fail-closed `(503)` policy to Section 12.5, and defer `FR-TEAM-02` copy invite link to Phase 18 (decision record 0039). |
 | 1.17 | 2026-12-01 | Document pending invite storage in `expo-secure-store` (never `AsyncStorage`), 7-day local retention, and Zustand invite flow state in Section 14.4 (decision record 0040). |
 | 1.18 | 2026-12-02 | Update FR-AUTH-01 and FR-AUTH-07 for unverified sign-up replacement: an existing unverified account replaces its password, invalidates prior verification and magic-link tokens, revokes sessions, and sends a fresh verification email, while existing verified accounts still receive only the notice email with identical API responses (decision record 0041). |
+| 1.19 | 2026-12-02 | Clarify FR-TEAM-04 Milestone 2 scope: member removal deletes only the membership row and frees the seat immediately, while unassigning future shifts, cancelling pending swaps, and writing activity events defer to Milestone 3 (decision record 0042). |
 
