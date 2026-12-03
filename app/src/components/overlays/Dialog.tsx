@@ -20,6 +20,7 @@ import { useTheme } from '../../theme';
 export interface DialogProps {
   open?: boolean;
   onClose?: () => void;
+  dismissible?: boolean;
   icon?: string;
   title?: string;
   children?: React.ReactNode;
@@ -33,9 +34,12 @@ export interface DialogProps {
   testID?: string;
 }
 
+const noopRequestClose = () => {};
+
 export function Dialog({
   open = true,
   onClose,
+  dismissible = true,
   icon,
   title,
   children,
@@ -49,7 +53,7 @@ export function Dialog({
   testID,
 }: DialogProps): React.ReactElement | null {
   const { theme } = useTheme();
-  const handleDismiss = onDismiss ?? onClose;
+  const handleDismiss = dismissible ? (onDismiss ?? onClose) : undefined;
 
   if (!open) {
     return null;
@@ -61,7 +65,7 @@ export function Dialog({
       transparent
       animationType="fade"
       statusBarTranslucent
-      onRequestClose={handleDismiss}
+      onRequestClose={handleDismiss ?? noopRequestClose}
     >
       <View style={styles.root}>
         <Pressable

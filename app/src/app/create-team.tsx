@@ -4,7 +4,7 @@
  * Enforces API-CONTRACT.md §9 contract, validation, IANA time zones, and design system tokens.
  */
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useContext, useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useTheme } from '../theme';
@@ -15,10 +15,12 @@ import { TextField } from '../components/inputs/TextField';
 import { SelectField } from '../components/inputs/SelectField';
 import { Button } from '../components/actions/Button';
 import { Alert } from '../components/feedback/Alert';
-import { Snackbar } from '../components/feedback/Snackbar';
+import {
+  RemovedFromTeamDialog,
+  RemovedNoticeHostContext,
+} from '../components/rota/people/RemovedFromTeamDialog';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
-import { clearToast, useToastStore } from '../lib/toastStore';
 import {
   isPendingInviteExpired,
   usePendingInviteStore,
@@ -36,8 +38,8 @@ export default function CreateTeamScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const insets = useScreenInsets();
+  const hasNoticeHost = useContext(RemovedNoticeHostContext);
   const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
-  const queuedToast = useToastStore((s) => s.message);
   const pendingToken = usePendingInviteStore((s) => s.token);
   const pendingSavedAt = usePendingInviteStore((s) => s.savedAt);
   const pendingHydrated = usePendingInviteStore((s) => s.hydrated);
@@ -256,25 +258,7 @@ export default function CreateTeamScreen() {
       </View>
       </KeyboardAwareScreen>
 
-      {queuedToast ? (
-        <View
-          pointerEvents="box-none"
-          style={[
-            styles.snackbarWrap,
-            {
-              paddingHorizontal: theme.spacing.screenPadding,
-              bottom: theme.spacing.space16,
-            },
-          ]}
-        >
-          <Snackbar
-            testID="create-team-snackbar"
-            open
-            message={queuedToast}
-            onClose={clearToast}
-          />
-        </View>
-      ) : null}
+      {!hasNoticeHost ? <RemovedFromTeamDialog /> : null}
     </View>
   );
 }
@@ -306,11 +290,5 @@ const styles = StyleSheet.create({
   },
   button: {
     marginTop: 8,
-  },
-  snackbarWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
   },
 });

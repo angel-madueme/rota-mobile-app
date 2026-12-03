@@ -18,6 +18,7 @@ import { TeamSwitcherSheet } from '../../components/rota/people/TeamSwitcherShee
 import { ApiError } from '../../lib/apiClient';
 import { useAuthStore } from '../../lib/authStore';
 import { queryClient } from '../../lib/queryClient';
+import { useRemovedNoticeStore } from '../../lib/removedNoticeStore';
 import {
   fetchMe,
   ME_QUERY_KEY,
@@ -53,6 +54,7 @@ export default function SettingsScreen() {
   }, []);
 
   const { meData, activeMembership, hasNoTeams } = useTeamRouteSync();
+  const removedNotice = useRemovedNoticeStore((s) => s.notice);
   const memberships = meData?.memberships ?? [];
   const hasMultipleTeams = memberships.length >= 2;
 
@@ -440,7 +442,7 @@ export default function SettingsScreen() {
       </Screen>
 
       <TeamSwitcherSheet
-        open={switcherOpen}
+        open={switcherOpen && !removedNotice}
         memberships={memberships}
         activeTeamId={activeMembership?.teamId ?? null}
         loading={isRefreshingMe && memberships.length === 0}
