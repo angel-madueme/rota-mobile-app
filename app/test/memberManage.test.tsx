@@ -11,13 +11,18 @@
  */
 
 import React from 'react';
-import { PixelRatio, StyleSheet } from 'react-native';
+import { Modal, PixelRatio, StyleSheet } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { ThemeProvider } from '../src/theme';
 import { Icon } from '../src/components/core/Icon';
 import { useAuthStore } from '../src/lib/authStore';
 import { queryClient } from '../src/lib/queryClient';
 import { apiClient, ApiError } from '../src/lib/apiClient';
+import {
+  resetRemovedNoticeStore,
+  showRemovedFromTeamNotice,
+  useRemovedNoticeStore,
+} from '../src/lib/removedNoticeStore';
 import { clearToast, useToastStore } from '../src/lib/toastStore';
 import { mapInviteError } from '../src/lib/inviteErrors';
 import { mapMemberManageError } from '../src/lib/memberErrors';
@@ -235,12 +240,14 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
     registeredFocusEffects.length = 0;
     queryClient.clear();
     clearToast();
+    resetRemovedNoticeStore();
     mockSecureStorage.clear();
     useAuthStore.setState({
       status: 'signedOut',
       user: null,
       accessToken: null,
       activeTeamId: null,
+      teamSwitchEpoch: 0,
     });
   });
 
@@ -253,6 +260,7 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
     }
     queryClient.clear();
     clearToast();
+    resetRemovedNoticeStore();
     jest.restoreAllMocks();
   });
 
@@ -898,8 +906,8 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
     });
   });
 
-  describe('Removed person experience & focus refetch (Section E)', () => {
-    it('focus refetch reloads roster when returning to Team tab, and if 404 + user still has another team, switches to it with toast', async () => {
+  describe('Removed person experience & focus refetch (Section E & Decision 0045)', () => {
+    it('focus refetch reloads roster when returning to Team tab, and if 404 + user still has another team, switches to it with persistent Dialog until Continue', async () => {
       setSignedIn('u_staff_1', 'alex.staff@example.com', 'team_harbour');
 
       let removedFromHarbour = false;
@@ -955,20 +963,66 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
       await settle(6);
 
       expect(harbourMembersFetches).toBe(2);
-      // Switched active team to Corner Bakery, cleared old Harbour queries, routed /home/team, showed toast
+      // Switched active team to Corner Bakery, cleared old Harbour queries, routed /home/team, opened dialog (no toast)
       expect(useAuthStore.getState().activeTeamId).toBe('team_bakery');
       expect(queryClient.getQueryData(teamQueryKeys.members('team_harbour'))).toBeUndefined();
       expect(queryClient.getQueryData(teamQueryKeys.invites('team_harbour'))).toBeUndefined();
       expect(mockRouter.replace).toHaveBeenCalledWith('/home/team');
-      expect(useToastStore.getState().message).toBe(
-        'You are no longer a member of Harbour Cafe.',
+      expect(useToastStore.getState().message).toBeNull();
+      expect(activeComponent!.root.findAllByProps({ testID: 'team-snackbar' })).toHaveLength(0);
+
+      expect(useRemovedNoticeStore.getState().notice).toEqual({
+        removedTeamName: 'Harbour Cafe',
+        nextTeamName: 'Corner Bakery',
+      });
+      expect(isModalOpen(activeComponent!.root, 'removed-from-team-dialog')).toBe(true);
+      const dialog = findTestNode(activeComponent!.root, 'removed-from-team-dialog');
+      expect(dialog.props.title).toBe('You are no longer a member of Harbour Cafe');
+      expect(collectText(dialog)).toContain('You are now in Corner Bakery.');
+      expect(collectText(dialog)).toContain('Continue');
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'removed-from-team-dialog-dismiss' }),
+      ).toHaveLength(0);
+
+      // Outside backdrop tap and hardware back press do not dismiss it.
+      const backdrop = findTestNode(
+        activeComponent!.root,
+        'removed-from-team-dialog-backdrop',
       );
-      expect(findTestNode(activeComponent!.root, 'team-snackbar').props.message).toBe(
-        'You are no longer a member of Harbour Cafe.',
-      );
+      expect(backdrop.props.onPress).toBeUndefined();
+      const modal = activeComponent!.root.findByType(Modal);
+      await act(async () => {
+        modal.props.onRequestClose?.();
+      });
+      expect(isModalOpen(activeComponent!.root, 'removed-from-team-dialog')).toBe(true);
+
+      // Stays open across > 10 seconds of timers (no timeout) AND across TeamScreenContent remount.
+      jest.useFakeTimers();
+      try {
+        await act(async () => {
+          jest.advanceTimersByTime(10_500);
+        });
+      } finally {
+        jest.useRealTimers();
+      }
+      expect(isModalOpen(activeComponent!.root, 'removed-from-team-dialog')).toBe(true);
+
+      await act(async () => {
+        useAuthStore.getState().setActiveTeamId('team_other_remount');
+      });
+      expect(isModalOpen(activeComponent!.root, 'removed-from-team-dialog')).toBe(true);
+
+      // Tapping Continue clears the notice permanently and it does not return.
+      await act(async () => {
+        findTestNode(activeComponent!.root, 'removed-from-team-dialog-confirm').props.onPress();
+      });
+      await settle(2);
+
+      expect(useRemovedNoticeStore.getState().notice).toBeNull();
+      expect(isModalOpen(activeComponent!.root, 'removed-from-team-dialog')).toBe(false);
     });
 
-    it('when 404 + /me returns zero memberships, clears team state, closes sheets, routes to /create-team, and shows toast on CreateTeamScreen', async () => {
+    it('when 404 + /me returns zero memberships, clears team state, closes sheets, routes to /create-team, and shows dialog on CreateTeamScreen with no create-team-snackbar', async () => {
       setSignedIn('u_owner_1', 'olivia.owner@example.com', 'team_harbour');
 
       let membershipRemoved = false;
@@ -1017,11 +1071,13 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
       expect(queryClient.getQueryData(teamQueryKeys.members('team_harbour'))).toBeUndefined();
       expect(queryClient.getQueryData(teamQueryKeys.invites('team_harbour'))).toBeUndefined();
       expect(mockRouter.replace).toHaveBeenCalledWith('/create-team');
-      expect(useToastStore.getState().message).toBe(
-        'You are no longer a member of Harbour Cafe.',
-      );
+      expect(useToastStore.getState().message).toBeNull();
+      expect(useRemovedNoticeStore.getState().notice).toEqual({
+        removedTeamName: 'Harbour Cafe',
+        nextTeamName: null,
+      });
 
-      // Verify CreateTeamScreen displays the queued toast immediately
+      // Verify CreateTeamScreen displays the persistent dialog and does NOT render create-team-snackbar.
       await act(async () => {
         activeComponent?.unmount();
       });
@@ -1032,13 +1088,25 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
       });
       await settle();
 
-      const createSnackbar = findTestNode(activeComponent!.root, 'create-team-snackbar');
-      expect(createSnackbar.props.message).toBe(
-        'You are no longer a member of Harbour Cafe.',
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'create-team-snackbar' }),
+      ).toHaveLength(0);
+      expect(isModalOpen(activeComponent!.root, 'removed-from-team-dialog')).toBe(true);
+      const createDialog = findTestNode(activeComponent!.root, 'removed-from-team-dialog');
+      expect(createDialog.props.title).toBe('You are no longer a member of Harbour Cafe');
+      expect(collectText(createDialog)).toContain(
+        'You can create a team, or wait for a new invite.',
       );
+      expect(collectText(createDialog)).toContain('Continue');
+
+      await act(async () => {
+        findTestNode(activeComponent!.root, 'removed-from-team-dialog-confirm').props.onPress();
+      });
+      expect(useRemovedNoticeStore.getState().notice).toBeNull();
+      expect(isModalOpen(activeComponent!.root, 'removed-from-team-dialog')).toBe(false);
     });
 
-    it('when 404 happens on members but /me still includes the team, does not loop or route away and keeps error UI', async () => {
+    it('when 404 happens on members but /me still includes the team, does not loop, switch, or show dialog and keeps error UI', async () => {
       setSignedIn('u_staff_1', 'alex.staff@example.com', 'team_harbour');
 
       let meCalls = 0;
@@ -1060,12 +1128,49 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
       });
       await settle(6);
 
-      // /me fetched at initial load + once on 404 check, no loop
+      // /me fetched at initial load + once on 404 check, no loop, no dialog
       expect(meCalls).toBe(2);
       expect(useAuthStore.getState().activeTeamId).toBe('team_harbour');
       expect(useToastStore.getState().message).toBeNull();
+      expect(useRemovedNoticeStore.getState().notice).toBeNull();
+      expect(isModalOpen(activeComponent!.root, 'removed-from-team-dialog')).toBe(false);
       expect(mockRouter.replace).not.toHaveBeenCalled();
       expect(findTestNode(activeComponent!.root, 'team-error-state')).toBeDefined();
+    });
+
+    it('shows at most one removal dialog displaying only the latest notice', async () => {
+      setSignedIn('u_staff_1', 'alex.staff@example.com', 'team_harbour');
+      jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint) => {
+        if (endpoint === '/api/v1/me') {
+          return buildMe('u_staff_1', 'alex.staff@example.com', [
+            buildMembership('team_harbour', 'Harbour Cafe', 'STAFF', 'u_staff_1'),
+          ]);
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/members') return sampleMembers;
+        throw new Error(`Unexpected GET ${endpoint}`);
+      });
+
+      await act(async () => {
+        activeComponent = renderScreen(<TeamScreen />);
+      });
+      await settle();
+
+      await act(async () => {
+        showRemovedFromTeamNotice({
+          removedTeamName: 'First Team',
+          nextTeamName: 'Second Team',
+        });
+        showRemovedFromTeamNotice({
+          removedTeamName: 'Second Team',
+          nextTeamName: 'Harbour Cafe',
+        });
+      });
+
+      expect(activeComponent!.root.findAllByType(Modal)).toHaveLength(1);
+      const dialog = findTestNode(activeComponent!.root, 'removed-from-team-dialog');
+      expect(dialog.props.title).toBe('You are no longer a member of Second Team');
+      expect(collectText(dialog)).toContain('You are now in Harbour Cafe.');
+      expect(collectText(dialog)).not.toContain('First Team');
     });
   });
 

@@ -2,7 +2,7 @@
  * ROTA — Phase 18a: Team Switcher in Settings Tests
  * Covers:
  * - Settings active-team row: non-tappable (no chevron, no button role) with 1 team; tappable (>= 48dp, chevron-right, accessibilityLabel) with 2+ teams
- * - Modal BottomSheet "Switch team": lists all memberships with StatusBadge role pills and check icon + "Current team" accessibilityLabel on active row
+ * - Modal BottomSheet "Switch team": lists all memberships with StatusBadge role pills and selected fill + "Current team" accessibilityLabel on active row (no check tick)
  * - Opens with fresh GET /api/v1/me refetch (staleTime: 0), showing cached teams immediately during background refresh and Skeleton when empty + loading
  * - Error handling: 401 UNAUTHENTICATED quiet; inline Alert with cached teams (keeping list usable); EmptyState + Retry when uncached
  * - Selecting another team calls resolveActiveMembership, updates authStore activeTeamId, closes sheet, stays on Settings, shows snackbar; tapping active team only closes sheet
@@ -16,10 +16,15 @@ import renderer, { act } from 'react-test-renderer';
 import { ThemeProvider } from '../src/theme';
 import { darkColors, lightColors } from '../src/theme/colors';
 import { Icon } from '../src/components/core/Icon';
+import { RemovedNoticeHost } from '../src/components/rota/people/RemovedFromTeamDialog';
 import { TeamSwitcherSheet } from '../src/components/rota/people/TeamSwitcherSheet';
 import { useAuthStore } from '../src/lib/authStore';
 import { queryClient } from '../src/lib/queryClient';
 import { apiClient, ApiError } from '../src/lib/apiClient';
+import {
+  resetRemovedNoticeStore,
+  useRemovedNoticeStore,
+} from '../src/lib/removedNoticeStore';
 import { clearToast } from '../src/lib/toastStore';
 import * as teamsModule from '../src/lib/teams';
 import {
@@ -237,6 +242,7 @@ describe('Phase 18a: Team Switcher in Settings', () => {
     jest.clearAllMocks();
     queryClient.clear();
     clearToast();
+    resetRemovedNoticeStore();
     mockSecureStorage.clear();
     useAuthStore.setState({
       status: 'signedOut',
@@ -256,6 +262,7 @@ describe('Phase 18a: Team Switcher in Settings', () => {
     }
     queryClient.clear();
     clearToast();
+    resetRemovedNoticeStore();
     jest.restoreAllMocks();
   });
 
@@ -327,7 +334,7 @@ describe('Phase 18a: Team Switcher in Settings', () => {
   });
 
   describe('Switch team sheet listing, fresh /me refetch & loading states', () => {
-    it('lists every team with role pills, marks the active team with check icon and accessibilityLabel, and forces a fresh /me refetch while showing cached list', async () => {
+    it('lists every team with role pills, marks the active team with selected fill, accessibilityState.selected, and accessibilityLabel (no check tick), and forces a fresh /me refetch while showing cached list', async () => {
       setSignedIn('u_user_1', 'alex.multi@example.com', 'team_a');
 
       let meCalls = 0;
@@ -392,10 +399,20 @@ describe('Phase 18a: Team Switcher in Settings', () => {
       const rowC = findHostNode(activeComponent!.root, 'switch-team-row-team_c');
 
       expect(rowA.props.accessibilityLabel).toBe('Current team');
+      expect(rowA.props.accessibilityState).toEqual({ selected: true });
       expect(rowB.props.accessibilityLabel).toBeUndefined();
+      expect(rowB.props.accessibilityState).toEqual({ selected: false });
       expect(rowC.props.accessibilityLabel).toBeUndefined();
+      expect(rowC.props.accessibilityState).toEqual({ selected: false });
 
-      expect(rowA.findAllByType(Icon).filter((i) => i.props.name === 'check')).toHaveLength(1);
+      const rowAStyle = StyleSheet.flatten(
+        typeof rowA.props.style === 'function'
+          ? rowA.props.style({ pressed: false })
+          : rowA.props.style,
+      );
+      expect(rowAStyle.backgroundColor).toBe(lightColors.secondaryContainer);
+
+      expect(rowA.findAllByType(Icon).filter((i) => i.props.name === 'check')).toHaveLength(0);
       expect(rowB.findAllByType(Icon).filter((i) => i.props.name === 'check')).toHaveLength(0);
       expect(rowC.findAllByType(Icon).filter((i) => i.props.name === 'check')).toHaveLength(0);
 
@@ -884,10 +901,10 @@ describe('Phase 18a: Team Switcher in Settings', () => {
 
       await act(async () => {
         activeComponent = renderWithTheme(
-          <>
+          <RemovedNoticeHost>
             <TeamScreen />
             <SettingsScreen />
-          </>,
+          </RemovedNoticeHost>,
         );
       });
       await settle();
@@ -907,6 +924,67 @@ describe('Phase 18a: Team Switcher in Settings', () => {
       await settle();
 
       expect(isModalOpen(activeComponent!.root, 'cancel-invite-dialog')).toBe(false);
+    });
+
+    it('detects removal when Settings /me refreshes without the active team, closes switcher, switches to remaining team, and keeps Dialog open across Team view until Continue', async () => {
+      setSignedIn('u_user_1', 'alex.multi@example.com', 'team_b');
+
+      let removedFromB = false;
+      jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint) => {
+        if (endpoint === '/api/v1/me') {
+          return buildMe(
+            'u_user_1',
+            'alex.multi@example.com',
+            removedFromB ? [membershipOwnerA] : [membershipOwnerA, membershipStaffB],
+          );
+        }
+        if (endpoint === '/api/v1/teams/team_b/members') return teamBMembers;
+        if (endpoint === '/api/v1/teams/team_a/members') return teamAMembers;
+        if (endpoint === '/api/v1/teams/team_a/invites') return teamAInvites;
+        throw new Error(`Unexpected GET ${endpoint}`);
+      });
+
+      await act(async () => {
+        activeComponent = renderWithTheme(
+          <RemovedNoticeHost>
+            <TeamScreen />
+            <SettingsScreen />
+          </RemovedNoticeHost>,
+        );
+      });
+      await settle();
+
+      expect(useRemovedNoticeStore.getState().confirmedTeam?.teamId).toBe('team_b');
+
+      // Owner of Team B removes user while user goes to Settings and opens Switch team.
+      removedFromB = true;
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'settings-switch-team-row').props.onPress();
+      });
+      await settle(4);
+
+      // Switcher yields cleanly, activeTeamId switches to Harbour Bistro, queries for Team B are cleared,
+      // and the persistent Dialog shows with exact copy across the TeamScreenContent remount.
+      expect(isModalOpen(activeComponent!.root, 'switch-team-sheet')).toBe(false);
+      expect(useAuthStore.getState().activeTeamId).toBe('team_a');
+      expect(
+        queryClient.getQueryData(teamsModule.teamQueryKeys.members('team_b')),
+      ).toBeUndefined();
+      expect(isModalOpen(activeComponent!.root, 'removed-from-team-dialog')).toBe(true);
+      const dialog = findTestNode(activeComponent!.root, 'removed-from-team-dialog');
+      expect(dialog.props.title).toBe('You are no longer a member of Oakridge Bakery');
+      expect(collectText(dialog)).toContain('You are now in Harbour Bistro.');
+      expect(collectText(dialog)).toContain('Continue');
+
+      // Tap Continue -> notice clears permanently and Team A remains visible.
+      await act(async () => {
+        findTestNode(activeComponent!.root, 'removed-from-team-dialog-confirm').props.onPress();
+      });
+      await settle(2);
+
+      expect(isModalOpen(activeComponent!.root, 'removed-from-team-dialog')).toBe(false);
+      expect(useRemovedNoticeStore.getState().notice).toBeNull();
+      expect(findTestNode(activeComponent!.root, 'team-invite-member-button')).toBeDefined();
     });
   });
 
