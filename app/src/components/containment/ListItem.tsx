@@ -33,6 +33,7 @@ export interface ListItemProps {
   headlineNumberOfLines?: number;
   supportingNumberOfLines?: number;
   style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
   testID?: string;
 }
 
@@ -53,6 +54,7 @@ export function ListItem({
   headlineNumberOfLines,
   supportingNumberOfLines,
   style,
+  accessibilityLabel,
   testID,
 }: ListItemProps): React.ReactElement {
   const { theme } = useTheme();
@@ -171,6 +173,7 @@ export function ListItem({
       <Pressable
         testID={testID}
         accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
         onPress={handlePress}
         style={({ pressed }) => [
           rowStyle,

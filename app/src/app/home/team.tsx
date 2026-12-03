@@ -1,12 +1,14 @@
 /**
- * ROTA — Team Tab Screen (Phase 15)
+ * ROTA — Team Tab Screen (Phase 15 & Phase 17b)
  * Displays the active team header and sorted team roster ("Members") for every role.
- * Owner also gets "Invite member" (InviteSheet), "Pending invites", and "Cancel invite" (Dialog).
+ * Owner also gets "Invite member" (InviteSheet), "Manage member" (ManageMemberSheet + Remove Dialog),
+ * "Pending invites", and "Cancel invite" (Dialog).
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import * as ExpoRouter from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useTheme } from '../../theme';
 import { Screen } from '../../components/layout/Screen';
 import { TopAppBar } from '../../components/navigation/TopAppBar';
@@ -18,27 +20,43 @@ import { Snackbar } from '../../components/feedback/Snackbar';
 import { Divider, ListItem } from '../../components/containment/ListItem';
 import { Dialog } from '../../components/overlays/Dialog';
 import { InviteSheet } from '../../components/rota/people/InviteSheet';
+import { ManageMemberSheet } from '../../components/rota/people/ManageMemberSheet';
 import {
   StatusBadge,
   type StatusBadgeStatus,
 } from '../../components/rota/scheduling/StatusBadge';
 import { Splash } from '../../components/brand/Splash';
+import { ApiError } from '../../lib/apiClient';
 import { useAuthStore } from '../../lib/authStore';
 import { useTeamRouteSync } from '../../lib/useTeamRouteSync';
 import { mapInviteError } from '../../lib/inviteErrors';
-import { clearToast, useToastStore } from '../../lib/toastStore';
+import { mapMemberManageError } from '../../lib/memberErrors';
+import { clearToast, showToast, useToastStore } from '../../lib/toastStore';
 import { queryClient } from '../../lib/queryClient';
 import {
   ME_QUERY_KEY,
+  fetchMe,
   formatInviteExpiryDate,
+  resolveActiveMembership,
   sortTeamMembers,
+  teamQueryKeys,
   useCreateInviteMutation,
+  useRemoveMemberMutation,
   useRevokeInviteMutation,
   useTeamInvitesQuery,
   useTeamMembersQuery,
+  useUpdateMemberRoleMutation,
+  type MeData,
   type PendingInvite,
+  type TeamMember,
   type TeamRole,
 } from '../../lib/teams';
+
+const noopFocusEffect: typeof ExpoRouter.useFocusEffect = () => {};
+const useTeamFocusEffect =
+  typeof ExpoRouter.useFocusEffect === 'function'
+    ? ExpoRouter.useFocusEffect
+    : noopFocusEffect;
 
 function roleToBadgeStatus(role: TeamRole): StatusBadgeStatus {
   if (role === 'OWNER') return 'owner';
@@ -50,6 +68,7 @@ export default function TeamScreen(): React.ReactElement {
   const router = useRouter();
   const { theme } = useTheme();
   const currentUserId = useAuthStore((s) => s.user?.id);
+  const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
 
   const {
     meData,
@@ -67,14 +86,23 @@ export default function TeamScreen(): React.ReactElement {
   const invitesQuery = useTeamInvitesQuery(teamId, isOwner);
   const createInviteMutation = useCreateInviteMutation(teamId);
   const revokeInviteMutation = useRevokeInviteMutation(teamId);
+  const updateMemberRoleMutation = useUpdateMemberRoleMutation(teamId);
+  const removeMemberMutation = useRemoveMemberMutation(teamId);
 
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const [inviteSheetOpen, setInviteSheetOpen] = useState(false);
+  const [manageTarget, setManageTarget] = useState<TeamMember | null>(null);
+  const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [isRemovingMember, setIsRemovingMember] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<PendingInvite | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
   const isCancellingRef = useRef(false);
+  const isRemovingMemberRef = useRef(false);
+  const handledNotFoundRef = useRef<string | null>(null);
+  const isCheckingTeamRemovalRef = useRef(false);
   const queuedToast = useToastStore((s) => s.message);
   const visibleSnackbarMessage = snackbarMessage ?? queuedToast;
 
@@ -179,6 +207,181 @@ export default function TeamScreen(): React.ReactElement {
     invitesQuery,
     pendingInvites.length,
     handleRefreshMeAndRoute,
+  ]);
+
+  const refetchRosterOnFocusRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    refetchRosterOnFocusRef.current = () => {
+      if (teamId && membersQuery.isFetched && !membersQuery.isFetching) {
+        void membersQuery.refetch();
+      }
+    };
+  }, [teamId, membersQuery]);
+
+  useTeamFocusEffect(
+    useCallback(() => {
+      refetchRosterOnFocusRef.current();
+    }, []),
+  );
+
+  const membersNotFound =
+    Boolean(teamId) &&
+    membersQuery.isError &&
+    membersQuery.error instanceof ApiError &&
+    membersQuery.error.status === 404;
+  const invitesNotFound =
+    Boolean(teamId) &&
+    isOwner &&
+    invitesQuery.isError &&
+    invitesQuery.error instanceof ApiError &&
+    invitesQuery.error.status === 404;
+
+  const notFoundKey = membersNotFound
+    ? `members:${teamId}:${membersQuery.errorUpdatedAt}`
+    : invitesNotFound
+      ? `invites:${teamId}:${invitesQuery.errorUpdatedAt}`
+      : null;
+
+  useEffect(() => {
+    if (!teamId || !notFoundKey) {
+      return;
+    }
+    if (handledNotFoundRef.current === notFoundKey || isCheckingTeamRemovalRef.current) {
+      return;
+    }
+
+    handledNotFoundRef.current = notFoundKey;
+    isCheckingTeamRemovalRef.current = true;
+    const removedTeamId = teamId;
+    const cachedMe = queryClient.getQueryData<MeData>(ME_QUERY_KEY);
+    const cachedTeamName =
+      cachedMe?.memberships.find((m) => m.teamId === removedTeamId)?.team.name ??
+      activeMembership?.team.name ??
+      'this team';
+
+    void (async () => {
+      try {
+        const freshMe = await queryClient.fetchQuery({
+          queryKey: ME_QUERY_KEY,
+          queryFn: fetchMe,
+          staleTime: 0,
+        });
+        const stillInTeam = freshMe.memberships.some((m) => m.teamId === removedTeamId);
+        if (stillInTeam) {
+          return;
+        }
+
+        setInviteSheetOpen(false);
+        setCancelTarget(null);
+        setCancelError(null);
+        setManageTarget(null);
+        setRemoveConfirmOpen(false);
+        setRemoveError(null);
+        setSnackbarMessage(null);
+
+        queryClient.removeQueries({ queryKey: teamQueryKeys.members(removedTeamId) });
+        queryClient.removeQueries({ queryKey: teamQueryKeys.invites(removedTeamId) });
+        setActiveTeamId(null);
+        showToast(`You are no longer a member of ${cachedTeamName}.`);
+
+        const nextMembership = resolveActiveMembership(freshMe, null);
+        if (nextMembership) {
+          setActiveTeamId(nextMembership.teamId);
+          router.replace('/home/team' as Href);
+        } else {
+          router.replace('/create-team' as Href);
+        }
+      } catch {
+        // Ignore /me verification failure; existing query error UI or 401 handler remains active.
+      } finally {
+        isCheckingTeamRemovalRef.current = false;
+      }
+    })();
+  }, [teamId, notFoundKey, activeMembership, setActiveTeamId, router]);
+
+  const handleOpenManageMember = useCallback((member: TeamMember) => {
+    setRemoveConfirmOpen(false);
+    setRemoveError(null);
+    setManageTarget(member);
+  }, []);
+
+  const handleCloseManageMember = useCallback(() => {
+    if (isRemovingMemberRef.current || isRemovingMember) {
+      return;
+    }
+    setRemoveConfirmOpen(false);
+    setRemoveError(null);
+    setManageTarget(null);
+  }, [isRemovingMember]);
+
+  const handleRoleSaved = useCallback(async () => {
+    setRemoveConfirmOpen(false);
+    setRemoveError(null);
+    setManageTarget(null);
+    setSnackbarMessage('Role updated.');
+    if (teamId) {
+      await membersQuery.refetch();
+    }
+  }, [teamId, membersQuery]);
+
+  const handleCloseMemberSheetWithSnackbar = useCallback(
+    async (message: string) => {
+      setRemoveConfirmOpen(false);
+      setRemoveError(null);
+      setManageTarget(null);
+      setSnackbarMessage(message);
+      if (teamId) {
+        await membersQuery.refetch();
+      }
+    },
+    [teamId, membersQuery],
+  );
+
+  const handleConfirmRemoveMember = useCallback(async () => {
+    const target = manageTarget;
+    if (!target || isRemovingMemberRef.current || isRemovingMember) {
+      return;
+    }
+
+    isRemovingMemberRef.current = true;
+    setIsRemovingMember(true);
+    setRemoveError(null);
+
+    try {
+      await removeMemberMutation.mutateAsync(target.userId);
+      setRemoveConfirmOpen(false);
+      setRemoveError(null);
+      setManageTarget(null);
+      setSnackbarMessage(`${target.user.email} removed.`);
+      if (teamId) {
+        await membersQuery.refetch();
+        if (isOwner) {
+          await invitesQuery.refetch();
+        }
+      }
+    } catch (err: unknown) {
+      const outcome = mapMemberManageError(err, 'remove');
+      if (outcome.action === 'quiet') {
+        return;
+      }
+      if (outcome.action === 'close_refresh_snackbar') {
+        await handleCloseMemberSheetWithSnackbar(outcome.message);
+        return;
+      }
+      setRemoveError(outcome.message);
+    } finally {
+      setIsRemovingMember(false);
+      isRemovingMemberRef.current = false;
+    }
+  }, [
+    manageTarget,
+    isRemovingMember,
+    removeMemberMutation,
+    teamId,
+    membersQuery,
+    isOwner,
+    invitesQuery,
+    handleCloseMemberSheetWithSnackbar,
   ]);
 
   if (hasNoTeams) {
@@ -310,6 +513,7 @@ export default function TeamScreen(): React.ReactElement {
                 ) : (
                   sortedMembers.map((member, index) => {
                     const isSelf = Boolean(currentUserId && member.userId === currentUserId);
+                    const canManageMember = isOwner && !isSelf && member.role !== 'OWNER';
                     return (
                       <React.Fragment key={member.id}>
                         {index > 0 ? <Divider /> : null}
@@ -317,6 +521,15 @@ export default function TeamScreen(): React.ReactElement {
                           testID={`member-row-${member.userId}`}
                           headline={member.user.email}
                           lines={1}
+                          onPress={
+                            canManageMember
+                              ? () => handleOpenManageMember(member)
+                              : undefined
+                          }
+                          accessibilityLabel={
+                            canManageMember ? `Manage member ${member.user.email}` : undefined
+                          }
+                          trailingIcon={canManageMember ? 'chevron-right' : undefined}
                           trailing={
                             <View style={styles.badges}>
                               {isSelf ? (
@@ -493,6 +706,63 @@ export default function TeamScreen(): React.ReactElement {
         onSuccess={handleInviteSuccess}
         onRefetchMe={handleRefreshMeAndRoute}
       />
+
+      <ManageMemberSheet
+        open={Boolean(manageTarget)}
+        member={manageTarget}
+        removing={isRemovingMember}
+        onClose={handleCloseManageMember}
+        onSubmitRoleChange={(userId, role) =>
+          updateMemberRoleMutation.mutateAsync({ userId, role })
+        }
+        onRoleSaved={handleRoleSaved}
+        onCloseWithSnackbar={handleCloseMemberSheetWithSnackbar}
+        onRequestRemove={() => {
+          setRemoveError(null);
+          setRemoveConfirmOpen(true);
+        }}
+      />
+
+      <Dialog
+        testID="remove-member-dialog"
+        open={Boolean(manageTarget) && removeConfirmOpen}
+        onClose={() => {
+          if (isRemovingMemberRef.current || isRemovingMember) return;
+          setRemoveConfirmOpen(false);
+          setRemoveError(null);
+        }}
+        title={`Remove ${manageTarget?.user.email ?? 'member'}?`}
+        dismissLabel="Keep member"
+        onDismiss={() => {
+          if (isRemovingMemberRef.current || isRemovingMember) return;
+          setRemoveConfirmOpen(false);
+          setRemoveError(null);
+        }}
+        confirmLabel="Remove"
+        destructive
+        confirmLoading={isRemovingMember}
+        onConfirm={handleConfirmRemoveMember}
+      >
+        <View style={styles.dialogBody}>
+          {removeError ? (
+            <Alert
+              testID="remove-member-error"
+              tone="error"
+              title={removeError}
+            />
+          ) : null}
+          <Text
+            style={{
+              fontFamily: theme.typography.bodyMedium.fontFamily,
+              fontSize: theme.typography.bodyMedium.fontSize,
+              lineHeight: theme.typography.bodyMedium.lineHeight,
+              color: theme.colors.onSurfaceVariant,
+            }}
+          >
+            {`This member will lose access to ${teamName}. They can be invited again.`}
+          </Text>
+        </View>
+      </Dialog>
 
       <Dialog
         testID="cancel-invite-dialog"

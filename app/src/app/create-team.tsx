@@ -15,8 +15,10 @@ import { TextField } from '../components/inputs/TextField';
 import { SelectField } from '../components/inputs/SelectField';
 import { Button } from '../components/actions/Button';
 import { Alert } from '../components/feedback/Alert';
+import { Snackbar } from '../components/feedback/Snackbar';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
+import { clearToast, useToastStore } from '../lib/toastStore';
 import {
   isPendingInviteExpired,
   usePendingInviteStore,
@@ -35,6 +37,7 @@ export default function CreateTeamScreen() {
   const { theme } = useTheme();
   const insets = useScreenInsets();
   const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
+  const queuedToast = useToastStore((s) => s.message);
   const pendingToken = usePendingInviteStore((s) => s.token);
   const pendingSavedAt = usePendingInviteStore((s) => s.savedAt);
   const pendingHydrated = usePendingInviteStore((s) => s.hydrated);
@@ -158,16 +161,17 @@ export default function CreateTeamScreen() {
   };
 
   return (
-    <KeyboardAwareScreen
-      baseBottomPadding={40}
-      contentContainerStyle={[
-        styles.container,
-        {
-          paddingHorizontal: theme.spacing.screenPadding,
-          paddingTop: (insets.top ?? 0) + TOP_APP_BAR_HEIGHT + 16,
-        },
-      ]}
-    >
+    <View style={styles.root}>
+      <KeyboardAwareScreen
+        baseBottomPadding={40}
+        contentContainerStyle={[
+          styles.container,
+          {
+            paddingHorizontal: theme.spacing.screenPadding,
+            paddingTop: (insets.top ?? 0) + TOP_APP_BAR_HEIGHT + 16,
+          },
+        ]}
+      >
       <View style={styles.header}>
         <Text
           style={[
@@ -250,11 +254,35 @@ export default function CreateTeamScreen() {
           Create team
         </Button>
       </View>
-    </KeyboardAwareScreen>
+      </KeyboardAwareScreen>
+
+      {queuedToast ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.snackbarWrap,
+            {
+              paddingHorizontal: theme.spacing.screenPadding,
+              bottom: theme.spacing.space16,
+            },
+          ]}
+        >
+          <Snackbar
+            testID="create-team-snackbar"
+            open
+            message={queuedToast}
+            onClose={clearToast}
+          />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   container: {
     paddingBottom: 40,
   },
@@ -278,5 +306,11 @@ const styles = StyleSheet.create({
   },
   button: {
     marginTop: 8,
+  },
+  snackbarWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
   },
 });
