@@ -47,7 +47,7 @@ export function ListItem({
   trailingIcon,
   onPress,
   onClick,
-  selected = false,
+  selected,
   disabled = false,
   lines,
   divider = false,
@@ -58,6 +58,7 @@ export function ListItem({
   testID,
 }: ListItemProps): React.ReactElement {
   const { theme } = useTheme();
+  const isSelected = Boolean(selected);
   const handlePress = onPress ?? onClick;
   const interactive = Boolean(handlePress) && !disabled;
 
@@ -160,7 +161,7 @@ export function ListItem({
       paddingVertical: lineCount === 3 ? 12 : 10,
       paddingHorizontal: theme.spacing.space16,
       gap: theme.spacing.space16,
-      backgroundColor: selected ? theme.colors.secondaryContainer : 'transparent',
+      backgroundColor: isSelected ? theme.colors.secondaryContainer : 'transparent',
       borderBottomWidth: divider ? 1 : 0,
       borderBottomColor: theme.colors.outlineVariant,
       opacity: disabled ? 0.38 : 1,
@@ -168,12 +169,21 @@ export function ListItem({
     style,
   ];
 
+  const rowAccessibilityState =
+    selected !== undefined || disabled
+      ? {
+          ...(selected !== undefined ? { selected: isSelected } : {}),
+          ...(disabled ? { disabled: true } : {}),
+        }
+      : undefined;
+
   if (interactive) {
     return (
       <Pressable
         testID={testID}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
+        accessibilityState={rowAccessibilityState}
         onPress={handlePress}
         style={({ pressed }) => [
           rowStyle,
@@ -186,7 +196,11 @@ export function ListItem({
   }
 
   return (
-    <View testID={testID} style={rowStyle}>
+    <View
+      testID={testID}
+      accessibilityState={rowAccessibilityState}
+      style={rowStyle}
+    >
       {content}
     </View>
   );

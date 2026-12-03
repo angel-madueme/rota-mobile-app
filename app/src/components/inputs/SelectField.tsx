@@ -363,14 +363,6 @@ export function SelectField({
                     >
                       {item.label}
                     </Text>
-                    {isSelected && (
-                      <Icon
-                        name="check"
-                        size={20}
-                        color={theme.colors.onSecondaryContainer}
-                        testID={testID ? `${testID}-check-${item.value}` : undefined}
-                      />
-                    )}
                   </Pressable>
                 );
               })

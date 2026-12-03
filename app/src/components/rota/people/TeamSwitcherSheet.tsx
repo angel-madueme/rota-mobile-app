@@ -148,7 +148,6 @@ export function TeamSwitcherSheet({
                         status={mapRoleToBadgeStatus(membership.role)}
                       />
                     }
-                    trailingIcon={isActive ? 'check' : undefined}
                   />
                 </React.Fragment>
               );
