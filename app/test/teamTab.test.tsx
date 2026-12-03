@@ -639,7 +639,7 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
         await activeComponent!.root.findByProps({ testID: 'invite-send-button' }).props.onPress();
       });
       expect(collectText(activeComponent!.toJSON())).toContain(
-        'Your team is full. Cancel an invite to make room.',
+        'Your team is full. Cancel an invite or remove a member to make room.',
       );
 
       // 3. 429 -> Retry-After formatted message
@@ -714,7 +714,9 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
       await act(async () => {
         await activeComponent!.root.findByProps({ testID: 'invite-send-button' }).props.onPress();
       });
-      expect(collectText(activeComponent!.toJSON())).toContain('Your team is full.');
+      expect(collectText(activeComponent!.toJSON())).toContain(
+        'Your team is full. Remove a member to make room.',
+      );
       expect(collectText(activeComponent!.toJSON())).not.toContain('Cancel an invite to make room.');
 
       // 9. 404 -> closes sheet, refetches /me, routes to /create-team when empty
