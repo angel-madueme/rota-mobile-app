@@ -49,6 +49,7 @@ import {
   type MeData,
   type PendingInvite,
   type TeamMember,
+  type TeamMembership,
   type TeamRole,
 } from '../../lib/teams';
 
@@ -64,12 +65,17 @@ function roleToBadgeStatus(role: TeamRole): StatusBadgeStatus {
   return 'staff';
 }
 
-export default function TeamScreen(): React.ReactElement {
-  const router = useRouter();
-  const { theme } = useTheme();
-  const currentUserId = useAuthStore((s) => s.user?.id);
-  const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
+interface TeamScreenContentProps {
+  meData: MeData | undefined;
+  meLoading: boolean;
+  meError: boolean;
+  refetchMe: ReturnType<typeof useTeamRouteSync>['refetch'];
+  activeMembership: TeamMembership | undefined;
+  hasNoTeams: boolean;
+}
 
+export default function TeamScreen(): React.ReactElement {
+  const teamSwitchEpoch = useAuthStore((s) => s.teamSwitchEpoch);
   const {
     meData,
     isLoading: meLoading,
@@ -78,6 +84,35 @@ export default function TeamScreen(): React.ReactElement {
     activeMembership,
     hasNoTeams,
   } = useTeamRouteSync();
+
+  const teamId = activeMembership?.teamId ?? null;
+  const contentKey = teamId ? `${teamId}:${teamSwitchEpoch}` : 'initial';
+
+  return (
+    <TeamScreenContent
+      key={contentKey}
+      meData={meData}
+      meLoading={meLoading}
+      meError={meError}
+      refetchMe={refetchMe}
+      activeMembership={activeMembership}
+      hasNoTeams={hasNoTeams}
+    />
+  );
+}
+
+function TeamScreenContent({
+  meData,
+  meLoading,
+  meError,
+  refetchMe,
+  activeMembership,
+  hasNoTeams,
+}: TeamScreenContentProps): React.ReactElement {
+  const router = useRouter();
+  const { theme } = useTheme();
+  const currentUserId = useAuthStore((s) => s.user?.id);
+  const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
 
   const teamId = activeMembership?.teamId ?? null;
   const isOwner = activeMembership?.role === 'OWNER';
