@@ -94,6 +94,27 @@ export interface RevokeInviteResponse {
   revoked: true;
 }
 
+export interface UpdateMemberRoleInput {
+  userId: string;
+  role: InviteRole;
+}
+
+export interface UpdateMemberRoleResponse {
+  membership: {
+    id: string;
+    teamId: string;
+    userId: string;
+    role: InviteRole;
+    createdAt: string;
+  };
+}
+
+export interface RemoveMemberResponse {
+  id: string;
+  userId: string;
+  removed: true;
+}
+
 export interface AcceptInviteResponse {
   membership: {
     id: string;
@@ -285,6 +306,58 @@ export function useRevokeInviteMutation(teamId: string | null | undefined) {
           await queryClient.invalidateQueries({
             queryKey: teamQueryKeys.invites(teamId),
           });
+        }
+      },
+    },
+    queryClient,
+  );
+}
+
+export function useUpdateMemberRoleMutation(teamId: string | null | undefined) {
+  return useMutation<UpdateMemberRoleResponse, unknown, UpdateMemberRoleInput>(
+    {
+      mutationFn: async ({ userId, role }) => {
+        if (!teamId) {
+          throw new Error('Active team is required to update a member role');
+        }
+        return apiClient.patch<UpdateMemberRoleResponse>(
+          `/api/v1/teams/${teamId}/members/${userId}`,
+          { role },
+        );
+      },
+      onSuccess: async () => {
+        if (teamId) {
+          await queryClient.invalidateQueries({
+            queryKey: teamQueryKeys.members(teamId),
+          });
+        }
+      },
+    },
+    queryClient,
+  );
+}
+
+export function useRemoveMemberMutation(teamId: string | null | undefined) {
+  return useMutation<RemoveMemberResponse, unknown, string>(
+    {
+      mutationFn: async (userId) => {
+        if (!teamId) {
+          throw new Error('Active team is required to remove a member');
+        }
+        return apiClient.delete<RemoveMemberResponse>(
+          `/api/v1/teams/${teamId}/members/${userId}`,
+        );
+      },
+      onSuccess: async () => {
+        if (teamId) {
+          await Promise.all([
+            queryClient.invalidateQueries({
+              queryKey: teamQueryKeys.members(teamId),
+            }),
+            queryClient.invalidateQueries({
+              queryKey: teamQueryKeys.invites(teamId),
+            }),
+          ]);
         }
       },
     },

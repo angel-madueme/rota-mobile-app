@@ -44,8 +44,8 @@ export function mapInviteError(
       return {
         action: 'show',
         message: options.hasPendingInvites
-          ? 'Your team is full. Cancel an invite to make room.'
-          : 'Your team is full.',
+          ? 'Your team is full. Cancel an invite or remove a member to make room.'
+          : 'Your team is full. Remove a member to make room.',
       };
     }
     if (err.status === 429) {

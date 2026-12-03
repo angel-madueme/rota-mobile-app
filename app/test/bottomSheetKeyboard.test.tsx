@@ -352,7 +352,7 @@ describe('BottomSheet Keyboard Handling, Error Position & SegmentedButton Look',
       });
       expect(errorAlert).toBeDefined();
       expect(errorAlert.props.title).toBe(
-        'Your team is full. Cancel an invite to make room.',
+        'Your team is full. Cancel an invite or remove a member to make room.',
       );
 
       // Send invite button stays pinned in footer outside ScrollView
