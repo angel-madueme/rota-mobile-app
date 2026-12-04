@@ -27,6 +27,7 @@ import {
   type TeamMembership,
 } from '../../lib/teams';
 import { useTeamRouteSync } from '../../lib/useTeamRouteSync';
+import { useSignOut } from '../../lib/useSignOut';
 import { isSpikesEnabled } from '../../config/env';
 
 export default function SettingsScreen() {
@@ -34,11 +35,8 @@ export default function SettingsScreen() {
   const { theme } = useTheme();
   const user = useAuthStore((s) => s.user);
   const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
-  const logout = useAuthStore((s) => s.logout);
-  const logoutAll = useAuthStore((s) => s.logoutAll);
+  const { loggingOut, loggingOutAll, handleLogout, handleLogoutAll } = useSignOut();
 
-  const [loggingOut, setLoggingOut] = useState(false);
-  const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [isRefreshingMe, setIsRefreshingMe] = useState(false);
   const [refreshError, setRefreshError] = useState(false);
@@ -120,26 +118,6 @@ export default function SettingsScreen() {
     },
     [activeMembership?.teamId, meData, setActiveTeamId],
   );
-
-  const handleLogout = async () => {
-    setLoggingOut(true);
-    try {
-      await logout();
-      router.replace('/login');
-    } finally {
-      setLoggingOut(false);
-    }
-  };
-
-  const handleLogoutAll = async () => {
-    setLoggingOutAll(true);
-    try {
-      await logoutAll();
-      router.replace('/login');
-    } finally {
-      setLoggingOutAll(false);
-    }
-  };
 
   // If memberships is confirmed empty, show splash while redirecting to /create-team
   if (hasNoTeams) {

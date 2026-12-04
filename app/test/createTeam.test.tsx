@@ -14,6 +14,9 @@ import React from 'react';
 import { StyleSheet, ScrollView, Keyboard } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { useAuthStore } from '../src/lib/authStore';
+import { usePendingInviteStore } from '../src/lib/pendingInviteStore';
+import { useRemovedNoticeStore } from '../src/lib/removedNoticeStore';
+import { secureStore } from '../src/lib/secureStore';
 import { queryClient } from '../src/lib/queryClient';
 import { apiClient, ApiError } from '../src/lib/apiClient';
 import { ThemeProvider } from '../src/theme';
@@ -79,6 +82,8 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
     jest.clearAllMocks();
     mockSecureStorage.clear();
     queryClient.clear();
+    useRemovedNoticeStore.getState().resetAll();
+    usePendingInviteStore.setState({ token: null, savedAt: null, hydrated: true });
 
     jest.spyOn(apiClient, 'get').mockResolvedValue({
       user: { id: 'usr_owner_123', email: 'owner@example.com', emailVerifiedAt: null, createdAt: '' },
@@ -1175,6 +1180,111 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       const flattened = StyleSheet.flatten(rawStyle);
 
       expect(flattened.minHeight).toBeGreaterThanOrEqual(48);
+    });
+  });
+
+  describe('8. Helper Text & Sign Out Flow on Create Team (Phase 18b)', () => {
+    it('shows invite helper text and a text Sign out button below Create team', async () => {
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const helper = activeComponent!.root.findByProps({ testID: 'create-team-invite-helper' });
+      expect(helper.props.children).toBe(
+        'Waiting for an invite? Open the invite link from your email and you will join that team.',
+      );
+
+      const signOutBtn = activeComponent!.root.findByProps({
+        testID: 'create-team-signout-button',
+      });
+      expect(signOutBtn.props.variant).toBe('text');
+      expect(signOutBtn.props.children).toBe('Sign out');
+    });
+
+    it('tapping Sign out triggers logout, wipes session/pending invite/cache, and navigates to /login', async () => {
+      await secureStore.setRefreshToken('refresh_tok_create_team');
+      await secureStore.setUser({ id: 'usr_owner_123', email: 'owner@example.com' });
+      queryClient.setQueryData(ME_QUERY_KEY, {
+        user: { id: 'usr_owner_123', email: 'owner@example.com', emailVerifiedAt: '2026-12-01T00:00:00Z', createdAt: '' },
+        memberships: [],
+      });
+
+      const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValue({});
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const signOutBtn = activeComponent!.root.findByProps({
+        testID: 'create-team-signout-button',
+      });
+
+      await act(async () => {
+        await signOutBtn.props.onPress();
+      });
+
+      expect(postSpy).toHaveBeenCalledWith(
+        '/api/v1/auth/logout',
+        {},
+        expect.objectContaining({
+          skipAuth: true,
+          headers: { Authorization: 'Bearer valid_access_token' },
+        }),
+      );
+      expect(useAuthStore.getState().status).toBe('signedOut');
+      expect(useAuthStore.getState().accessToken).toBeNull();
+      expect(useAuthStore.getState().user).toBeNull();
+      expect(await secureStore.getRefreshToken()).toBeNull();
+      expect(await secureStore.getUser()).toBeNull();
+      expect(usePendingInviteStore.getState().token).toBeNull();
+      expect(queryClient.getQueryData(ME_QUERY_KEY)).toBeUndefined();
+      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
+    });
+
+    it('renders RemovedFromTeamDialog cleanly alongside the helper text and Sign out button', async () => {
+      useRemovedNoticeStore.getState().showNotice({
+        removedTeamName: 'Harbour Cafe',
+        nextTeamName: null,
+      });
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <CreateTeamScreen />
+          </ThemeProvider>,
+        );
+      });
+
+      const dialog = activeComponent!.root.findByProps({ testID: 'removed-from-team-dialog' });
+      expect(dialog.props.open).toBe(true);
+      expect(dialog.props.title).toBe('You are no longer a member of Harbour Cafe');
+
+      expect(
+        activeComponent!.root.findByProps({ testID: 'create-team-invite-helper' }),
+      ).toBeDefined();
+      expect(
+        activeComponent!.root.findByProps({ testID: 'create-team-signout-button' }),
+      ).toBeDefined();
+
+      // Dismissing the dialog leaves Sign out interactive
+      const confirmBtn = activeComponent!.root.findByProps({
+        testID: 'removed-from-team-dialog-confirm',
+      });
+      await act(async () => {
+        confirmBtn.props.onPress();
+      });
+      expect(useRemovedNoticeStore.getState().notice).toBeNull();
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'removed-from-team-dialog' }),
+      ).toHaveLength(0);
     });
   });
 });
