@@ -500,13 +500,20 @@ describe('BottomSheet Keyboard Handling, Error Position & SegmentedButton Look',
     expect(mgrStyle.backgroundColor).toBe(lightColors.surface);
     expect(mgrStyle.backgroundColor).toBe(textFieldBoxStyle.backgroundColor);
 
-    // Selected segment preserves tinted fill, >= 48dp touch height, and check icon
+    // Selected segment preserves tinted fill, >= 48dp touch height, accessibilityState.selected, and no check tick
     expect(staffStyle.backgroundColor).toBe(lightColors.secondaryContainer);
     expect(mgrStyle.minHeight).toBeGreaterThanOrEqual(48);
     expect(staffStyle.minHeight).toBeGreaterThanOrEqual(48);
+    const mgrPressable = activeComponent!.root.findByProps({
+      testID: 'role-mgr',
+    });
     const staffPressable = activeComponent!.root.findByProps({
       testID: 'role-staff',
     });
-    expect(staffPressable.findByType(Icon).props.name).toBe('check');
+    expect(mgrPressable.props.accessibilityState.selected).toBe(false);
+    expect(staffPressable.props.accessibilityState.selected).toBe(true);
+    expect(
+      staffPressable.findAllByType(Icon).filter((i) => i.props.name === 'check'),
+    ).toHaveLength(0);
   });
 });

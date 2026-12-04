@@ -58,6 +58,8 @@ Phase 17a shipped the Owner-only server endpoints (`PATCH /api/v1/teams/:teamId/
 
 ### 4. Removed Person's Experience and Focus Refetch
 
+Superseded by 0045 for the notice shown after removal.
+
 - Because the app previously had no focus refetch on the Team tab and no foreground/polling refresh loop, `TeamScreen` adds a focus refetch of the roster (`membersQuery.refetch()`) using a safe `useFocusEffect` wrapper skipped during initial mount loading. No polling or `AppState` foreground listener was added.
 - When either the roster query (`GET /api/v1/teams/:teamId/members`) or the pending invites query (`GET /api/v1/teams/:teamId/invites`) fails with `404 NOT_FOUND` (regardless of whether stale cached data exists), `TeamScreen` captures `{team}` from the cached `/me` membership before refetching `GET /api/v1/me`:
   - If `GET /api/v1/me` no longer includes `teamId`: closes open sheets and dialogs, removes cached `members` and `invites` queries for `teamId`, clears `activeTeamId`, queues `"You are no longer a member of {team}."`, and either switches `activeTeamId` to the next remaining membership (`resolveActiveMembership(freshMe, null)`) on `/home/team` or routes to `/create-team` when zero memberships remain.

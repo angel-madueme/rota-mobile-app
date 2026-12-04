@@ -21,6 +21,7 @@ import {
   KeyboardAwareScreen,
 } from '../src/components';
 import { ThemeProvider } from '../src/theme';
+import { lightColors } from '../src/theme/colors';
 
 describe('Base Components Render Tests', () => {
   describe('Icon Component', () => {
@@ -699,7 +700,7 @@ describe('Base Components Render Tests', () => {
       });
     });
 
-    it('marks only the currently selected value row with selected state and check icon, with >=48dp minHeight and no fixed height', async () => {
+    it('marks only the currently selected value row with selected state and fill (no check tick), with >=48dp minHeight and no fixed height', async () => {
       const options = [
         { value: 'UTC', label: 'UTC (Coordinated Universal Time)' },
         { value: 'Africa/Lagos', label: 'Lagos, Nigeria' },
@@ -737,13 +738,24 @@ describe('Base Components Render Tests', () => {
       expect(component!.root.findAllByProps({ testID: 'selected-select-check-Africa/Lagos' }).length).toBe(0);
       expect(
         component!.root.findAllByProps({ testID: 'selected-select-check-Europe/London' }).length
-      ).toBeGreaterThan(0);
+      ).toBe(0);
+      expect(
+        londonOpt.findAllByType(Icon).filter((icon) => icon.props.name === 'check').length
+      ).toBe(0);
+
+      const utcStyle = StyleSheet.flatten(
+        typeof utcOpt.props.style === 'function'
+          ? utcOpt.props.style({ pressed: false })
+          : utcOpt.props.style
+      );
+      expect(utcStyle.backgroundColor).toBe('transparent');
 
       const rawStyle =
         typeof londonOpt.props.style === 'function'
           ? londonOpt.props.style({ pressed: false })
           : londonOpt.props.style;
       const flattened = StyleSheet.flatten(rawStyle);
+      expect(flattened.backgroundColor).toBe(lightColors.secondaryContainer);
       expect(flattened.minHeight).toBeGreaterThanOrEqual(48);
       expect(flattened.height).toBeUndefined();
 

@@ -4,9 +4,13 @@
  * Enforces empty-membership redirect to /create-team and keeps activeTeamId synced.
  */
 
-import React from 'react';
+import React, { useContext } from 'react';
 import { Tabs, useRouter, type Href } from 'expo-router';
 import { NavigationBar } from '../../components/navigation/NavigationBar';
+import {
+  RemovedNoticeHost,
+  RemovedNoticeHostContext,
+} from '../../components/rota/people/RemovedFromTeamDialog';
 import { Splash } from '../../components/brand/Splash';
 import { useTeamRouteSync } from '../../lib/useTeamRouteSync';
 
@@ -49,36 +53,43 @@ export function HomeTabBar({ state, navigation }: HomeTabBarProps): React.ReactE
 
 export default function HomeTabsLayout(): React.ReactElement {
   const { hasNoTeams } = useTeamRouteSync();
+  const hasParentNoticeHost = useContext(RemovedNoticeHostContext);
 
   if (hasNoTeams) {
-    return <Splash isWaking={false} testID="home-loading-splash" />;
+    return (
+      <RemovedNoticeHost showDialog={!hasParentNoticeHost}>
+        <Splash isWaking={false} testID="home-loading-splash" />
+      </RemovedNoticeHost>
+    );
   }
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-      }}
-      tabBar={(props) => <HomeTabBar state={props.state} />}
-    >
-      <Tabs.Screen
-        name="index"
-        options={{
-          href: null,
+    <RemovedNoticeHost showDialog={!hasParentNoticeHost}>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
         }}
-      />
-      <Tabs.Screen
-        name="team"
-        options={{
-          title: 'Team',
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: 'Settings',
-        }}
-      />
-    </Tabs>
+        tabBar={(props) => <HomeTabBar state={props.state} />}
+      >
+        <Tabs.Screen
+          name="index"
+          options={{
+            href: null,
+          }}
+        />
+        <Tabs.Screen
+          name="team"
+          options={{
+            title: 'Team',
+          }}
+        />
+        <Tabs.Screen
+          name="settings"
+          options={{
+            title: 'Settings',
+          }}
+        />
+      </Tabs>
+    </RemovedNoticeHost>
   );
 }

@@ -5,7 +5,7 @@
  * "Pending invites", and "Cancel invite" (Dialog).
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import * as ExpoRouter from 'expo-router';
 import { useRouter, type Href } from 'expo-router';
@@ -22,6 +22,10 @@ import { Dialog } from '../../components/overlays/Dialog';
 import { InviteSheet } from '../../components/rota/people/InviteSheet';
 import { ManageMemberSheet } from '../../components/rota/people/ManageMemberSheet';
 import {
+  RemovedFromTeamDialog,
+  RemovedNoticeHostContext,
+} from '../../components/rota/people/RemovedFromTeamDialog';
+import {
   StatusBadge,
   type StatusBadgeStatus,
 } from '../../components/rota/scheduling/StatusBadge';
@@ -31,7 +35,11 @@ import { useAuthStore } from '../../lib/authStore';
 import { useTeamRouteSync } from '../../lib/useTeamRouteSync';
 import { mapInviteError } from '../../lib/inviteErrors';
 import { mapMemberManageError } from '../../lib/memberErrors';
-import { clearToast, showToast, useToastStore } from '../../lib/toastStore';
+import {
+  showRemovedFromTeamNotice,
+  useRemovedNoticeStore,
+} from '../../lib/removedNoticeStore';
+import { clearToast, useToastStore } from '../../lib/toastStore';
 import { queryClient } from '../../lib/queryClient';
 import {
   ME_QUERY_KEY,
@@ -49,6 +57,7 @@ import {
   type MeData,
   type PendingInvite,
   type TeamMember,
+  type TeamMembership,
   type TeamRole,
 } from '../../lib/teams';
 
@@ -64,12 +73,18 @@ function roleToBadgeStatus(role: TeamRole): StatusBadgeStatus {
   return 'staff';
 }
 
-export default function TeamScreen(): React.ReactElement {
-  const router = useRouter();
-  const { theme } = useTheme();
-  const currentUserId = useAuthStore((s) => s.user?.id);
-  const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
+interface TeamScreenContentProps {
+  meData: MeData | undefined;
+  meLoading: boolean;
+  meError: boolean;
+  refetchMe: ReturnType<typeof useTeamRouteSync>['refetch'];
+  activeMembership: TeamMembership | undefined;
+  hasNoTeams: boolean;
+}
 
+export default function TeamScreen(): React.ReactElement {
+  const teamSwitchEpoch = useAuthStore((s) => s.teamSwitchEpoch);
+  const hasNoticeHost = useContext(RemovedNoticeHostContext);
   const {
     meData,
     isLoading: meLoading,
@@ -78,6 +93,38 @@ export default function TeamScreen(): React.ReactElement {
     activeMembership,
     hasNoTeams,
   } = useTeamRouteSync();
+
+  const teamId = activeMembership?.teamId ?? null;
+  const contentKey = teamId ? `${teamId}:${teamSwitchEpoch}` : 'initial';
+
+  return (
+    <>
+      <TeamScreenContent
+        key={contentKey}
+        meData={meData}
+        meLoading={meLoading}
+        meError={meError}
+        refetchMe={refetchMe}
+        activeMembership={activeMembership}
+        hasNoTeams={hasNoTeams}
+      />
+      {!hasNoticeHost ? <RemovedFromTeamDialog /> : null}
+    </>
+  );
+}
+
+function TeamScreenContent({
+  meData,
+  meLoading,
+  meError,
+  refetchMe,
+  activeMembership,
+  hasNoTeams,
+}: TeamScreenContentProps): React.ReactElement {
+  const router = useRouter();
+  const { theme } = useTheme();
+  const currentUserId = useAuthStore((s) => s.user?.id);
+  const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
 
   const teamId = activeMembership?.teamId ?? null;
   const isOwner = activeMembership?.role === 'OWNER';
@@ -252,6 +299,7 @@ export default function TeamScreen(): React.ReactElement {
 
     handledNotFoundRef.current = notFoundKey;
     isCheckingTeamRemovalRef.current = true;
+    useRemovedNoticeStore.getState().setTeam404CheckInFlight(true);
     const removedTeamId = teamId;
     const cachedMe = queryClient.getQueryData<MeData>(ME_QUERY_KEY);
     const cachedTeamName =
@@ -271,6 +319,7 @@ export default function TeamScreen(): React.ReactElement {
           return;
         }
 
+        useRemovedNoticeStore.getState().clearConfirmedTeamIfId(removedTeamId);
         setInviteSheetOpen(false);
         setCancelTarget(null);
         setCancelError(null);
@@ -282,7 +331,6 @@ export default function TeamScreen(): React.ReactElement {
         queryClient.removeQueries({ queryKey: teamQueryKeys.members(removedTeamId) });
         queryClient.removeQueries({ queryKey: teamQueryKeys.invites(removedTeamId) });
         setActiveTeamId(null);
-        showToast(`You are no longer a member of ${cachedTeamName}.`);
 
         const nextMembership = resolveActiveMembership(freshMe, null);
         if (nextMembership) {
@@ -291,9 +339,15 @@ export default function TeamScreen(): React.ReactElement {
         } else {
           router.replace('/create-team' as Href);
         }
+
+        showRemovedFromTeamNotice({
+          removedTeamName: cachedTeamName,
+          nextTeamName: nextMembership?.team.name ?? null,
+        });
       } catch {
         // Ignore /me verification failure; existing query error UI or 401 handler remains active.
       } finally {
+        useRemovedNoticeStore.getState().setTeam404CheckInFlight(false);
         isCheckingTeamRemovalRef.current = false;
       }
     })();

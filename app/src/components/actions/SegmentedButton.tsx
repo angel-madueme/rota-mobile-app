@@ -80,6 +80,7 @@ export function SegmentedButton({
               accessibilityRole="radio"
               accessibilityState={{
                 checked: selected,
+                selected,
                 disabled: Boolean(opt.disabled),
               }}
               disabled={opt.disabled}
@@ -101,9 +102,7 @@ export function SegmentedButton({
                 },
               ]}
             >
-              {selected ? (
-                <Icon name="check" size={theme.components.buttonIconSize} color={fg} />
-              ) : opt.icon ? (
+              {opt.icon ? (
                 <Icon name={opt.icon} size={theme.components.buttonIconSize} color={fg} />
               ) : null}
               <Text

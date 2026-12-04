@@ -32,6 +32,7 @@ export interface AuthState {
   user: AuthUser | null;
   accessToken: string | null;
   activeTeamId: string | null;
+  teamSwitchEpoch: number;
 
   bootstrap: () => Promise<void>;
   setSession: (session: {
@@ -51,9 +52,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   accessToken: null,
   activeTeamId: null,
+  teamSwitchEpoch: 0,
 
   setActiveTeamId(activeTeamId: string | null) {
-    set({ activeTeamId });
+    set((state) => ({
+      activeTeamId,
+      teamSwitchEpoch:
+        state.activeTeamId !== activeTeamId
+          ? state.teamSwitchEpoch + 1
+          : state.teamSwitchEpoch,
+    }));
   },
 
   async bootstrap() {
@@ -167,12 +175,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     clearQueryClient();
     clearPendingEmail();
     clearToast();
-    set({
+    set((state) => ({
       status: 'signedOut',
       user: null,
       accessToken: null,
       activeTeamId: null,
-    });
+      teamSwitchEpoch: state.teamSwitchEpoch + 1,
+    }));
   },
 }));
 
