@@ -16,6 +16,7 @@ export interface ListItemProps {
   disabled?: boolean;
   lines?: 1|2|3;
   divider?: boolean;
+  accessibilityLabel?: string;
   style?: React.CSSProperties;
 }
 

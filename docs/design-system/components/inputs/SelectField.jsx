@@ -42,7 +42,6 @@ export function SelectField({ label, options = [], value, onChange, variant = 'o
                 font: '400 16px/24px var(--md-ref-typeface-brand)', letterSpacing: '0.5px' }}>
               {o.icon && <Icon name={o.icon} size={24} />}
               <span style={{ flex: 1 }}>{o.label}</span>
-              {o.value === value && <Icon name="check" size={20} />}
             </div>
           ))}
         </div>

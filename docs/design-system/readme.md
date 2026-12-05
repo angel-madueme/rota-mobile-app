@@ -94,7 +94,7 @@ Neutrals: text `#0F172A`, secondary text `#64748B`, border `#E2E8F0`, background
 - Outlined means rest. **Filled (`FILL 1`) means selected or active**: nav destinations, toggled icon buttons, status icons inside badges and alerts.
 - Weight 400 is the default; check and remove glyphs inside checkboxes use 700. `opsz` follows the rendered size.
 - Every icon-only control needs an accessible label (`IconButton` requires `label`). Decorative icons are `aria-hidden`.
-- Core glyphs: `calendar_month`, `schedule`, `swap_horiz`, `group`, `person_add`, `notifications`, `location_on`, `payments`, `credit_card`, `cloud_off`, `sync`, `sync_problem`, `cloud_done`, `check_circle`, `warning`, `error`, `info`, `event`, `event_busy`, `repeat`, `badge`, `shield_person`.
+- Core glyphs: `calendar_month`, `schedule`, `swap_horiz`, `group`, `person_add`, `notifications`, `location_on`, `payments`, `credit_card`, `cloud_off`, `sync`, `sync_problem`, `cloud_done`, `check_circle`, `warning`, `error`, `info`, `event`, `event_busy`, `repeat`, `badge`, `shield_person`, `chevron-right`.
 - No emoji. Unicode is used only for `·` and `–`.
 - **Logo:** none supplied. The name "Rota" is set in Plus Jakarta Sans Bold as a placeholder (see `guidelines/brand-wordmark.html`). Please provide the real mark.
 
@@ -105,7 +105,7 @@ Neutrals: text `#0F172A`, secondary text `#64748B`, border `#E2E8F0`, background
 4. **Product:** `--rota-{shift-assigned|shift-unassigned|shift-mine|swap-pending|swap-approved|swap-rejected|swap-cancelled|offline|syncing|subscription-pending-payment|subscription-active|subscription-past-due|subscription-restricted|role-owner|role-manager|role-staff}-{bg|fg|accent}`.
    - Swaps: pending, approved, rejected, cancelled (by the requester; neutral family).
    - Team and subscription: pending payment (information), active (success), past due (warning), restricted (error).
-   - Roles: Owner (tertiary container), Manager (secondary container), Staff (neutral).
+   - Roles and You pill: You is cyan (`shiftMineBg` and `shiftMineFg`, primary container), Owner is periwinkle (`roleOwnerBg` and `roleOwnerFg`, tertiary container), Manager is soft blue (`roleManagerBg` and `roleManagerFg`, from the manager-container tokens), Staff is grey (`roleStaffBg` and `roleStaffFg`, neutral). Success green (`success-container`) is reserved for success states (`swap-approved`, `subscription-active`).
 
 Components reference only semantic, component or product tokens, never raw hex. Dynamic colour (Android 12+) is **off by default**. If it's offered later, it must be an opt-in user setting that leaves the brand roles and the status families untouched.
 

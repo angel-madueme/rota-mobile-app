@@ -11,7 +11,7 @@ export function Chip({ type = 'assist', label, selected = false, leadingIcon, av
   const fg = disabled ? mix('var(--md-sys-color-on-surface)', 38) : isSel ? 'var(--md-sys-color-on-secondary-container)' : type === 'assist' ? 'var(--md-sys-color-on-surface)' : 'var(--md-sys-color-on-surface-variant)';
   const bg = isSel ? (disabled ? mix('var(--md-sys-color-on-surface)', 12) : 'var(--md-sys-color-secondary-container)') : elevated ? 'var(--md-sys-color-surface-container-low)' : 'transparent';
   const border = isSel || elevated ? 'none' : '1px solid ' + (disabled ? mix('var(--md-sys-color-on-surface)', 12) : 'var(--md-sys-color-outline)');
-  const lead = type === 'filter' && selected ? 'check' : leadingIcon;
+  const lead = leadingIcon;
   const iconC = disabled ? fg : type === 'assist' ? 'var(--md-sys-color-text-primary-accessible)' : fg;
   return (
     <span style={{ display: 'inline-flex', height: 48, alignItems: 'center', flex: 'none' }}>

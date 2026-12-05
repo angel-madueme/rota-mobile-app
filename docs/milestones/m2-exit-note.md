@@ -20,8 +20,7 @@ Status: Closed
 - **FR-SYS-08 Sentry error reporting (Milestone 7)**: Server and mobile Sentry instrumentation waits for Milestone 7 hardening (`docs/PRD.md` Section 18 `Milestones`, `M7` Hardening and delivery).
 
 ## Still Open
-- Formalizing `ManageMemberSheet`, `TeamSwitcherSheet`, and `RemovedFromTeamDialog` component notes under `docs/design-system/` remains a design-system documentation follow-up for Angel.
-- Remove selection ticks from design-system files (`SegmentedButton`, `SelectField`, `Chip`, `ListItem` note, plan card in `MoreScreens`). The app no longer shows them.
+Nothing open. The design-system follow-ups were completed on 2026-12-05.
 
 ## Known issues
 - Server tests must run with `--fileParallelism=false`. The default parallel run fails with a database connection error.
