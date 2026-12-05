@@ -14,7 +14,7 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { useTheme } from '../../theme';
+import { useTheme } from '../../../theme';
 import { IconButton } from '../../actions/IconButton';
 import {
   formatShiftRangeInZone,

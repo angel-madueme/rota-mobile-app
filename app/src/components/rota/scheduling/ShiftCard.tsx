@@ -14,7 +14,7 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { useTheme } from '../../theme';
+import { useTheme } from '../../../theme';
 import { Icon } from '../../core/Icon';
 import { Avatar } from '../../containment/Avatar';
 import { StatusBadge } from './StatusBadge';

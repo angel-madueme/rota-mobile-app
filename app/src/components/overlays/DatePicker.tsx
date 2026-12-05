@@ -5,7 +5,7 @@
  * Uses fill-only selection without ticks and requires zero native modules.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -38,7 +38,17 @@ export interface DatePickerProps {
 
 const WEEKDAY_HEADERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
 
-export function DatePicker({
+export function DatePicker(props: DatePickerProps): React.ReactElement | null {
+  if (props.modal && !props.open) {
+    return null;
+  }
+  const remountKey = props.modal
+    ? `${props.value}:${props.teamTimeZone}:open`
+    : `${props.value}:${props.teamTimeZone}:inline`;
+  return <DatePickerContent key={remountKey} {...props} />;
+}
+
+function DatePickerContent({
   value,
   onChange,
   teamTimeZone,
@@ -48,10 +58,9 @@ export function DatePicker({
   onCancel,
   onConfirm,
   modal = false,
-  open = true,
   style,
   testID,
-}: DatePickerProps): React.ReactElement | null {
+}: DatePickerProps): React.ReactElement {
   const { theme } = useTheme();
   const { timeZone } = resolveTeamTimeZone(teamTimeZone);
 
@@ -59,13 +68,6 @@ export function DatePicker({
   const initialDt = parseDateKeyInZone(value, timeZone);
   const [viewYear, setViewYear] = useState(initialDt.year);
   const [viewMonth, setViewMonth] = useState(initialDt.month);
-
-  useEffect(() => {
-    setDraftDateKey(value);
-    const dt = parseDateKeyInZone(value, timeZone);
-    setViewYear(dt.year);
-    setViewMonth(dt.month);
-  }, [value, timeZone, open]);
 
   const markedSet = useMemo(() => new Set(markedDateKeys), [markedDateKeys]);
 
@@ -81,7 +83,7 @@ export function DatePicker({
     const daysInMonth = monthDt.daysInMonth ?? 30;
     // Fixed Monday week start: weekday 1 (Mon) -> 0 leading blanks, 7 (Sun) -> 6 leading blanks.
     const leadingBlanks = Math.max(0, monthDt.weekday - 1);
-    const items: Array<{ key: string; dateKey: string | null; dayNumber?: number }> = [];
+    const items: { key: string; dateKey: string | null; dayNumber?: number }[] = [];
     for (let i = 0; i < leadingBlanks; i += 1) {
       items.push({ key: `blank-${i}`, dateKey: null });
     }
@@ -97,10 +99,6 @@ export function DatePicker({
     setViewYear(next.year);
     setViewMonth(next.month);
   };
-
-  if (modal && !open) {
-    return null;
-  }
 
   const monthLabel = monthDt.setLocale('en-GB').toFormat('LLLL yyyy');
   const selectedLabel = formatDateKeyLabel(draftDateKey, timeZone, false);
@@ -310,7 +308,7 @@ export function DatePicker({
 
   return (
     <Modal
-      visible={open}
+      visible
       transparent
       animationType="fade"
       statusBarTranslucent
@@ -321,7 +319,7 @@ export function DatePicker({
           testID={testID ? `${testID}-backdrop` : 'date-picker-backdrop'}
           accessibilityLabel="Close date picker"
           onPress={onCancel}
-          style={[styles.scrim, { backgroundColor: theme.colors.scrim }]}
+          style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: theme.colors.scrim }]}
         />
         {card}
       </View>
@@ -337,7 +335,6 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   scrim: {
-    ...StyleSheet.absoluteFillObject,
     opacity: 0.32,
   },
   card: {

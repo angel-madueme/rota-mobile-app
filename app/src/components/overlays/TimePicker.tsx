@@ -5,7 +5,7 @@
  * Zero native dependencies required.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -48,7 +48,17 @@ function parseBoundedNumber(raw: string, max: number): number | null {
   return parsed;
 }
 
-export function TimePicker({
+export function TimePicker(props: TimePickerProps): React.ReactElement | null {
+  if (props.modal && !props.open) {
+    return null;
+  }
+  const remountKey = props.modal
+    ? `${props.hours}:${props.minutes}:open`
+    : `${props.hours}:${props.minutes}:inline`;
+  return <TimePickerContent key={remountKey} {...props} />;
+}
+
+function TimePickerContent({
   hours,
   minutes,
   onChange,
@@ -56,25 +66,14 @@ export function TimePicker({
   onCancel,
   onConfirm,
   modal = false,
-  open = true,
   style,
   testID,
-}: TimePickerProps): React.ReactElement | null {
+}: TimePickerProps): React.ReactElement {
   const { theme } = useTheme();
   const [hourText, setHourText] = useState(pad2(hours));
   const [minuteText, setMinuteText] = useState(pad2(minutes));
   const [focusedField, setFocusedField] = useState<'hour' | 'minute' | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
-
-  useEffect(() => {
-    setHourText(pad2(hours));
-    setMinuteText(pad2(minutes));
-    setErrorText(null);
-  }, [hours, minutes, open]);
-
-  if (modal && !open) {
-    return null;
-  }
 
   const handleHourChange = (raw: string) => {
     const cleaned = raw.replace(/\D/g, '').slice(0, 2);
@@ -275,7 +274,7 @@ export function TimePicker({
 
   return (
     <Modal
-      visible={open}
+      visible
       transparent
       animationType="fade"
       statusBarTranslucent
@@ -286,7 +285,7 @@ export function TimePicker({
           testID={testID ? `${testID}-backdrop` : 'time-picker-backdrop'}
           accessibilityLabel="Close time picker"
           onPress={onCancel}
-          style={[styles.scrim, { backgroundColor: theme.colors.scrim }]}
+          style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: theme.colors.scrim }]}
         />
         {panel}
       </View>
@@ -302,7 +301,6 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   scrim: {
-    ...StyleSheet.absoluteFillObject,
     opacity: 0.32,
   },
   panel: {

@@ -25,6 +25,8 @@ export * from './feedback/CircularProgress';
 export * from './feedback/Snackbar';
 export * from './feedback/Skeleton';
 export * from './rota/scheduling/ShiftCard';
+export * from './rota/scheduling/ShiftDetailSheet';
+export * from './rota/scheduling/ShiftFormModal';
 export * from './rota/scheduling/StatusBadge';
 export * from './rota/scheduling/WeekSelector';
 export * from './rota/people/InviteSheet';
