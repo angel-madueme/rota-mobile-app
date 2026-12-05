@@ -64,7 +64,7 @@ Pick the order so a failure in the middle leaves a state that is safe and recove
 - Every repository function for team data requires `teamId`. There is **no function that fetches by id alone.** A query is `WHERE id = $1 AND team_id = $2`.
 - An id from another team returns "not found" (the route maps it to `404`).
 - Repositories return plain data, not Prisma-specific types, where they cross the module boundary.
-- Never build SQL by string concatenation. Use Prisma's API, or parameterized raw queries (`$queryRaw` with tagged templates) when the cursor row comparison needs it.
+- Never build SQL by string concatenation. Use Prisma's API, or parameterized raw queries (`$queryRaw` with tagged templates) when cursor row comparisons, explicit row locks (`FOR UPDATE`), or transaction-scoped advisory locks (`pg_advisory_xact_lock`) need them (each lock helper must stay small and cite its decision record).
 - Money columns are integers (`amountCents`, `baseCents`). Never `Decimal`, never `Float`.
 - Ids are `nanoid` strings generated in the application.
 - Timestamps are `timestamp(3)` in UTC.
