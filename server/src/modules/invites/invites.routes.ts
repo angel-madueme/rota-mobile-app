@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { requireAuth } from '../../middleware/auth.js';
+import { requireAuthChain } from '../../middleware/auth.js';
 import { validateBody, validateParams } from '../../middleware/validate.js';
 import { requireTeamContext, requireRole } from '../../middleware/teamContext.js';
 import {
@@ -18,7 +18,7 @@ export function createInvitesRouter(service: InvitesService = new InvitesService
   // POST /api/v1/teams/:teamId/invites - Create or refresh a pending invite (OWNER only)
   router.post(
     '/:teamId/invites',
-    requireAuth(),
+    ...requireAuthChain(),
     validateParams(teamIdParamSchema),
     requireTeamContext(),
     requireRole('OWNER'),
@@ -38,7 +38,7 @@ export function createInvitesRouter(service: InvitesService = new InvitesService
   // GET /api/v1/teams/:teamId/invites - List pending invites (OWNER only)
   router.get(
     '/:teamId/invites',
-    requireAuth(),
+    ...requireAuthChain(),
     validateParams(teamIdParamSchema),
     requireTeamContext(),
     requireRole('OWNER'),
@@ -55,7 +55,7 @@ export function createInvitesRouter(service: InvitesService = new InvitesService
   // DELETE /api/v1/teams/:teamId/invites/:inviteId - Revoke a pending invite (OWNER only)
   router.delete(
     '/:teamId/invites/:inviteId',
-    requireAuth(),
+    ...requireAuthChain(),
     validateParams(inviteParamsSchema),
     requireTeamContext(),
     requireRole('OWNER'),
@@ -95,7 +95,7 @@ export function createInviteActionsRouter(service: InvitesService = new InvitesS
   // POST /api/v1/invites/accept - Accept a pending invite (verified user with matching email)
   router.post(
     '/accept',
-    requireAuth(),
+    ...requireAuthChain(),
     inviteAcceptRateLimit,
     validateBody(inviteTokenSchema),
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {

@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { requireAuth } from '../../middleware/auth.js';
+import { requireAuthChain } from '../../middleware/auth.js';
 import { validateBody, validateParams } from '../../middleware/validate.js';
 import { requireTeamContext, requireRole } from '../../middleware/teamContext.js';
 import {
@@ -19,7 +19,7 @@ export const teamsRouter = Router();
 // POST /api/v1/teams - Create a team (any verified user; creator becomes OWNER)
 teamsRouter.post(
   '/',
-  requireAuth(),
+  ...requireAuthChain(),
   validateBody(createTeamSchema),
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -34,7 +34,7 @@ teamsRouter.post(
 // GET /api/v1/teams/:teamId - Get team details (any member)
 teamsRouter.get(
   '/:teamId',
-  requireAuth(),
+  ...requireAuthChain(),
   validateParams(teamIdParamSchema),
   requireTeamContext(),
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -50,7 +50,7 @@ teamsRouter.get(
 // PATCH /api/v1/teams/:teamId - Update team name/timeZone (OWNER only)
 teamsRouter.patch(
   '/:teamId',
-  requireAuth(),
+  ...requireAuthChain(),
   validateParams(teamIdParamSchema),
   requireTeamContext(),
   requireRole('OWNER'),
@@ -68,7 +68,7 @@ teamsRouter.patch(
 // GET /api/v1/teams/:teamId/members - Get team roster (any member)
 teamsRouter.get(
   '/:teamId/members',
-  requireAuth(),
+  ...requireAuthChain(),
   validateParams(teamIdParamSchema),
   requireTeamContext(),
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
