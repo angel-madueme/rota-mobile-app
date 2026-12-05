@@ -325,6 +325,13 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
         .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
       expect(missingTo.status).toBe(400);
 
+      const missingFrom = await request(app)
+        .get(`/api/v1/teams/${teamId}/shifts`)
+        .query({ to: '2026-12-08T00:00:00.000Z' })
+        .set('Authorization', `Bearer ${staffA.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(missingFrom.status).toBe(400);
+
       const reversedRange = await request(app)
         .get(`/api/v1/teams/${teamId}/shifts`)
         .query({ from: '2026-12-10T00:00:00.000Z', to: '2026-12-09T00:00:00.000Z' })
@@ -766,13 +773,82 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
         endsAt: '2026-12-23T15:00:00.000Z',
         assigneeUserId: staffB.userId,
       });
+
+      expect(await shardDb.activityEvent.count({ where: { teamId } })).toBe(3);
+    });
+
+    it('records assigneeEmail: null for unassigned shifts and preserves old assigneeEmail when unassigning', async () => {
+      const { teamId, shardIndex, owner, manager } = await createTeamFixture(1);
+      const shardDb = getShardClient(shardIndex, 'read');
+
+      // 1. Unassigned create -> assigneeEmail is null
+      const createOpenRes = await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts`)
+        .set('Authorization', `Bearer ${manager.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({
+          title: 'Open Counter',
+          startsAt: '2026-12-23T09:00:00.000Z',
+          endsAt: '2026-12-23T17:00:00.000Z',
+        });
+      expect(createOpenRes.status).toBe(201);
+      const openId = createOpenRes.body.data.id as string;
+      expect(await shardDb.activityEvent.count({ where: { teamId } })).toBe(1);
+
+      // 2. Assign to owner, then unassign -> SHIFT_UPDATED keeps old assigneeEmail
+      await request(app)
+        .patch(`/api/v1/teams/${teamId}/shifts/${openId}`)
+        .set('Authorization', `Bearer ${manager.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({ assigneeUserId: owner.userId })
+        .expect(200);
+      expect(await shardDb.activityEvent.count({ where: { teamId } })).toBe(2);
+
+      await request(app)
+        .patch(`/api/v1/teams/${teamId}/shifts/${openId}`)
+        .set('Authorization', `Bearer ${manager.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({ assigneeUserId: null })
+        .expect(200);
+      expect(await shardDb.activityEvent.count({ where: { teamId } })).toBe(3);
+
+      // 3. Delete now-unassigned shift -> assigneeEmail is null
+      await request(app)
+        .delete(`/api/v1/teams/${teamId}/shifts/${openId}`)
+        .set('Authorization', `Bearer ${manager.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .expect(200);
+
+      const events = await shardDb.activityEvent.findMany({
+        where: { teamId, subjectId: openId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+      expect(events).toHaveLength(4);
+      expect(events[0].payload).toMatchObject({
+        actorEmail: manager.email,
+        assigneeEmail: null,
+        assigneeUserId: null,
+      });
+      expect(events[2].payload).toEqual({
+        actorEmail: manager.email,
+        assigneeEmail: owner.email,
+        changes: {
+          assigneeUserId: { old: owner.userId, new: null },
+          assigneeEmail: { old: owner.email, new: null },
+        },
+      });
+      expect(events[3].payload).toMatchObject({
+        actorEmail: manager.email,
+        assigneeEmail: null,
+        assigneeUserId: null,
+      });
     });
 
     it('rolls back shift create, update, and delete completely if activity_events insert fails', async () => {
       const { teamId, shardIndex, manager } = await createTeamFixture(1);
       const shardDb = getShardClient(shardIndex, 'read');
 
-      // Fail activity insert on POST -> shift is NOT persisted
+      // Fail activity insert on POST -> shift is NOT persisted and calver is untouched
       vi.spyOn(ShiftsRepository.prototype, 'insertActivityEvent').mockRejectedValueOnce(
         new Error('Simulated activity insert failure on create'),
       );
@@ -788,6 +864,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
       expect(failedPost.status).toBe(500);
       expect(await shardDb.shift.count({ where: { teamId } })).toBe(0);
       expect(await shardDb.activityEvent.count({ where: { teamId } })).toBe(0);
+      expect(await redis.get(buildCalendarVersionKey(teamId))).toBeNull();
 
       // Create one real shift
       const realPost = await request(app)
@@ -801,8 +878,9 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
         });
       expect(realPost.status).toBe(201);
       const shiftId = realPost.body.data.id as string;
+      expect(await redis.get(buildCalendarVersionKey(teamId))).toBe('1');
 
-      // Fail activity insert on PATCH -> shift title remains unchanged
+      // Fail activity insert on PATCH -> shift title remains unchanged and calver stays 1
       vi.spyOn(ShiftsRepository.prototype, 'insertActivityEvent').mockRejectedValueOnce(
         new Error('Simulated activity insert failure on update'),
       );
@@ -814,8 +892,9 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
       expect(failedPatch.status).toBe(500);
       const afterFailedPatch = await shardDb.shift.findUnique({ where: { id: shiftId } });
       expect(afterFailedPatch?.title).toBe('Surviving Shift');
+      expect(await redis.get(buildCalendarVersionKey(teamId))).toBe('1');
 
-      // Fail activity insert on DELETE -> shift still exists
+      // Fail activity insert on DELETE -> shift still exists and calver stays 1
       vi.spyOn(ShiftsRepository.prototype, 'insertActivityEvent').mockRejectedValueOnce(
         new Error('Simulated activity insert failure on delete'),
       );
@@ -826,6 +905,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
       expect(failedDelete.status).toBe(500);
       expect(await shardDb.shift.findUnique({ where: { id: shiftId } })).not.toBeNull();
       expect(await shardDb.activityEvent.count({ where: { teamId } })).toBe(1);
+      expect(await redis.get(buildCalendarVersionKey(teamId))).toBe('1');
     });
   });
 
@@ -921,7 +1001,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
         });
       expect(secondShiftRes.status).toBe(201);
 
-      // 6. CACHE_ENABLED=false reads DB directly and returns identical output to fresh cached read
+      // 6. CACHE_ENABLED=false reads DB directly (includes the 2nd shift cleanly)
       config.CACHE_ENABLED = false;
       const uncachedRes1 = await request(app)
         .get(`/api/v1/teams/${teamId}/shifts`)
@@ -955,6 +1035,18 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
       expect(afterDeleteCachedRes.body.data.map((s: { id: string }) => s.id)).toEqual([
         secondShiftRes.body.data.id,
       ]);
+      expect(repoSpy).toHaveBeenCalledTimes(6);
+
+      // Verify CACHE_ENABLED=false returns identical payload to CACHE_ENABLED=true
+      config.CACHE_ENABLED = false;
+      const afterDeleteUncachedRes = await request(app)
+        .get(`/api/v1/teams/${teamId}/shifts`)
+        .query({ from: fromUtc.toISOString(), to: toUtc.toISOString() })
+        .set('Authorization', `Bearer ${staffA.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(afterDeleteUncachedRes.status).toBe(200);
+      expect(afterDeleteUncachedRes.body.data).toEqual(afterDeleteCachedRes.body.data);
+      expect(repoSpy).toHaveBeenCalledTimes(7);
     });
   });
 });
