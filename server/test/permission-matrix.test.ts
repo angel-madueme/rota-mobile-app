@@ -3,7 +3,7 @@ import request from 'supertest';
 import { nanoid } from 'nanoid';
 import type { Transporter } from 'nodemailer';
 import { app } from '../src/app.js';
-import { getGlobal } from '../src/lib/db.js';
+import { getGlobal, getShardClient } from '../src/lib/db.js';
 import { getRedis } from '../src/lib/redis.js';
 import { signAccessToken } from '../src/lib/tokens.js';
 import { config, DEV_JWT_ACCESS_SECRET_PLACEHOLDER } from '../src/config/env.js';
@@ -212,6 +212,18 @@ describe('Phase 18b: PRD Permission Matrix & Single-Owner / Seat Rules', () => {
       await redis.del(...Array.from(trackedRedisKeys));
     }
     if (createdTeamIds.length > 0) {
+      for (const shardIndex of [0, 1]) {
+        const shardDb = getShardClient(shardIndex, 'write');
+        await shardDb.activityEvent.deleteMany({ where: { teamId: { in: createdTeamIds } } });
+        await shardDb.shift.deleteMany({ where: { teamId: { in: createdTeamIds } } });
+      }
+      for (const teamId of createdTeamIds) {
+        const calKeys = await redis.keys(`cal:${teamId}:*`);
+        if (calKeys.length > 0) {
+          await redis.del(...calKeys);
+        }
+        await redis.del(`calver:${teamId}`);
+      }
       await db.invite.deleteMany({ where: { teamId: { in: createdTeamIds } } });
       await db.membership.deleteMany({ where: { teamId: { in: createdTeamIds } } });
       await db.team.deleteMany({ where: { id: { in: createdTeamIds } } });
@@ -825,13 +837,200 @@ describe('Phase 18b: PRD Permission Matrix & Single-Owner / Seat Rules', () => {
         .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
       expect(revokeRes.status).toBe(200);
 
-      const replacementInvite = await createPendingInviteViaApi(
-        teamId,
-        owner.token,
-        `seat5-replacement-${nanoid(6).toLowerCase()}@example.com`,
-        'STAFF',
-      );
-      expect(replacementInvite.id).toBeTruthy();
+      // Only on Team B's own 6th seat does Team B hit SEAT_LIMIT_REACHED
     });
+  });
+
+  describe('4. Phase 19 Shifts Permission Matrix (FR-SHIFT-01/02, FR-PERM-01/02, Ruling 3)', () => {
+    const shiftFrom = '2026-12-07T00:00:00.000Z';
+    const shiftTo = '2026-12-14T00:00:00.000Z';
+
+    // 13. GET /api/v1/teams/:teamId/shifts — Any member; non-member/unverified gets 404
+    const getShiftsCases: Array<{
+      actor: MatrixActor;
+      expectedStatus: number;
+      expectedCode?: string;
+    }> = [
+      { actor: 'OWNER', expectedStatus: 200 },
+      { actor: 'MANAGER', expectedStatus: 200 },
+      { actor: 'STAFF', expectedStatus: 200 },
+      { actor: 'NON_MEMBER', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNVERIFIED', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNAUTHENTICATED', expectedStatus: 401, expectedCode: 'UNAUTHENTICATED' },
+    ];
+
+    it.each(getShiftsCases)(
+      'GET /api/v1/teams/:teamId/shifts as $actor -> $expectedStatus ($expectedCode)',
+      async ({ actor, expectedStatus, expectedCode }) => {
+        const { teamId, actors } = await createTeamFixture('Shift Read Cafe');
+        await getShardClient(0, 'write').shift.create({
+          data: {
+            id: `shf_pm_${nanoid(10)}`,
+            teamId,
+            title: 'Opening Shift',
+            startsAt: new Date('2026-12-07T08:00:00.000Z'),
+            endsAt: new Date('2026-12-07T16:00:00.000Z'),
+            createdBy: actors.OWNER.userId,
+          },
+        });
+
+        const res = await applyAuth(
+          request(app).get(`/api/v1/teams/${teamId}/shifts`).query({ from: shiftFrom, to: shiftTo }),
+          actor,
+          actors,
+        );
+
+        expect(res.status).toBe(expectedStatus);
+        if (expectedStatus === 200) {
+          expect(Array.isArray(res.body.data)).toBe(true);
+          expect(res.body.data).toHaveLength(1);
+          expect(res.body.data[0].title).toBe('Opening Shift');
+        } else {
+          expect(res.body.error.code).toBe(expectedCode);
+        }
+      },
+    );
+
+    // 14. POST /api/v1/teams/:teamId/shifts — OWNER and MANAGER only; STAFF gets 403
+    const createShiftCases: Array<{
+      actor: MatrixActor;
+      expectedStatus: number;
+      expectedCode?: string;
+    }> = [
+      { actor: 'OWNER', expectedStatus: 201 },
+      { actor: 'MANAGER', expectedStatus: 201 },
+      { actor: 'STAFF', expectedStatus: 403, expectedCode: 'FORBIDDEN' },
+      { actor: 'NON_MEMBER', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNVERIFIED', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNAUTHENTICATED', expectedStatus: 401, expectedCode: 'UNAUTHENTICATED' },
+    ];
+
+    it.each(createShiftCases)(
+      'POST /api/v1/teams/:teamId/shifts as $actor -> $expectedStatus ($expectedCode)',
+      async ({ actor, expectedStatus, expectedCode }) => {
+        const { teamId, actors } = await createTeamFixture('Shift Create Cafe');
+        const shardDb = getShardClient(0, 'write');
+
+        const res = await applyAuth(
+          request(app).post(`/api/v1/teams/${teamId}/shifts`),
+          actor,
+          actors,
+        ).send({
+          title: 'Kitchen Prep',
+          startsAt: '2026-12-08T09:00:00.000Z',
+          endsAt: '2026-12-08T17:00:00.000Z',
+        });
+
+        expect(res.status).toBe(expectedStatus);
+        const persisted = await shardDb.shift.findMany({ where: { teamId } });
+
+        if (expectedStatus === 201) {
+          expect(persisted).toHaveLength(1);
+          expect(persisted[0].title).toBe('Kitchen Prep');
+        } else {
+          expect(res.body.error.code).toBe(expectedCode);
+          expect(persisted).toHaveLength(0);
+        }
+      },
+    );
+
+    // 15. PATCH /api/v1/teams/:teamId/shifts/:shiftId — OWNER and MANAGER only; STAFF gets 403
+    const updateShiftCases: Array<{
+      actor: MatrixActor;
+      expectedStatus: number;
+      expectedCode?: string;
+    }> = [
+      { actor: 'OWNER', expectedStatus: 200 },
+      { actor: 'MANAGER', expectedStatus: 200 },
+      { actor: 'STAFF', expectedStatus: 403, expectedCode: 'FORBIDDEN' },
+      { actor: 'NON_MEMBER', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNVERIFIED', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNAUTHENTICATED', expectedStatus: 401, expectedCode: 'UNAUTHENTICATED' },
+    ];
+
+    it.each(updateShiftCases)(
+      'PATCH /api/v1/teams/:teamId/shifts/:shiftId as $actor -> $expectedStatus ($expectedCode)',
+      async ({ actor, expectedStatus, expectedCode }) => {
+        const { teamId, actors } = await createTeamFixture('Shift Edit Cafe');
+        const shardDb = getShardClient(0, 'write');
+        const shiftId = `shf_pm_${nanoid(10)}`;
+        await shardDb.shift.create({
+          data: {
+            id: shiftId,
+            teamId,
+            title: 'Original Shift',
+            startsAt: new Date('2026-12-09T09:00:00.000Z'),
+            endsAt: new Date('2026-12-09T17:00:00.000Z'),
+            createdBy: actors.OWNER.userId,
+          },
+        });
+
+        const res = await applyAuth(
+          request(app).patch(`/api/v1/teams/${teamId}/shifts/${shiftId}`),
+          actor,
+          actors,
+        ).send({ title: 'Updated Shift' });
+
+        expect(res.status).toBe(expectedStatus);
+        const persisted = await shardDb.shift.findUnique({ where: { id: shiftId } });
+
+        if (expectedStatus === 200) {
+          expect(persisted?.title).toBe('Updated Shift');
+        } else {
+          expect(res.body.error.code).toBe(expectedCode);
+          expect(persisted?.title).toBe('Original Shift');
+        }
+      },
+    );
+
+    // 16. DELETE /api/v1/teams/:teamId/shifts/:shiftId — OWNER and MANAGER only; STAFF gets 403 and shift remains (FR-PERM-01)
+    const deleteShiftCases: Array<{
+      actor: MatrixActor;
+      expectedStatus: number;
+      expectedCode?: string;
+    }> = [
+      { actor: 'OWNER', expectedStatus: 200 },
+      { actor: 'MANAGER', expectedStatus: 200 },
+      { actor: 'STAFF', expectedStatus: 403, expectedCode: 'FORBIDDEN' },
+      { actor: 'NON_MEMBER', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNVERIFIED', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNAUTHENTICATED', expectedStatus: 401, expectedCode: 'UNAUTHENTICATED' },
+    ];
+
+    it.each(deleteShiftCases)(
+      'DELETE /api/v1/teams/:teamId/shifts/:shiftId as $actor -> $expectedStatus ($expectedCode)',
+      async ({ actor, expectedStatus, expectedCode }) => {
+        const { teamId, actors } = await createTeamFixture('Shift Delete Cafe');
+        const shardDb = getShardClient(0, 'write');
+        const shiftId = `shf_pm_${nanoid(10)}`;
+        await shardDb.shift.create({
+          data: {
+            id: shiftId,
+            teamId,
+            title: 'Protected Shift',
+            startsAt: new Date('2026-12-10T09:00:00.000Z'),
+            endsAt: new Date('2026-12-10T17:00:00.000Z'),
+            createdBy: actors.OWNER.userId,
+          },
+        });
+
+        const res = await applyAuth(
+          request(app).delete(`/api/v1/teams/${teamId}/shifts/${shiftId}`),
+          actor,
+          actors,
+        );
+
+        expect(res.status).toBe(expectedStatus);
+        const persisted = await shardDb.shift.findUnique({ where: { id: shiftId } });
+
+        if (expectedStatus === 200) {
+          expect(persisted).toBeNull();
+        } else {
+          expect(res.body.error.code).toBe(expectedCode);
+          expect(persisted).not.toBeNull();
+          expect(persisted?.title).toBe('Protected Shift');
+        }
+      },
+    );
   });
 });

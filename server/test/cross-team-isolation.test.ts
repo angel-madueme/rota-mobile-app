@@ -155,6 +155,18 @@ describe('Phase 18b: Cross-Team & Cross-Shard Isolation Tests', () => {
       });
     }
     if (createdTeamIds.length > 0) {
+      for (const shardIndex of [0, 1]) {
+        const shardDb = getShardClient(shardIndex, 'write');
+        await shardDb.activityEvent.deleteMany({ where: { teamId: { in: createdTeamIds } } });
+        await shardDb.shift.deleteMany({ where: { teamId: { in: createdTeamIds } } });
+      }
+      for (const teamId of createdTeamIds) {
+        const calKeys = await redis.keys(`cal:${teamId}:*`);
+        if (calKeys.length > 0) {
+          await redis.del(...calKeys);
+        }
+        await redis.del(`calver:${teamId}`);
+      }
       await db.invite.deleteMany({ where: { teamId: { in: createdTeamIds } } });
       await db.membership.deleteMany({ where: { teamId: { in: createdTeamIds } } });
       await db.team.deleteMany({ where: { id: { in: createdTeamIds } } });
@@ -494,5 +506,72 @@ describe('Phase 18b: Cross-Team & Cross-Shard Isolation Tests', () => {
       .send({ email: `team-b-overflow-${nanoid(6)}@example.com`, role: 'STAFF' });
     expect(fullBRes.status).toBe(409);
     expect(fullBRes.body.error.code).toBe('SEAT_LIMIT_REACHED');
+  });
+
+  it('isolates shifts across teams on different shards (PATCH/DELETE cross-team shiftId -> 404, GET never leaks other team shifts)', async () => {
+    const ownerA = await createVerifiedUser('iso-shift-owner-a');
+    const ownerB = await createVerifiedUser('iso-shift-owner-b');
+
+    const teamA = await createTeam({ name: 'Shift Shard0 Cafe', ownerId: ownerA.userId, shardIndex: 0 });
+    const teamB = await createTeam({ name: 'Shift Shard1 Bakery', ownerId: ownerB.userId, shardIndex: 1 });
+    // Even when ownerA is also a member of Team B, queries on Team A never expose Team B shifts
+    await addMember(teamB.teamId, ownerA.userId, 'MANAGER');
+
+    const createARes = await request(app)
+      .post(`/api/v1/teams/${teamA.teamId}/shifts`)
+      .set('Authorization', `Bearer ${ownerA.token}`)
+      .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+      .send({
+        title: 'Team A Barista',
+        startsAt: '2026-12-08T08:00:00.000Z',
+        endsAt: '2026-12-08T16:00:00.000Z',
+      });
+    expect(createARes.status).toBe(201);
+
+    const createBRes = await request(app)
+      .post(`/api/v1/teams/${teamB.teamId}/shifts`)
+      .set('Authorization', `Bearer ${ownerB.token}`)
+      .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+      .send({
+        title: 'Team B Baker',
+        startsAt: '2026-12-08T06:00:00.000Z',
+        endsAt: '2026-12-08T14:00:00.000Z',
+      });
+    expect(createBRes.status).toBe(201);
+    const shiftBId = createBRes.body.data.id as string;
+
+    // PATCH with Team B shiftId under Team A path -> 404 NOT_FOUND and Team B shift untouched
+    const crossPatchRes = await request(app)
+      .patch(`/api/v1/teams/${teamA.teamId}/shifts/${shiftBId}`)
+      .set('Authorization', `Bearer ${ownerA.token}`)
+      .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+      .send({ title: 'Tampered Baker' });
+    expect(crossPatchRes.status).toBe(404);
+    expect(crossPatchRes.body.error.code).toBe('NOT_FOUND');
+
+    // DELETE with Team B shiftId under Team A path -> 404 NOT_FOUND and Team B shift untouched
+    const crossDeleteRes = await request(app)
+      .delete(`/api/v1/teams/${teamA.teamId}/shifts/${shiftBId}`)
+      .set('Authorization', `Bearer ${ownerA.token}`)
+      .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+    expect(crossDeleteRes.status).toBe(404);
+    expect(crossDeleteRes.body.error.code).toBe('NOT_FOUND');
+
+    const persistedShiftB = await getShardClient(1, 'read').shift.findUnique({
+      where: { id: shiftBId },
+    });
+    expect(persistedShiftB).not.toBeNull();
+    expect(persistedShiftB?.title).toBe('Team B Baker');
+
+    // GET /teams/:teamAId/shifts?from&to returns only Team A shifts, never Team B shifts
+    const getARes = await request(app)
+      .get(`/api/v1/teams/${teamA.teamId}/shifts`)
+      .query({ from: '2026-12-07T00:00:00.000Z', to: '2026-12-14T00:00:00.000Z' })
+      .set('Authorization', `Bearer ${ownerA.token}`)
+      .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+    expect(getARes.status).toBe(200);
+    const idsA = (getARes.body.data as Array<{ id: string }>).map((s) => s.id);
+    expect(idsA).toEqual([createARes.body.data.id]);
+    expect(idsA).not.toContain(shiftBId);
   });
 });

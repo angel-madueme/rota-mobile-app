@@ -1,4 +1,10 @@
 import { createHash } from 'node:crypto';
+import { getGlobal } from './db.js';
+
+export interface TeamScope {
+  teamId: string;
+  shardIndex: number;
+}
 
 /**
  * Deterministic shard assignment: sha256 of teamId modulo shardCount.
@@ -11,6 +17,24 @@ export function assignShardIndex(teamId: string, shardCount: number = 2): number
   }
   const digest = createHash('sha256').update(teamId).digest();
   return digest.readUInt32BE(0) % shardCount;
+}
+
+/**
+ * Loads a TeamScope directly from the primary global database using the team's stored shardIndex.
+ * Outside HTTP team middleware, background jobs must obtain TeamScope only through this helper.
+ */
+export async function loadTeamScope(teamId: string): Promise<TeamScope | null> {
+  const team = await getGlobal('write').team.findUnique({
+    where: { id: teamId },
+    select: { id: true, shardIndex: true },
+  });
+  if (!team) {
+    return null;
+  }
+  return {
+    teamId: team.id,
+    shardIndex: team.shardIndex,
+  };
 }
 
 export type ReadKind = 'REPLICA_OK' | 'PRIMARY_ONLY';

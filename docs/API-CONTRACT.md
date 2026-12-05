@@ -1080,3 +1080,144 @@ Removes an active non-owner member from the team in a single primary global-data
   - `403 FORBIDDEN` (signed in but not allowed): Caller is `MANAGER` or `STAFF` (`"Insufficient permissions"`), or target membership belongs to the team's `OWNER` (`"This action is not allowed for the team owner"`).
   - `404 NOT_FOUND` (does not exist or you cannot see it): Team does not exist, caller is not a member of `:teamId`, target `:userId` is not a member of `:teamId`, or member was already removed.
   - `429 RATE_LIMITED` (too many requests): Exceeded `300/min` per IP or `600/min` per user limit (includes `Retry-After` header).
+
+---
+
+## 10. Milestone 3: Shifts & Calendar
+
+### 10.1 Shard Routing, Validation Pipeline & Rate Limits
+- **Source of truth**: All shift data lives on team shards (`rota_shard_0` / `rota_shard_1`) routed via `team.shardIndex` stored on the team row in `rota_global` (Decision `0047`).
+- **Pipeline**: All shift routes execute `requireAuthChain()` (`requireAuth()` + `perUserRateLimit()` at `600/min` per user), `validateParams`, `requireTeamContext()` (attaching `req.teamContext.scope = { teamId, shardIndex }`), `requireRole('MANAGER')` on mutations, and `validateQuery` / `validateBody`. Unverified callers without team membership receive `404 NOT_FOUND` (Decision `0047`).
+- **Rate-limit alignment (Phase 19)**: All authenticated endpoints in `teams.routes.ts` (`POST /teams`, `GET /teams/:teamId`, `PATCH /teams/:teamId`, `GET /teams/:teamId/members`) and `invites.routes.ts` (`POST /teams/:teamId/invites`, `GET /teams/:teamId/invites`, `DELETE /teams/:teamId/invites/:inviteId`, `POST /invites/accept`) now execute `...requireAuthChain()`, enforcing the `600/min` per-user limit. Public `POST /api/v1/invites/preview` does not require a signed-in user and keeps IP rate limiting only. `GET /api/v1/me` currently remains on `requireAuth()` without `perUserRateLimit()`.
+
+### 10.2 Endpoints Specification
+
+#### 1. `GET /api/v1/teams/:teamId/shifts`
+Lists all team shifts overlapping the requested half-open UTC range `[from, to)`, ordered by `startsAt` ascending then `id` ascending. Returns the full team calendar regardless of role (`"My shifts"` is filtered on the client). Member email addresses are omitted.
+- **Minimum Role**: Any team member (`OWNER`, `MANAGER`, `STAFF`).
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId` (String).
+- **Query Parameters**:
+  - `from`: Required ISO-8601 date-time string with timezone offset or `Z`.
+  - `to`: Required ISO-8601 date-time string with timezone offset or `Z`. Must be strictly after `from`, and `to - from` must not exceed 31 days (`MAX_CALENDAR_RANGE_DAYS = 31`).
+  - Unknown query parameters rejected with `400 VALIDATION_ERROR`.
+- **Caching & Query Notes**:
+  - Normalized UTC ISO strings (`toISOString()`) populate Redis key `cal:<teamId>:v<version>:<fromIso>:<toIso>` with a `60`-second TTL behind `calver:<teamId>` and `CACHE_ENABLED`. Keys exceeding 200 characters bypass caching cleanly.
+  - Range lookup includes `startsAt >= from - 24h` so overnight shifts up to 24 hours that begin before `from` and end after `from` are returned, while shifts ending exactly at `from` (`endsAt == from`) are excluded.
+- **Response** (`200 OK`):
+  ```json
+  {
+    "data": [
+      {
+        "id": "shf_abc123",
+        "teamId": "team_abc123",
+        "title": "Morning Kitchen",
+        "startsAt": "2026-12-10T09:00:00.000Z",
+        "endsAt": "2026-12-10T17:00:00.000Z",
+        "assigneeUserId": "usr_xyz789",
+        "note": "Opening prep",
+        "createdBy": "usr_owner123",
+        "createdAt": "2026-12-05T14:00:00.000Z",
+        "updatedAt": "2026-12-05T14:00:00.000Z"
+      }
+    ]
+  }
+  ```
+- **Errors**:
+  - `400 VALIDATION_ERROR`: Missing/invalid `from` or `to`, non-ISO/missing timezone offset, `to <= from`, range > 31 days (`"Date range cannot exceed 31 days"`), invalid `teamId`, or unknown query params.
+  - `401 UNAUTHENTICATED`: Missing, invalid, expired, or revoked bearer token.
+  - `404 NOT_FOUND`: Team does not exist or caller is not a member.
+  - `429 RATE_LIMITED`: Exceeded `300/min` per IP or `600/min` per user limit (includes `Retry-After` header).
+
+#### 2. `POST /api/v1/teams/:teamId/shifts`
+Creates and immediately publishes a shift (no draft state), checks half-open assignee overlap under a transaction-scoped PostgreSQL advisory lock, writes a `SHIFT_CREATED` row to `activity_events` in the same shard transaction, and bumps `calver:<teamId>` after commit. Past shifts are allowed.
+- **Minimum Role**: `OWNER` or `MANAGER`.
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId` (String).
+- **Request Body** (`application/json`):
+  ```json
+  {
+    "title": "Evening Bar",
+    "startsAt": "2026-12-10T18:00:00.000Z",
+    "endsAt": "2026-12-11T02:00:00.000Z",
+    "assigneeUserId": "usr_xyz789",
+    "note": "Lock cellar after close"
+  }
+  ```
+  - `title`: Required string, trimmed, 1 to 120 characters.
+  - `startsAt`: Required ISO-8601 date-time string with offset or `Z`.
+  - `endsAt`: Required ISO-8601 date-time string with offset or `Z`. Must be strictly after `startsAt`, and `endsAt - startsAt <= 24 hours`. Overnight shifts allowed.
+  - `assigneeUserId`: Optional/nullable string (trimmed, 1 to 64 chars, or `null` / omitted for unassigned open shift). When non-null, must belong to a current `Membership` row of `teamId` in `rota_global`.
+  - `note`: Optional/nullable string (trimmed, max 500 chars; empty/whitespace string normalizes to `null`).
+  - Unknown fields rejected with `400 VALIDATION_ERROR`.
+- **Response** (`201 Created`):
+  ```json
+  {
+    "data": {
+      "id": "shf_abc123",
+      "teamId": "team_abc123",
+      "title": "Evening Bar",
+      "startsAt": "2026-12-10T18:00:00.000Z",
+      "endsAt": "2026-12-11T02:00:00.000Z",
+      "assigneeUserId": "usr_xyz789",
+      "note": "Lock cellar after close",
+      "createdBy": "usr_mgr123",
+      "createdAt": "2026-12-05T14:10:00.000Z",
+      "updatedAt": "2026-12-05T14:10:00.000Z"
+    }
+  }
+  ```
+- **Errors**:
+  - `400 VALIDATION_ERROR`: Missing/invalid fields, `endsAt <= startsAt` (`"endsAt must be after startsAt"`), duration > 24 hours (`"Shift cannot exceed 24 hours"`), unknown fields, or `assigneeUserId` is not a current team member (`"Assignee must be a current member of this team"`).
+  - `401 UNAUTHENTICATED`: Missing, invalid, expired, or revoked bearer token.
+  - `403 FORBIDDEN`: Caller is `STAFF` (`"Insufficient permissions"`).
+  - `404 NOT_FOUND`: Team does not exist or caller is not a member.
+  - `409 SHIFT_OVERLAP`: Non-null `assigneeUserId` already has a shift in `teamId` overlapping `[startsAt, endsAt)` (`"This member already has an overlapping shift"`). Unassigned shifts and adjacent touching shifts do not conflict.
+  - `429 RATE_LIMITED`: Exceeded `300/min` per IP or `600/min` per user limit (includes `Retry-After` header).
+
+#### 3. `PATCH /api/v1/teams/:teamId/shifts/:shiftId`
+Partially updates an existing shift under a row lock (`SELECT ... FOR UPDATE`) and assignee advisory lock, re-validating merged duration and half-open assignee overlap (excluding `:shiftId` itself), writes `SHIFT_UPDATED` with only changed fields in the same shard transaction, and bumps `calver:<teamId>` after commit.
+- **Minimum Role**: `OWNER` or `MANAGER`.
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId` (String), `shiftId` (String).
+- **Request Body** (`application/json`, at least one field required; `.strict()`):
+  ```json
+  {
+    "title": "Pastry Prep",
+    "endsAt": "2026-12-10T16:00:00.000Z",
+    "assigneeUserId": null,
+    "note": null
+  }
+  ```
+  - Same field constraints as `POST /shifts`. Setting `assigneeUserId: null` unassigns the shift. Empty payload `{}` or unknown fields return `400 VALIDATION_ERROR`.
+- **Response** (`200 OK`): Returns updated shift object `{ "data": { ... } }` with the same fields as `POST`.
+- **Errors**:
+  - `400 VALIDATION_ERROR`: Empty object (`"At least one field must be provided"`), unknown fields, invalid merged duration (`endsAt <= startsAt` or > 24 hours), invalid path params, or non-member `assigneeUserId` (`"Assignee must be a current member of this team"`).
+  - `401 UNAUTHENTICATED`: Missing, invalid, expired, or revoked bearer token.
+  - `403 FORBIDDEN`: Caller is `STAFF` (`"Insufficient permissions"`).
+  - `404 NOT_FOUND`: Team does not exist, caller is not a member, or `:shiftId` does not exist in `:teamId` (another team's `shiftId` returns `404`).
+  - `409 SHIFT_OVERLAP`: Updated `[startsAt, endsAt)` overlaps another shift for the resulting non-null `assigneeUserId`.
+  - `429 RATE_LIMITED`: Exceeded `300/min` per IP or `600/min` per user limit (includes `Retry-After` header).
+
+#### 4. `DELETE /api/v1/teams/:teamId/shifts/:shiftId`
+Hard-deletes an existing shift under `FOR UPDATE`, writes `SHIFT_DELETED` with pre-delete snapshot values in the same shard transaction, and bumps `calver:<teamId>` after commit.
+- **Minimum Role**: `OWNER` or `MANAGER`.
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId` (String), `shiftId` (String).
+- **Request Body**: None.
+- **Response** (`200 OK`):
+  ```json
+  {
+    "data": {
+      "id": "shf_abc123",
+      "deleted": true
+    }
+  }
+  ```
+- **Errors**:
+  - `400 VALIDATION_ERROR`: Invalid `teamId` or `shiftId` path parameters.
+  - `401 UNAUTHENTICATED`: Missing, invalid, expired, or revoked bearer token.
+  - `403 FORBIDDEN`: Caller is `STAFF` (`"Insufficient permissions"`). Shift remains untouched.
+  - `404 NOT_FOUND`: Team does not exist, caller is not a member, or `:shiftId` does not exist in `:teamId` (another team's `shiftId` returns `404`).
+  - `429 RATE_LIMITED`: Exceeded `300/min` per IP or `600/min` per user limit (includes `Retry-After` header).
+

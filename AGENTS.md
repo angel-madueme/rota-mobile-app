@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.21 (audited against PRD v1.4) |
+| Version | 2.22 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.22 | 2026-12-05 | Updated `.agents/rules/database-and-sharding.md` section 3 to explicitly allow parameterized tagged-template `$queryRaw` for row locks (`FOR UPDATE`) and transaction-scoped advisory locks (`pg_advisory_xact_lock`) alongside cursor comparisons, reflecting Phase 19 Shifts API concurrency locking (decision records 0046 and 0047). |
 | 2.21 | 2026-12-02 | Added Milestone 2 member management routes (`PATCH` and `DELETE /api/v1/teams/:teamId/members/:userId`) with target membership `FOR UPDATE` locking, deferred `FR-TEAM-04` shift, swap, and activity cleanup to Milestone 3 (decision record 0042), and documented endpoints in `docs/API-CONTRACT.md` and `docs/PRD.md`. |
 | 2.20 | 2026-12-02 | Updated unverified sign-up replacement behavior across `docs/PRD.md` (`FR-AUTH-01`, `FR-AUTH-07`), `docs/API-CONTRACT.md` §5.1, `docs/SECURITY.md`, `.agents/rules/security.md` §3, and `.agents/skills/auth-and-sessions/SKILL.md`, and recorded deferred Rule 2 open question plus accepted residual risk (decision record 0041). |
 | 2.19 | 2026-12-01 | Documented pending invite storage in `expo-secure-store` (never `AsyncStorage`), 7-day local expiry, and Zustand invite flow state across `docs/PRD.md` §14.4, `.agents/rules/mobile-app.md`, and `AGENTS.md` §11.2 (decision record 0040). |
