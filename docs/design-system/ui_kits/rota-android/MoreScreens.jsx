@@ -138,7 +138,6 @@ function ChoosePlan({ back, go, toast, data }) {
                 <div style={{ font: '400 12px/16px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)', fontVariantNumeric: 'tabular-nums' }}>{ic} seats included · {ex ? 'extra seats ' + usd(ex) + ' each' : 'can’t add seats'}</div>
               </div>
               <div style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}><span style={{ font: '600 16px/24px var(--md-ref-typeface-brand)' }}>{usd(pr)}</span><span style={{ font: '400 14px/20px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}> / month</span></div>
-              {plan === id && <R.Icon name="check_circle" fill color="var(--md-sys-color-text-primary-accessible)" />}
             </R.Card>
           ))}
         </div>

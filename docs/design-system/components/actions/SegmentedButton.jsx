@@ -34,7 +34,7 @@ function Segment({ o, first, last, selected, multi, onClick }) {
         outline: focus ? '3px solid var(--md-sys-color-secondary)' : 'none', outlineOffset: -3, zIndex: focus ? 1 : 0 }}
     >
       {!o.disabled && <StateLayer color={fg} hover={hover} focus={focus} pressed={pressed} />}
-      {selected ? <Icon name="check" size={18} /> : o.icon ? <Icon name={o.icon} size={18} /> : null}
+      {o.icon ? <Icon name={o.icon} size={18} /> : null}
       <span style={{ position: 'relative', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{o.label}</span>
     </button>
   );
