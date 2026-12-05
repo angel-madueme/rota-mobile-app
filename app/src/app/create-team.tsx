@@ -21,6 +21,7 @@ import {
 } from '../components/rota/people/RemovedFromTeamDialog';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
+import { useSignOut } from '../lib/useSignOut';
 import {
   isPendingInviteExpired,
   usePendingInviteStore,
@@ -40,6 +41,7 @@ export default function CreateTeamScreen() {
   const insets = useScreenInsets();
   const hasNoticeHost = useContext(RemovedNoticeHostContext);
   const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
+  const { loggingOut, handleLogout } = useSignOut();
   const pendingToken = usePendingInviteStore((s) => s.token);
   const pendingSavedAt = usePendingInviteStore((s) => s.savedAt);
   const pendingHydrated = usePendingInviteStore((s) => s.hydrated);
@@ -95,7 +97,7 @@ export default function CreateTeamScreen() {
   }, [nameTouched, hasAttemptedSubmit, trimmedName, serverNameError]);
 
   // Empty (trimmed) disables the button; >= 1 character enables tap validation
-  const isSubmitDisabled = trimmedName.length === 0 || !timeZone || loading;
+  const isSubmitDisabled = trimmedName.length === 0 || !timeZone || loading || loggingOut;
 
   const handleCreateTeam = async () => {
     setHasAttemptedSubmit(true);
@@ -106,7 +108,7 @@ export default function CreateTeamScreen() {
       return;
     }
 
-    if (isSubmittingRef.current || loading) {
+    if (isSubmittingRef.current || loading || loggingOut) {
       return;
     }
 
@@ -226,7 +228,7 @@ export default function CreateTeamScreen() {
           placeholder="e.g. Harbour Street Café"
           error={nameError}
           supportingText={nameError ? undefined : '2 to 60 characters'}
-          disabled={loading}
+          disabled={loading || loggingOut}
           autoCapitalize="words"
           style={styles.field}
         />
@@ -238,7 +240,7 @@ export default function CreateTeamScreen() {
           value={timeZone}
           onChange={(tz) => setTimeZone(tz)}
           searchable
-          disabled={loading}
+          disabled={loading || loggingOut}
           placeholder="Search time zone"
           style={styles.field}
         />
@@ -255,6 +257,39 @@ export default function CreateTeamScreen() {
         >
           Create team
         </Button>
+
+        <View
+          style={[
+            styles.inviteSignOutSection,
+            { marginTop: theme.spacing.sectionGap, gap: theme.spacing.stackSm },
+          ]}
+        >
+          <Text
+            testID="create-team-invite-helper"
+            style={[
+              styles.inviteHelperText,
+              {
+                fontFamily: theme.typography.bodyMedium.fontFamily,
+                fontSize: theme.typography.bodyMedium.fontSize,
+                lineHeight: theme.typography.bodyMedium.lineHeight,
+                color: theme.colors.onSurfaceVariant,
+              },
+            ]}
+          >
+            Waiting for an invite? Open the invite link from your email and you will join that team.
+          </Text>
+
+          <Button
+            testID="create-team-signout-button"
+            variant="text"
+            size="medium"
+            onPress={handleLogout}
+            loading={loggingOut}
+            disabled={loading || loggingOut}
+          >
+            Sign out
+          </Button>
+        </View>
       </View>
       </KeyboardAwareScreen>
 
@@ -290,5 +325,11 @@ const styles = StyleSheet.create({
   },
   button: {
     marginTop: 8,
+  },
+  inviteSignOutSection: {
+    alignItems: 'center',
+  },
+  inviteHelperText: {
+    textAlign: 'center',
   },
 });
