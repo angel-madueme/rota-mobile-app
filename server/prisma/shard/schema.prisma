@@ -9,6 +9,13 @@ generator client {
   output   = "../../src/generated/shard"
 }
 
+enum SwapStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
 model Shift {
   id             String   @id
   teamId         String   @map("team_id")
@@ -24,4 +31,32 @@ model Shift {
   @@index([teamId, startsAt])
   @@index([teamId, assigneeUserId, startsAt])
   @@map("shifts")
+}
+
+model SwapRequest {
+  id           String     @id
+  teamId       String     @map("team_id")
+  shiftId      String     @map("shift_id")
+  requesterId  String     @map("requester_id")
+  targetUserId String     @map("target_user_id")
+  status       SwapStatus @default(PENDING)
+  version      Int        @default(1)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamp(3)
+  resolvedAt   DateTime?  @map("resolved_at") @db.Timestamp(3)
+  resolvedBy   String?    @map("resolved_by")
+
+  @@index([teamId, status, createdAt])
+  @@map("swap_requests")
+}
+
+model ActivityEvent {
+  id        String   @id
+  teamId    String   @map("team_id")
+  type      String
+  actorId   String   @map("actor_id")
+  subjectId String   @map("subject_id")
+  payload   Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(3)
+
+  @@map("activity_events")
 }

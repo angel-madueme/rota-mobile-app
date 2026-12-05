@@ -121,6 +121,10 @@ export const KNOWN_VALIDATED_ROUTES = new Set([
   'POST /api/v1/teams/:teamId/invites',
   'GET /api/v1/teams/:teamId/invites',
   'DELETE /api/v1/teams/:teamId/invites/:inviteId',
+  'GET /api/v1/teams/:teamId/shifts',
+  'POST /api/v1/teams/:teamId/shifts',
+  'PATCH /api/v1/teams/:teamId/shifts/:shiftId',
+  'DELETE /api/v1/teams/:teamId/shifts/:shiftId',
   'POST /api/v1/invites/preview',
   'POST /api/v1/invites/accept',
 ]);

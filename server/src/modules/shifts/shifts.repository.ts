@@ -1,0 +1,493 @@
+import { getGlobal, getShardClient } from '../../lib/db.js';
+import type { TeamScope } from '../../lib/shard-routing.js';
+import type { Prisma as ShardPrisma, PrismaClient as ShardPrismaClient, Shift } from '../../generated/shard/index.js';
+import type { PrismaClient as GlobalPrismaClient } from '../../generated/global/index.js';
+import { SHIFT_OVERLAP_LOOKBACK_MS } from './shifts.constants.js';
+import {
+  ACTIVITY_EVENT_TYPES,
+  type ShiftCreatedPayload,
+  type ShiftDeletedPayload,
+  type ShiftUpdatedChanges,
+  type ShiftUpdatedPayload,
+} from '../activity/activity.types.js';
+
+export type ShardTransactionClient = ShardPrisma.TransactionClient;
+
+export interface ShiftRecord {
+  id: string;
+  teamId: string;
+  title: string;
+  startsAt: Date;
+  endsAt: Date;
+  assigneeUserId: string | null;
+  note: string | null;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CreateShiftRepoParams {
+  scope: TeamScope;
+  shiftId: string;
+  eventId: string;
+  title: string;
+  startsAt: Date;
+  endsAt: Date;
+  assigneeUserId: string | null;
+  note: string | null;
+  createdBy: string;
+  actorEmail: string;
+  assigneeEmail: string | null;
+  now: Date;
+}
+
+export interface UpdateShiftRepoParams {
+  scope: TeamScope;
+  shiftId: string;
+  eventId: string;
+  actorId: string;
+  actorEmail: string;
+  patch: {
+    title?: string;
+    startsAt?: Date;
+    endsAt?: Date;
+    assigneeUserId?: string | null;
+    note?: string | null;
+  };
+  knownEmails: Map<string, string>;
+  now: Date;
+}
+
+export type CreateShiftRepoResult =
+  | { kind: 'OVERLAP' }
+  | { kind: 'OK'; shift: ShiftRecord };
+
+export type UpdateShiftRepoResult =
+  | { kind: 'NOT_FOUND' }
+  | { kind: 'INVALID_TIME_RANGE'; message: string }
+  | { kind: 'OVERLAP' }
+  | { kind: 'OK'; shift: ShiftRecord };
+
+export type DeleteShiftRepoResult =
+  | { kind: 'NOT_FOUND' }
+  | { kind: 'OK'; id: string };
+
+function toShiftRecord(row: Shift): ShiftRecord {
+  return {
+    id: row.id,
+    teamId: row.teamId,
+    title: row.title,
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+    assigneeUserId: row.assigneeUserId,
+    note: row.note,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+export class ShiftsRepository {
+  constructor(private readonly globalDb: GlobalPrismaClient = getGlobal('write')) {}
+
+  /**
+   * Loads an active user's email from the primary global database.
+   */
+  async findUserEmailById(userId: string): Promise<string | null> {
+    const user = await this.globalDb.user.findUnique({
+      where: { id: userId },
+      select: { email: true },
+    });
+    return user ? user.email.toLowerCase() : null;
+  }
+
+  /**
+   * Loads a Map<userId, lowercasedEmail> for all current members of teamId from the primary global DB.
+   * Checking this map both validates current membership and supplies snapshots for activity payloads.
+   */
+  async findTeamMemberEmailMap(teamId: string): Promise<Map<string, string>> {
+    const memberships = await this.globalDb.membership.findMany({
+      where: { teamId },
+      select: {
+        userId: true,
+        user: {
+          select: { email: true },
+        },
+      },
+    });
+    const map = new Map<string, string>();
+    for (const m of memberships) {
+      map.set(m.userId, m.user.email.toLowerCase());
+    }
+    return map;
+  }
+
+  /**
+   * Acquires a transaction-scoped advisory lock in PostgreSQL keyed on (teamId, assigneeUserId)
+   * so concurrent overlap checks for the same assignee serialize cleanly.
+   * Uses a parameterized tagged-template raw query as documented in Decision 0047.
+   */
+  async acquireAssigneeShiftLock(
+    tx: ShardTransactionClient,
+    teamId: string,
+    assigneeUserId: string,
+  ): Promise<void> {
+    await tx.$queryRaw`
+      SELECT pg_advisory_xact_lock(hashtext(${teamId}), hashtext(${assigneeUserId}))::text AS lock_ack
+    `;
+  }
+
+  /**
+   * Writes an activity event inside the active shard transaction.
+   */
+  async insertActivityEvent(
+    tx: ShardTransactionClient,
+    params: {
+      id: string;
+      teamId: string;
+      type: string;
+      actorId: string;
+      subjectId: string;
+      payload: ShiftCreatedPayload | ShiftUpdatedPayload | ShiftDeletedPayload;
+      createdAt: Date;
+    },
+  ): Promise<void> {
+    await tx.activityEvent.create({
+      data: {
+        id: params.id,
+        teamId: params.teamId,
+        type: params.type,
+        actorId: params.actorId,
+        subjectId: params.subjectId,
+        payload: params.payload as unknown as ShardPrisma.InputJsonValue,
+        createdAt: params.createdAt,
+      },
+    });
+  }
+
+  /**
+   * Lists all shifts for scope.teamId overlapping half-open [from, to), ordered by startsAt then id.
+   * Uses startsAt >= from - 24h to align with the (team_id, starts_at) index, relying on the
+   * database CHECK constraint enforcing ends_at - starts_at <= 24 hours.
+   */
+  async listShiftsInRange(scope: TeamScope, from: Date, to: Date): Promise<ShiftRecord[]> {
+    const shard: ShardPrismaClient = getShardClient(scope.shardIndex, 'write');
+    const lookbackFloor = new Date(from.getTime() - SHIFT_OVERLAP_LOOKBACK_MS);
+
+    const rows = await shard.shift.findMany({
+      where: {
+        teamId: scope.teamId,
+        startsAt: {
+          gte: lookbackFloor,
+          lt: to,
+        },
+        endsAt: {
+          gt: from,
+        },
+      },
+      orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+    });
+
+    return rows.map(toShiftRecord);
+  }
+
+  /**
+   * Fetches one shift strictly scoped by TeamScope (teamId + shardIndex).
+   */
+  async findShiftById(scope: TeamScope, shiftId: string): Promise<ShiftRecord | null> {
+    const shard: ShardPrismaClient = getShardClient(scope.shardIndex, 'write');
+    const row = await shard.shift.findFirst({
+      where: {
+        id: shiftId,
+        teamId: scope.teamId,
+      },
+    });
+    return row ? toShiftRecord(row) : null;
+  }
+
+  private async hasOverlappingAssigneeShift(
+    tx: ShardTransactionClient,
+    teamId: string,
+    assigneeUserId: string,
+    startsAt: Date,
+    endsAt: Date,
+    excludeShiftId?: string,
+  ): Promise<boolean> {
+    const lookbackFloor = new Date(startsAt.getTime() - SHIFT_OVERLAP_LOOKBACK_MS);
+    const conflict = await tx.shift.findFirst({
+      where: {
+        teamId,
+        assigneeUserId,
+        startsAt: {
+          gte: lookbackFloor,
+          lt: endsAt,
+        },
+        endsAt: {
+          gt: startsAt,
+        },
+        ...(excludeShiftId ? { id: { not: excludeShiftId } } : {}),
+      },
+      select: { id: true },
+    });
+    return conflict !== null;
+  }
+
+  /**
+   * Creates a shift and matching SHIFT_CREATED activity event in a single shard transaction,
+   * serializing assigned shifts per (teamId, assigneeUserId).
+   */
+  async createShiftWithActivity(params: CreateShiftRepoParams): Promise<CreateShiftRepoResult> {
+    const shard: ShardPrismaClient = getShardClient(params.scope.shardIndex, 'write');
+
+    return shard.$transaction(async (tx) => {
+      if (params.assigneeUserId !== null) {
+        await this.acquireAssigneeShiftLock(tx, params.scope.teamId, params.assigneeUserId);
+        const clashes = await this.hasOverlappingAssigneeShift(
+          tx,
+          params.scope.teamId,
+          params.assigneeUserId,
+          params.startsAt,
+          params.endsAt,
+        );
+        if (clashes) {
+          return { kind: 'OVERLAP' };
+        }
+      }
+
+      const created = await tx.shift.create({
+        data: {
+          id: params.shiftId,
+          teamId: params.scope.teamId,
+          title: params.title,
+          startsAt: params.startsAt,
+          endsAt: params.endsAt,
+          assigneeUserId: params.assigneeUserId,
+          note: params.note,
+          createdBy: params.createdBy,
+          createdAt: params.now,
+          updatedAt: params.now,
+        },
+      });
+
+      const payload: ShiftCreatedPayload = {
+        actorEmail: params.actorEmail,
+        subjectEmail: params.assigneeEmail,
+        title: created.title,
+        startsAt: created.startsAt.toISOString(),
+        endsAt: created.endsAt.toISOString(),
+        assigneeUserId: created.assigneeUserId,
+        ...(created.note !== null ? { note: created.note } : {}),
+      };
+
+      await this.insertActivityEvent(tx, {
+        id: params.eventId,
+        teamId: params.scope.teamId,
+        type: ACTIVITY_EVENT_TYPES.SHIFT_CREATED,
+        actorId: params.createdBy,
+        subjectId: created.id,
+        payload,
+        createdAt: params.now,
+      });
+
+      return { kind: 'OK', shift: toShiftRecord(created) };
+    });
+  }
+
+  /**
+   * Locks and updates a shift alongside a SHIFT_UPDATED activity event in one shard transaction.
+   */
+  async updateShiftWithActivity(params: UpdateShiftRepoParams): Promise<UpdateShiftRepoResult> {
+    const shard: ShardPrismaClient = getShardClient(params.scope.shardIndex, 'write');
+
+    return shard.$transaction(async (tx) => {
+      const lockedRows = await tx.$queryRaw<Array<ShiftRecord>>`
+        SELECT
+          id,
+          team_id AS "teamId",
+          title,
+          starts_at AS "startsAt",
+          ends_at AS "endsAt",
+          assignee_user_id AS "assigneeUserId",
+          note,
+          created_by AS "createdBy",
+          created_at AS "createdAt",
+          updated_at AS "updatedAt"
+        FROM shifts
+        WHERE id = ${params.shiftId} AND team_id = ${params.scope.teamId}
+        FOR UPDATE
+      `;
+      const locked = lockedRows[0];
+      if (!locked) {
+        return { kind: 'NOT_FOUND' };
+      }
+
+      const nextTitle = params.patch.title !== undefined ? params.patch.title : locked.title;
+      const nextStartsAt =
+        params.patch.startsAt !== undefined ? params.patch.startsAt : locked.startsAt;
+      const nextEndsAt = params.patch.endsAt !== undefined ? params.patch.endsAt : locked.endsAt;
+      const nextAssigneeUserId =
+        params.patch.assigneeUserId !== undefined
+          ? params.patch.assigneeUserId
+          : locked.assigneeUserId;
+      const nextNote = params.patch.note !== undefined ? params.patch.note : locked.note;
+
+      const durationMs = nextEndsAt.getTime() - nextStartsAt.getTime();
+      if (durationMs <= 0) {
+        return { kind: 'INVALID_TIME_RANGE', message: 'endsAt must be after startsAt' };
+      }
+      if (durationMs > SHIFT_OVERLAP_LOOKBACK_MS) {
+        return { kind: 'INVALID_TIME_RANGE', message: 'Shift cannot exceed 24 hours' };
+      }
+
+      if (nextAssigneeUserId !== null) {
+        await this.acquireAssigneeShiftLock(tx, params.scope.teamId, nextAssigneeUserId);
+        const clashes = await this.hasOverlappingAssigneeShift(
+          tx,
+          params.scope.teamId,
+          nextAssigneeUserId,
+          nextStartsAt,
+          nextEndsAt,
+          params.shiftId,
+        );
+        if (clashes) {
+          return { kind: 'OVERLAP' };
+        }
+      }
+
+      const updated = await tx.shift.update({
+        where: {
+          id: params.shiftId,
+          teamId: params.scope.teamId,
+        },
+        data: {
+          title: nextTitle,
+          startsAt: nextStartsAt,
+          endsAt: nextEndsAt,
+          assigneeUserId: nextAssigneeUserId,
+          note: nextNote,
+          updatedAt: params.now,
+        },
+      });
+
+      const oldEmail =
+        locked.assigneeUserId !== null ? (params.knownEmails.get(locked.assigneeUserId) ?? null) : null;
+      const newEmail =
+        updated.assigneeUserId !== null
+          ? (params.knownEmails.get(updated.assigneeUserId) ?? null)
+          : null;
+
+      const changes: ShiftUpdatedChanges = {};
+      if (locked.title !== updated.title) {
+        changes.title = { old: locked.title, new: updated.title };
+      }
+      if (locked.startsAt.getTime() !== updated.startsAt.getTime()) {
+        changes.startsAt = {
+          old: locked.startsAt.toISOString(),
+          new: updated.startsAt.toISOString(),
+        };
+      }
+      if (locked.endsAt.getTime() !== updated.endsAt.getTime()) {
+        changes.endsAt = {
+          old: locked.endsAt.toISOString(),
+          new: updated.endsAt.toISOString(),
+        };
+      }
+      if (locked.assigneeUserId !== updated.assigneeUserId) {
+        changes.assigneeUserId = { old: locked.assigneeUserId, new: updated.assigneeUserId };
+        changes.assigneeEmail = { old: oldEmail, new: newEmail };
+      }
+      if (locked.note !== updated.note) {
+        changes.note = { old: locked.note, new: updated.note };
+      }
+
+      const payload: ShiftUpdatedPayload = {
+        actorEmail: params.actorEmail,
+        subjectEmail: newEmail ?? oldEmail,
+        changes,
+      };
+
+      await this.insertActivityEvent(tx, {
+        id: params.eventId,
+        teamId: params.scope.teamId,
+        type: ACTIVITY_EVENT_TYPES.SHIFT_UPDATED,
+        actorId: params.actorId,
+        subjectId: updated.id,
+        payload,
+        createdAt: params.now,
+      });
+
+      return { kind: 'OK', shift: toShiftRecord(updated) };
+    });
+  }
+
+  /**
+   * Hard-deletes a shift and records a SHIFT_DELETED activity event in one shard transaction.
+   */
+  async deleteShiftWithActivity(params: {
+    scope: TeamScope;
+    shiftId: string;
+    eventId: string;
+    actorId: string;
+    actorEmail: string;
+    knownEmails: Map<string, string>;
+    now: Date;
+  }): Promise<DeleteShiftRepoResult> {
+    const shard: ShardPrismaClient = getShardClient(params.scope.shardIndex, 'write');
+
+    return shard.$transaction(async (tx) => {
+      const lockedRows = await tx.$queryRaw<Array<ShiftRecord>>`
+        SELECT
+          id,
+          team_id AS "teamId",
+          title,
+          starts_at AS "startsAt",
+          ends_at AS "endsAt",
+          assignee_user_id AS "assigneeUserId",
+          note,
+          created_by AS "createdBy",
+          created_at AS "createdAt",
+          updated_at AS "updatedAt"
+        FROM shifts
+        WHERE id = ${params.shiftId} AND team_id = ${params.scope.teamId}
+        FOR UPDATE
+      `;
+      const locked = lockedRows[0];
+      if (!locked) {
+        return { kind: 'NOT_FOUND' };
+      }
+
+      await tx.shift.delete({
+        where: {
+          id: params.shiftId,
+          teamId: params.scope.teamId,
+        },
+      });
+
+      const subjectEmail =
+        locked.assigneeUserId !== null
+          ? (params.knownEmails.get(locked.assigneeUserId) ?? null)
+          : null;
+
+      const payload: ShiftDeletedPayload = {
+        actorEmail: params.actorEmail,
+        subjectEmail,
+        title: locked.title,
+        startsAt: locked.startsAt.toISOString(),
+        endsAt: locked.endsAt.toISOString(),
+        assigneeUserId: locked.assigneeUserId,
+      };
+
+      await this.insertActivityEvent(tx, {
+        id: params.eventId,
+        teamId: params.scope.teamId,
+        type: ACTIVITY_EVENT_TYPES.SHIFT_DELETED,
+        actorId: params.actorId,
+        subjectId: locked.id,
+        payload,
+        createdAt: params.now,
+      });
+
+      return { kind: 'OK', id: locked.id };
+    });
+  }
+}

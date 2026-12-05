@@ -1,12 +1,14 @@
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import { findMembership } from '../modules/teams/teams.repository.js';
 import type { Team, Role } from '../generated/global/index.js';
+import type { TeamScope } from '../lib/shard-routing.js';
 
 export interface TeamContext {
   teamId: string;
   membershipId: string;
   role: Role;
   team: Team;
+  scope: TeamScope;
 }
 
 declare global {
@@ -70,6 +72,10 @@ export function requireTeamContext(): RequestHandler {
       membershipId: membership.id,
       role: membership.role,
       team: membership.team,
+      scope: {
+        teamId: membership.teamId,
+        shardIndex: membership.team.shardIndex,
+      },
     };
 
     next();
