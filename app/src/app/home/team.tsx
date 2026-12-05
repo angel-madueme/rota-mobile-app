@@ -41,6 +41,7 @@ import {
 } from '../../lib/removedNoticeStore';
 import { clearToast, useToastStore } from '../../lib/toastStore';
 import { queryClient } from '../../lib/queryClient';
+import { shiftQueryKeys } from '../../lib/shifts';
 import {
   ME_QUERY_KEY,
   fetchMe,
@@ -330,6 +331,7 @@ function TeamScreenContent({
 
         queryClient.removeQueries({ queryKey: teamQueryKeys.members(removedTeamId) });
         queryClient.removeQueries({ queryKey: teamQueryKeys.invites(removedTeamId) });
+        queryClient.removeQueries({ queryKey: shiftQueryKeys.teamAll(removedTeamId) });
         setActiveTeamId(null);
 
         const nextMembership = resolveActiveMembership(freshMe, null);
