@@ -24,6 +24,7 @@
     "jest": "~30.5.2",
     "jest-expo": "~58.0.11",
     "lucide-react-native": "^1.72.0",
+    "luxon": "^3.7.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.0",
@@ -38,6 +39,7 @@
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
+    "@types/luxon": "^3.7.6",
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
