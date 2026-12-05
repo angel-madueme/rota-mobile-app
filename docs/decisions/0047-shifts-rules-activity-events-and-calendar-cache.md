@@ -51,13 +51,13 @@ All shift mutations write one row to `activity_events` inside the **same shard `
 - **`actorId`**: Caller's `userId`.
 - **`subjectId`**: Target `shift.id`.
 - **Naming convention**: `SHIFT_CREATED`, `SHIFT_UPDATED`, `SHIFT_DELETED` (defined in `ACTIVITY_EVENT_TYPES`, leaving room for Phase 21 `SWAP_*` and Phase 23 `MEMBER_*` / cleanup event types without renaming).
-- **Email snapshots**: `actorEmail` and `subjectEmail` store lowercased user emails as they existed at mutation time so removed members continue rendering in feeds without cross-DB lookups (`findTeamMemberEmailMap` with fallback to `findUserEmailById` for prior assignees removed from the team before edit/delete; `null` if unassigned or user record gone). No secrets or tokens are ever stored.
+- **Email snapshots**: `actorEmail` and `assigneeEmail` store lowercased user emails as they existed at mutation time so removed members continue rendering in feeds without cross-DB lookups (`findTeamMemberEmailMap` with fallback to `findUserEmailById` for prior assignees removed from the team before edit/delete; `null` if unassigned or user record gone). No secrets or tokens are ever stored.
 - **Payload shapes:**
   - `SHIFT_CREATED`:
     ```json
     {
       "actorEmail": "manager@example.com",
-      "subjectEmail": "staff@example.com",
+      "assigneeEmail": "staff@example.com",
       "title": "Morning Kitchen",
       "startsAt": "2026-12-10T09:00:00.000Z",
       "endsAt": "2026-12-10T17:00:00.000Z",
@@ -65,12 +65,12 @@ All shift mutations write one row to `activity_events` inside the **same shard `
       "note": "Prep sauces"
     }
     ```
-    (`subjectEmail` and `assigneeUserId` are `null` for unassigned shifts; `note` is omitted when `null`).
+    (`assigneeEmail` and `assigneeUserId` are `null` for unassigned shifts; `note` is omitted when `null`).
   - `SHIFT_UPDATED` (sparse `changes` object recording only fields that actually changed):
     ```json
     {
       "actorEmail": "owner@example.com",
-      "subjectEmail": "staffb@example.com",
+      "assigneeEmail": "staffb@example.com",
       "changes": {
         "title": { "old": "Morning Kitchen", "new": "Pastry Prep" },
         "startsAt": { "old": "2026-12-10T09:00:00.000Z", "new": "2026-12-10T10:00:00.000Z" },
@@ -81,12 +81,12 @@ All shift mutations write one row to `activity_events` inside the **same shard `
       }
     }
     ```
-    (Only changed keys appear in `changes`. When `assigneeUserId` changes, both `assigneeUserId` and `assigneeEmail` are recorded; `subjectEmail` holds `newEmail ?? oldEmail`).
+    (Only changed keys appear in `changes`. When `assigneeUserId` changes, both `assigneeUserId` and `assigneeEmail` are recorded; top-level `assigneeEmail` holds `newEmail ?? oldEmail`, preserving the prior assignee's email if the shift ends up unassigned).
   - `SHIFT_DELETED`:
     ```json
     {
       "actorEmail": "manager@example.com",
-      "subjectEmail": "staff@example.com",
+      "assigneeEmail": "staff@example.com",
       "title": "Morning Kitchen",
       "startsAt": "2026-12-10T09:00:00.000Z",
       "endsAt": "2026-12-10T17:00:00.000Z",

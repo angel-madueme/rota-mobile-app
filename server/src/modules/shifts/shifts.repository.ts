@@ -271,7 +271,7 @@ export class ShiftsRepository {
 
       const payload: ShiftCreatedPayload = {
         actorEmail: params.actorEmail,
-        subjectEmail: params.assigneeEmail,
+        assigneeEmail: params.assigneeEmail,
         title: created.title,
         startsAt: created.startsAt.toISOString(),
         endsAt: created.endsAt.toISOString(),
@@ -402,7 +402,7 @@ export class ShiftsRepository {
 
       const payload: ShiftUpdatedPayload = {
         actorEmail: params.actorEmail,
-        subjectEmail: newEmail ?? oldEmail,
+        assigneeEmail: newEmail ?? oldEmail,
         changes,
       };
 
@@ -463,14 +463,14 @@ export class ShiftsRepository {
         },
       });
 
-      const subjectEmail =
+      const assigneeEmail =
         locked.assigneeUserId !== null
           ? (params.knownEmails.get(locked.assigneeUserId) ?? null)
           : null;
 
       const payload: ShiftDeletedPayload = {
         actorEmail: params.actorEmail,
-        subjectEmail,
+        assigneeEmail,
         title: locked.title,
         startsAt: locked.startsAt.toISOString(),
         endsAt: locked.endsAt.toISOString(),

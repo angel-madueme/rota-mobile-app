@@ -736,7 +736,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
       expect(events[0].actorId).toBe(manager.userId);
       expect(events[0].payload).toEqual({
         actorEmail: manager.email,
-        subjectEmail: staffA.email,
+        assigneeEmail: staffA.email,
         title: 'Espresso Bar',
         startsAt: '2026-12-23T07:00:00.000Z',
         endsAt: '2026-12-23T15:00:00.000Z',
@@ -748,7 +748,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
       expect(events[1].actorId).toBe(owner.userId);
       expect(events[1].payload).toEqual({
         actorEmail: owner.email,
-        subjectEmail: staffB.email,
+        assigneeEmail: staffB.email,
         changes: {
           title: { old: 'Espresso Bar', new: 'Pastry Counter' },
           assigneeUserId: { old: staffA.userId, new: staffB.userId },
@@ -760,7 +760,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
       expect(events[2].actorId).toBe(manager.userId);
       expect(events[2].payload).toEqual({
         actorEmail: manager.email,
-        subjectEmail: staffB.email,
+        assigneeEmail: staffB.email,
         title: 'Pastry Counter',
         startsAt: '2026-12-23T07:00:00.000Z',
         endsAt: '2026-12-23T15:00:00.000Z',

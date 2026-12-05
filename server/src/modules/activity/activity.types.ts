@@ -9,7 +9,7 @@ export type ShiftActivityEventType =
 
 export interface ShiftCreatedPayload {
   actorEmail: string;
-  subjectEmail: string | null;
+  assigneeEmail: string | null;
   title: string;
   startsAt: string;
   endsAt: string;
@@ -33,13 +33,13 @@ export interface ShiftUpdatedChanges {
 
 export interface ShiftUpdatedPayload {
   actorEmail: string;
-  subjectEmail: string | null;
+  assigneeEmail: string | null;
   changes: ShiftUpdatedChanges;
 }
 
 export interface ShiftDeletedPayload {
   actorEmail: string;
-  subjectEmail: string | null;
+  assigneeEmail: string | null;
   title: string;
   startsAt: string;
   endsAt: string;
