@@ -88,7 +88,7 @@ export default function ScheduleScreen(): React.ReactElement | null {
         <EmptyState
           testID="schedule-me-error-state"
           tone="error"
-          icon="wifi_off"
+          icon="error"
           title="Could not load your schedule"
           actions={
             <Button
@@ -439,7 +439,7 @@ function ScheduleScreenContent({
             <EmptyState
               testID="schedule-error-state"
               tone="error"
-              icon="wifi_off"
+              icon="error"
               title="Could not load schedule"
               actions={
                 <Button
