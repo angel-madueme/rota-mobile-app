@@ -907,9 +907,122 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
       expect(collectText(activeComponent!.toJSON())).not.toContain('Updated Opening');
       expect(collectText(activeComponent!.toJSON())).toContain('Shift deleted.');
     });
+
+    it('shows the "Ends next day" hint inside the create/edit shift form when end time is earlier than start time', async () => {
+      jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint) => {
+        if (endpoint === '/api/v1/me') {
+          return buildMe(
+            'u_owner_1',
+            'olivia.owner@example.com',
+            'team_harbour',
+            'Harbour Bistro',
+            'OWNER',
+            'America/New_York',
+          );
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/members') {
+          return teamMembers;
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/shifts') {
+          return sampleShifts;
+        }
+        throw new Error(`Unexpected GET ${endpoint}`);
+      });
+
+      await renderScreen();
+
+      // Create mode: default 09:00 - 17:00 has no overnight hint yet
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'schedule-add-shift-fab').props.onPress();
+      });
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'shift-form-overnight-hint' }),
+      ).toHaveLength(0);
+
+      // Set end time to 06:00 (< 09:00) -> "Ends next day" hint appears inside the form
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-form-end-time-trigger' }).props.onPress();
+      });
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-form-time-picker-hour' }).props.onChangeText('06');
+        activeComponent!.root.findByProps({ testID: 'shift-form-time-picker-minute' }).props.onChangeText('00');
+      });
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-form-time-picker-ok').props.onPress();
+      });
+
+      const createHint = collectText(
+        activeComponent!.root.findByProps({ testID: 'shift-form-overnight-hint' }).props.children,
+      );
+      expect(createHint).toContain('Ends next day');
+      expect(createHint).toContain('Thu 10 Dec 2026');
+
+      // Close create modal and open an existing overnight shift in edit mode -> hint renders
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-form-close' }).props.onPress();
+      });
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-card-sh_wed_open' }).props.onPress();
+      });
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-detail-edit-button').props.onPress();
+      });
+
+      const editHint = collectText(
+        activeComponent!.root.findByProps({ testID: 'shift-form-overnight-hint' }).props.children,
+      );
+      expect(editHint).toContain('Ends next day');
+      expect(editHint).toContain('Thu 10 Dec 2026');
+    });
   });
 
   describe('5. Error paths (400, 401, 403, 404 gone vs removed, 409) & Team Switch isolation', () => {
+    it('shows a 400 VALIDATION_ERROR message under the shift form without raw error codes', async () => {
+      jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint) => {
+        if (endpoint === '/api/v1/me') {
+          return buildMe(
+            'u_owner_1',
+            'olivia.owner@example.com',
+            'team_harbour',
+            'Harbour Bistro',
+            'OWNER',
+          );
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/members') {
+          return teamMembers;
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/shifts') {
+          return sampleShifts;
+        }
+        throw new Error(`Unexpected GET ${endpoint}`);
+      });
+
+      const postSpy = jest.spyOn(apiClient, 'post').mockRejectedValueOnce(
+        new ApiError({
+          code: 'VALIDATION_ERROR',
+          message: 'The request was invalid',
+          status: 400,
+        }),
+      );
+
+      await renderScreen();
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'schedule-add-shift-fab').props.onPress();
+      });
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-form-title-input' }).props.onChangeText('Bar Cover');
+      });
+      await act(async () => {
+        await findHostNode(activeComponent!.root, 'shift-form-submit-button').props.onPress();
+      });
+
+      expect(postSpy).toHaveBeenCalledTimes(1);
+      const alertNode = activeComponent!.root.findByProps({ testID: 'shift-form-validation-error' });
+      const alertText = collectText(alertNode);
+      expect(alertText).toContain('The request was invalid');
+      expect(alertText).not.toContain('VALIDATION_ERROR');
+    });
+
     it('shows plain-English errors for 409, 400, 403 and stays quiet on 401', async () => {
       jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint) => {
         if (endpoint === '/api/v1/me') {
