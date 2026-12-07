@@ -304,28 +304,43 @@ export function formatWeekRangeLabel(weekStartKey: string, teamTimeZone: string)
   return `${startDt.setLocale('en-GB').toFormat('d MMM')} - ${endDt.setLocale('en-GB').toFormat('d MMM')}`;
 }
 
+export type WeekdayDateStyle = 'shortWithYear' | 'fullNoYear' | 'fullWithYear';
+
+const WEEKDAY_DATE_PATTERNS: Record<WeekdayDateStyle, string> = {
+  shortWithYear: 'ccc, d MMM yyyy',
+  fullNoYear: 'cccc, d MMMM',
+  fullWithYear: 'cccc, d MMMM yyyy',
+};
+
 /**
- * Formats a YYYY-MM-DD key as a readable date label in `teamTimeZone`, e.g. "Fri 16 Oct 2026".
+ * Formats a luxon DateTime with a comma after the weekday so every screen stays consistent.
+ */
+export function formatWeekdayDate(dateTime: DateTime, style: WeekdayDateStyle): string {
+  return dateTime.setLocale('en-GB').toFormat(WEEKDAY_DATE_PATTERNS[style]);
+}
+
+/**
+ * Formats a YYYY-MM-DD key as a readable date label in `teamTimeZone`, e.g. "Fri, 16 Oct 2026".
  */
 export function formatDateKeyLabel(
   dateKey: string,
   teamTimeZone: string,
   includeYear = true,
 ): string {
-  const dt = parseDateKeyInZone(dateKey, teamTimeZone).setLocale('en-GB');
-  return includeYear ? dt.toFormat('ccc d MMM yyyy') : dt.toFormat('cccc d MMMM');
+  const dt = parseDateKeyInZone(dateKey, teamTimeZone);
+  return formatWeekdayDate(dt, includeYear ? 'shortWithYear' : 'fullNoYear');
 }
 
 /**
- * Formats an ISO timestamp's date in `teamTimeZone`, e.g. "Friday 16 October 2026".
+ * Formats an ISO timestamp's date in `teamTimeZone`, e.g. "Friday, 16 October 2026".
  */
 export function formatShiftFullDate(isoString: string, teamTimeZone: string): string {
   const { timeZone } = resolveTeamTimeZone(teamTimeZone);
-  const dt = DateTime.fromISO(isoString, { zone: 'utc' }).setZone(timeZone).setLocale('en-GB');
+  const dt = DateTime.fromISO(isoString, { zone: 'utc' }).setZone(timeZone);
   if (!dt.isValid) {
     return isoString;
   }
-  return dt.toFormat('cccc d MMMM yyyy');
+  return formatWeekdayDate(dt, 'fullWithYear');
 }
 
 /**

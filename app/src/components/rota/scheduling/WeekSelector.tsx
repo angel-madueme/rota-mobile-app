@@ -18,6 +18,7 @@ import { useTheme } from '../../../theme';
 import { IconButton } from '../../actions/IconButton';
 import {
   formatShiftRangeInZone,
+  formatWeekdayDate,
   formatWeekRangeLabel,
   getWeekDayKeys,
   parseDateKeyInZone,
@@ -135,7 +136,7 @@ export function WeekSelector({
               testID={testID ? `${testID}-day-${dayKey}` : `week-day-${dayKey}`}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
-              accessibilityLabel={`${dt.toFormat('cccc d MMMM')}, ${
+              accessibilityLabel={`${formatWeekdayDate(dt, 'fullNoYear')}, ${
                 count === 1 ? '1 shift' : count > 1 ? `${count} shifts` : 'no shifts'
               }${isToday ? ', today' : ''}`}
               onPress={() => onSelectDate?.(dayKey)}
