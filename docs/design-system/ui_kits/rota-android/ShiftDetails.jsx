@@ -27,10 +27,8 @@ function ShiftDetails({ shift, back, role, go, toast }) {
           </div>
           <div style={{ width: '100%', borderRadius: 16, border: '1px solid var(--md-sys-color-outline-variant)', background: 'var(--rota-card-surface)', overflow: 'hidden' }}>
             <R.ListItem leadingIcon="badge" overline="Shift" headline={s.role} lines={2} divider />
-            <R.ListItem leadingIcon="location_on" overline="Location" headline={s.location + ', 14 Harbour Street'} lines={2} divider trailingIcon="directions" onClick={() => {}} />
             <R.ListItem leading={assigneeEmail ? <R.Avatar name={assigneeEmail} size={32} /> : <R.Icon name="person_off" color="var(--md-sys-color-on-surface-variant)" />} overline="Assigned to" headline={assigneeEmail || 'Unassigned'} lines={2} divider />
-            <R.ListItem leadingIcon="sticky_note_2" overline="Note" headline={s.note || 'Bring keys'} lines={2} divider />
-            <R.ListItem leadingIcon="coffee" overline="Break" headline="30 min unpaid" lines={2} />
+            <R.ListItem leadingIcon="sticky_note_2" overline="Note" headline={s.note || 'Bring keys'} lines={2} />
           </div>
         </div>
       </R.BottomSheet>
