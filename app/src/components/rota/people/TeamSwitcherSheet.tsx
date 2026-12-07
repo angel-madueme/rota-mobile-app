@@ -143,10 +143,12 @@ export function TeamSwitcherSheet({
                     accessibilityLabel={isActive ? 'Current team' : undefined}
                     onPress={() => onSelectTeam(membership)}
                     trailing={
-                      <StatusBadge
-                        testID={`switch-team-role-${membership.teamId}`}
-                        status={mapRoleToBadgeStatus(membership.role)}
-                      />
+                      <View style={styles.trailingBadgeWrap}>
+                        <StatusBadge
+                          testID={`switch-team-role-${membership.teamId}`}
+                          status={mapRoleToBadgeStatus(membership.role)}
+                        />
+                      </View>
                     }
                   />
                 </React.Fragment>
@@ -176,5 +178,10 @@ const styles = StyleSheet.create({
   card: {
     borderWidth: 1,
     overflow: 'hidden',
+  },
+  trailingBadgeWrap: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    alignSelf: 'center',
   },
 });
