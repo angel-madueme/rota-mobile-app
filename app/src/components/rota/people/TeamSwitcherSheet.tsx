@@ -5,15 +5,17 @@
  */
 
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../../../theme';
 import { Button } from '../../actions/Button';
+import { Icon } from '../../core/Icon';
 import { Divider, ListItem } from '../../containment/ListItem';
 import { Alert } from '../../feedback/Alert';
 import { EmptyState } from '../../feedback/EmptyState';
 import { Skeleton } from '../../feedback/Skeleton';
 import { BottomSheet } from '../../overlays/BottomSheet';
 import {
+  STATUS,
   StatusBadge,
   type StatusBadgeStatus,
 } from '../scheduling/StatusBadge';
@@ -39,6 +41,44 @@ function mapRoleToBadgeStatus(role: TeamRole): StatusBadgeStatus {
     case 'STAFF':
       return 'staff';
   }
+}
+
+function SelectedRolePill({
+  status,
+  testID,
+}: {
+  status: StatusBadgeStatus;
+  testID: string;
+}): React.ReactElement {
+  const { theme } = useTheme();
+  const meta = STATUS[status] ?? STATUS.unassigned;
+  const fg = theme.colors[meta.fgKey];
+
+  return (
+    <View
+      testID={testID}
+      accessibilityRole="text"
+      style={[
+        styles.selectedRolePill,
+        {
+          borderRadius: theme.shape.full,
+          backgroundColor: theme.colors.surfaceContainerLowest,
+        },
+      ]}
+    >
+      <Icon name={meta.icon} size={16} color={fg} />
+      <Text
+        style={{
+          fontFamily: theme.typography.labelMedium.fontFamily,
+          fontSize: theme.typography.labelMedium.fontSize,
+          lineHeight: theme.typography.labelMedium.lineHeight,
+          color: fg,
+        }}
+      >
+        {meta.label}
+      </Text>
+    </View>
+  );
 }
 
 function TeamSwitcherSkeleton(): React.ReactElement {
@@ -131,6 +171,7 @@ export function TeamSwitcherSheet({
           >
             {memberships.map((membership, index) => {
               const isActive = membership.teamId === activeTeamId;
+              const badgeStatus = mapRoleToBadgeStatus(membership.role);
 
               return (
                 <React.Fragment key={membership.teamId}>
@@ -144,10 +185,17 @@ export function TeamSwitcherSheet({
                     onPress={() => onSelectTeam(membership)}
                     trailing={
                       <View style={styles.trailingBadgeWrap}>
-                        <StatusBadge
-                          testID={`switch-team-role-${membership.teamId}`}
-                          status={mapRoleToBadgeStatus(membership.role)}
-                        />
+                        {isActive ? (
+                          <SelectedRolePill
+                            testID={`switch-team-role-${membership.teamId}`}
+                            status={badgeStatus}
+                          />
+                        ) : (
+                          <StatusBadge
+                            testID={`switch-team-role-${membership.teamId}`}
+                            status={badgeStatus}
+                          />
+                        )}
                       </View>
                     }
                   />
@@ -183,5 +231,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     alignSelf: 'center',
+  },
+  selectedRolePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: 24,
+    paddingHorizontal: 10,
+    paddingLeft: 6,
+    paddingVertical: 2,
   },
 });
