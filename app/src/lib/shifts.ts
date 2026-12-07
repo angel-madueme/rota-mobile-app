@@ -12,6 +12,7 @@ import { apiClient } from './apiClient';
 import { queryClient } from './queryClient';
 import { useAuthStore } from './authStore';
 import { MAX_CALENDAR_RANGE_MS } from './shiftTime';
+import { swapQueryKeys } from './swaps';
 
 export interface Shift {
   id: string;
@@ -129,9 +130,19 @@ export function useCreateShiftMutation(teamId: string | null | undefined) {
   );
 }
 
+async function invalidateShiftAndSwapCaches(teamId: string | null | undefined): Promise<void> {
+  if (!teamId) {
+    return;
+  }
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: shiftQueryKeys.teamAll(teamId) }),
+    queryClient.invalidateQueries({ queryKey: swapQueryKeys.teamAll(teamId) }),
+  ]);
+}
+
 /**
  * Updates an existing shift via PATCH /api/v1/teams/:teamId/shifts/:shiftId
- * and invalidates the team's calendar cache.
+ * and invalidates the team's calendar and swap caches.
  */
 export function useUpdateShiftMutation(teamId: string | null | undefined) {
   return useMutation<Shift, unknown, UpdateShiftVariables>(
@@ -145,13 +156,7 @@ export function useUpdateShiftMutation(teamId: string | null | undefined) {
           patch,
         );
       },
-      onSuccess: async () => {
-        if (teamId) {
-          await queryClient.invalidateQueries({
-            queryKey: shiftQueryKeys.teamAll(teamId),
-          });
-        }
-      },
+      onSuccess: () => invalidateShiftAndSwapCaches(teamId),
     },
     queryClient,
   );
@@ -159,7 +164,7 @@ export function useUpdateShiftMutation(teamId: string | null | undefined) {
 
 /**
  * Hard-deletes a shift via DELETE /api/v1/teams/:teamId/shifts/:shiftId
- * and invalidates the team's calendar cache.
+ * and invalidates the team's calendar and swap caches.
  */
 export function useDeleteShiftMutation(teamId: string | null | undefined) {
   return useMutation<DeleteShiftResponse, unknown, string>(
@@ -172,13 +177,7 @@ export function useDeleteShiftMutation(teamId: string | null | undefined) {
           `/api/v1/teams/${teamId}/shifts/${shiftId}`,
         );
       },
-      onSuccess: async () => {
-        if (teamId) {
-          await queryClient.invalidateQueries({
-            queryKey: shiftQueryKeys.teamAll(teamId),
-          });
-        }
-      },
+      onSuccess: () => invalidateShiftAndSwapCaches(teamId),
     },
     queryClient,
   );
