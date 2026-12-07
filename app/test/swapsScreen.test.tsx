@@ -3,9 +3,9 @@
  */
 
 import React from 'react';
-import { BackHandler } from 'react-native';
+import { BackHandler, StyleSheet } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
-import { ThemeProvider } from '../src/theme';
+import { ThemeProvider, lightColors } from '../src/theme';
 import { Icon } from '../src/components/core/Icon';
 import { RemovedNoticeHost } from '../src/components/rota/people/RemovedFromTeamDialog';
 import { ShiftDetailSheet } from '../src/components/rota/scheduling/ShiftDetailSheet';
@@ -764,6 +764,599 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
       });
       expect(result.removed).toBe(true);
       expect(queryClient.getQueryData(swapQueryKeys.list('team_harbour', 'PENDING'))).toBeUndefined();
+    });
+  });
+
+  describe('4. Follow-up dedicated coverage assertions', () => {
+    it('hides Request swap for non-assignee, unassigned shift, and shifts with an existing pending swap', async () => {
+      const futureShift: Shift = {
+        ...sampleShifts[0],
+        id: 'sh_future_check',
+        startsAt: futureStartIso,
+        endsAt: futureEndIso,
+        assigneeUserId: 'u_staff_1',
+      };
+
+      // Other person's shift -> hidden
+      await renderElement(
+        <ShiftDetailSheet
+          shift={futureShift}
+          teamId="team_harbour"
+          teamTimeZone="America/New_York"
+          currentUserId="u_staff_2"
+          assigneeEmail="alex.staff@example.com"
+          canManage={false}
+          now={FROZEN_NOW}
+          onClose={jest.fn()}
+          onEdit={jest.fn()}
+          onRequestSwap={jest.fn()}
+          onDeleted={jest.fn()}
+          onNotFound={jest.fn()}
+        />,
+      );
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'shift-detail-request-swap-button' }),
+      ).toHaveLength(0);
+
+      // Unassigned shift -> hidden
+      await act(async () => {
+        activeComponent!.update(
+          <ThemeProvider>
+            <RemovedNoticeHost>
+              <ShiftDetailSheet
+                shift={{ ...futureShift, assigneeUserId: null }}
+                teamId="team_harbour"
+                teamTimeZone="America/New_York"
+                currentUserId="u_staff_1"
+                assigneeEmail={null}
+                canManage={false}
+                now={FROZEN_NOW}
+                onClose={jest.fn()}
+                onEdit={jest.fn()}
+                onRequestSwap={jest.fn()}
+                onDeleted={jest.fn()}
+                onNotFound={jest.fn()}
+              />
+            </RemovedNoticeHost>
+          </ThemeProvider>,
+        );
+      });
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'shift-detail-request-swap-button' }),
+      ).toHaveLength(0);
+
+      // Assigned to current user + future + already has pending swap -> hidden
+      await act(async () => {
+        activeComponent!.update(
+          <ThemeProvider>
+            <RemovedNoticeHost>
+              <ShiftDetailSheet
+                shift={futureShift}
+                teamId="team_harbour"
+                teamTimeZone="America/New_York"
+                currentUserId="u_staff_1"
+                assigneeEmail="alex.staff@example.com"
+                canManage={false}
+                pendingSwap={{ ...pendingSwapByStaff1, shiftId: futureShift.id }}
+                swapTargetEmail="sam.staff@example.com"
+                now={FROZEN_NOW}
+                onClose={jest.fn()}
+                onEdit={jest.fn()}
+                onRequestSwap={jest.fn()}
+                onDeleted={jest.fn()}
+                onNotFound={jest.fn()}
+              />
+            </RemovedNoticeHost>
+          </ThemeProvider>,
+        );
+      });
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'shift-detail-request-swap-button' }),
+      ).toHaveLength(0);
+    });
+
+    it('lists current members except requester in RequestSwapSheet, prevents Send request double-tap, and rolls back on 500 and network failure', async () => {
+      const futureShift: Shift = {
+        ...sampleShifts[0],
+        id: 'sh_future_net',
+        title: 'Future Patio',
+        startsAt: futureStartIso,
+        endsAt: futureEndIso,
+        assigneeUserId: 'u_staff_1',
+      };
+      jest.spyOn(shiftTimeModule, 'getTeamTodayDateKey').mockImplementation((tz) =>
+        ORIGINAL_GET_TEAM_TODAY(tz, new Date('2027-06-15T10:00:00.000Z')),
+      );
+      useAuthStore.setState({
+        status: 'signedIn',
+        user: { id: 'u_staff_1', email: 'alex.staff@example.com' },
+        accessToken: 'test-token',
+        activeTeamId: 'team_harbour',
+        teamSwitchEpoch: 0,
+      });
+
+      jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint) => {
+        if (endpoint === '/api/v1/me') {
+          return buildMe('u_staff_1', 'alex.staff@example.com', 'team_harbour', 'Harbour Bistro', 'STAFF');
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/members') return members;
+        if (endpoint === '/api/v1/teams/team_harbour/shifts') return [futureShift];
+        if (endpoint === '/api/v1/teams/team_harbour/swaps') return [];
+        throw new Error(`Unexpected GET ${endpoint}`);
+      });
+
+      let rejectPost!: (err: unknown) => void;
+      const postSpy = jest.spyOn(apiClient, 'post').mockImplementation(
+        () =>
+          new Promise<SwapRequest>((_res, rej) => {
+            rejectPost = rej;
+          }),
+      );
+
+      await renderElement(<ScheduleScreen />);
+
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-card-sh_future_net' }).props.onPress();
+      });
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-detail-request-swap-button').props.onPress();
+      });
+
+      // All current members except requester (u_staff_1) are listed before searching
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'request-swap-member-u_staff_1' }),
+      ).toHaveLength(0);
+      expect(
+        activeComponent!.root.findByProps({ testID: 'request-swap-member-u_owner_1' }),
+      ).toBeDefined();
+      expect(
+        activeComponent!.root.findByProps({ testID: 'request-swap-member-u_mgr_1' }),
+      ).toBeDefined();
+      expect(
+        activeComponent!.root.findByProps({ testID: 'request-swap-member-u_staff_2' }),
+      ).toBeDefined();
+
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'request-swap-member-u_staff_2' }).props.onPress();
+      });
+
+      // Double-tap Send request synchronously -> only one POST sent
+      const sendBtn = findHostNode(activeComponent!.root, 'request-swap-send-button');
+      await act(async () => {
+        sendBtn.props.onPress();
+        sendBtn.props.onPress();
+      });
+      await settle(1);
+      expect(postSpy).toHaveBeenCalledTimes(1);
+      expect(textForTestId(activeComponent!.root, 'shift-card-swap-badge')).toContain('Swap requested');
+
+      // 500 INTERNAL -> rollback + generic message
+      await act(async () => {
+        rejectPost(new ApiError({ code: 'INTERNAL', message: 'Boom', status: 500 }));
+      });
+      await settle();
+      expect(activeComponent!.root.findAllByProps({ testID: 'shift-card-swap-badge' })).toHaveLength(0);
+      expect(textForTestId(activeComponent!.root, 'schedule-snackbar')).toContain(
+        'Could not send swap request. Try again.',
+      );
+
+      // Network failure -> rollback + generic message
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-detail-request-swap-button').props.onPress();
+      });
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'request-swap-member-u_staff_2' }).props.onPress();
+      });
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'request-swap-send-button').props.onPress();
+      });
+      await settle(1);
+      expect(textForTestId(activeComponent!.root, 'shift-card-swap-badge')).toContain('Swap requested');
+
+      await act(async () => {
+        rejectPost(new Error('Network request failed'));
+      });
+      await settle();
+      expect(activeComponent!.root.findAllByProps({ testID: 'shift-card-swap-badge' })).toHaveLength(0);
+      expect(textForTestId(activeComponent!.root, 'schedule-snackbar')).toContain(
+        'Could not send swap request. Try again.',
+      );
+    });
+
+    it('tests all four status chips with fill selection, Owner Pending Approve/Reject, and no Approve/Reject/Cancel on resolved statuses', async () => {
+      const requestedStatuses: (string | undefined)[] = [];
+      const approvedOwnSwap: SwapRequest = {
+        ...pendingSwapByStaff1,
+        id: 'sw_approved_own',
+        status: 'APPROVED',
+        requesterUserId: 'u_owner_1',
+        resolvedAt: '2026-12-09T13:00:00.000Z',
+        resolvedByUserId: 'u_owner_1',
+      };
+      const declinedSwap: SwapRequest = {
+        ...pendingSwapByStaff1,
+        id: 'sw_rejected_1',
+        status: 'REJECTED',
+        resolvedAt: '2026-12-09T13:05:00.000Z',
+        resolvedByUserId: 'u_owner_1',
+      };
+      const cancelledSwap: SwapRequest = {
+        ...pendingSwapByStaff1,
+        id: 'sw_cancelled_1',
+        status: 'CANCELLED',
+        resolvedAt: '2026-12-09T13:10:00.000Z',
+        resolvedByUserId: 'u_staff_1',
+      };
+
+      jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint, opts) => {
+        if (endpoint === '/api/v1/me') {
+          return buildMe('u_owner_1', 'olivia.owner@example.com', 'team_harbour', 'Harbour Bistro', 'OWNER');
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/members') return members;
+        if (endpoint === '/api/v1/teams/team_harbour/swaps') {
+          const st = opts?.params?.status as string | undefined;
+          requestedStatuses.push(st);
+          if (st === 'PENDING') return [pendingSwapByStaff1];
+          if (st === 'APPROVED') return [approvedOwnSwap];
+          if (st === 'REJECTED') return [declinedSwap];
+          if (st === 'CANCELLED') return [cancelledSwap];
+          return [];
+        }
+        throw new Error(`Unexpected GET ${endpoint}`);
+      });
+
+      await renderElement(<SwapsScreen />);
+
+      // Default Pending chip selected with secondaryContainer fill and Owner sees Approve/Reject
+      const pendingChip = findHostNode(activeComponent!.root, 'swaps-filter-pending');
+      expect(pendingChip.props.accessibilityState.selected).toBe(true);
+      const selectedChipHasFill = pendingChip
+        .findAll((n) => Boolean(n.props?.style))
+        .some(
+          (n) => StyleSheet.flatten(n.props.style)?.backgroundColor === lightColors.secondaryContainer,
+        );
+      expect(selectedChipHasFill).toBe(true);
+      const approvedChip = findHostNode(activeComponent!.root, 'swaps-filter-approved');
+      expect(approvedChip.props.accessibilityState.selected).toBe(false);
+      expect(
+        activeComponent!.root.findByProps({ testID: 'swap-approve-sw_pending_1' }),
+      ).toBeDefined();
+      expect(
+        activeComponent!.root.findByProps({ testID: 'swap-reject-sw_pending_1' }),
+      ).toBeDefined();
+
+      // Switch through Approved, Declined, Cancelled -> verify status params and NO Approve/Reject/Cancel buttons
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'swaps-filter-approved').props.onPress();
+      });
+      await settle();
+      expect(activeComponent!.root.findAllByProps({ testID: 'swap-approve-sw_approved_own' })).toHaveLength(0);
+      expect(activeComponent!.root.findAllByProps({ testID: 'swap-reject-sw_approved_own' })).toHaveLength(0);
+      expect(activeComponent!.root.findAllByProps({ testID: 'swap-cancel-sw_approved_own' })).toHaveLength(0);
+
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'swaps-filter-rejected').props.onPress();
+      });
+      await settle();
+      expect(textForTestId(activeComponent!.root, 'swap-card-sw_rejected_1')).toContain('Declined');
+      expect(activeComponent!.root.findAllByProps({ testID: 'swap-approve-sw_rejected_1' })).toHaveLength(0);
+
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'swaps-filter-cancelled').props.onPress();
+      });
+      await settle();
+      expect(textForTestId(activeComponent!.root, 'swap-card-sw_cancelled_1')).toContain('Cancelled');
+      expect(activeComponent!.root.findAllByProps({ testID: 'swap-approve-sw_cancelled_1' })).toHaveLength(0);
+
+      expect(requestedStatuses).toEqual(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']);
+      expect(
+        activeComponent!.root.findAllByType(Icon).filter((icon) => icon.props.name === 'check'),
+      ).toHaveLength(0);
+    });
+
+    it('handles 409 SHIFT_OVERLAP (keeps pending), 409 ALREADY_RESOLVED (refreshes), 404 gone swap (refreshes), and 404 team removal on SwapsScreen', async () => {
+      useAuthStore.setState({
+        status: 'signedIn',
+        user: { id: 'u_mgr_1', email: 'maya.manager@example.com' },
+        accessToken: 'test-token',
+        activeTeamId: 'team_harbour',
+        teamSwitchEpoch: 0,
+      });
+
+      let swapsGetCount = 0;
+      let meRemoved = false;
+      jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint) => {
+        if (endpoint === '/api/v1/me') {
+          if (meRemoved) {
+            return buildMe('u_mgr_1', 'maya.manager@example.com', 'team_other', 'Other Team', 'STAFF');
+          }
+          return buildMe('u_mgr_1', 'maya.manager@example.com', 'team_harbour', 'Harbour Bistro', 'MANAGER');
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/members') return members;
+        if (endpoint === '/api/v1/teams/team_harbour/swaps') {
+          swapsGetCount += 1;
+          return [pendingSwapByStaff1];
+        }
+        throw new Error(`Unexpected GET ${endpoint}`);
+      });
+
+      const postSpy = jest.spyOn(apiClient, 'post');
+      await renderElement(<SwapsScreen />);
+      expect(textForTestId(activeComponent!.root, 'swaps-screen')).toContain('Swaps');
+      const initialGets = swapsGetCount;
+
+      // 1. 409 SHIFT_OVERLAP on Approve -> message shown and swap stays pending
+      postSpy.mockRejectedValueOnce(
+        new ApiError({ code: 'SHIFT_OVERLAP', message: 'Overlap', status: 409 }),
+      );
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'swap-approve-sw_pending_1').props.onPress();
+      });
+      await settle();
+      expect(textForTestId(activeComponent!.root, 'swaps-snackbar')).toContain(
+        'This person already has a shift at that time.',
+      );
+      expect(textForTestId(activeComponent!.root, 'swap-card-sw_pending_1')).toContain(
+        'Awaiting approval',
+      );
+      expect(
+        activeComponent!.root.findByProps({ testID: 'swap-approve-sw_pending_1' }),
+      ).toBeDefined();
+
+      // 2. 409 ALREADY_RESOLVED -> message shown and list refreshes
+      postSpy.mockRejectedValueOnce(
+        new ApiError({ code: 'ALREADY_RESOLVED', message: 'Already resolved', status: 409 }),
+      );
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'swap-approve-sw_pending_1').props.onPress();
+      });
+      await settle();
+      expect(textForTestId(activeComponent!.root, 'swaps-snackbar')).toContain(
+        'This swap request has already been resolved.',
+      );
+      expect(swapsGetCount).toBeGreaterThan(initialGets);
+
+      // 3. 404 gone swap (still in team) -> message shown and list refreshes
+      const getsBefore404 = swapsGetCount;
+      postSpy.mockRejectedValueOnce(
+        new ApiError({ code: 'NOT_FOUND', message: 'Swap missing', status: 404 }),
+      );
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'swap-approve-sw_pending_1').props.onPress();
+      });
+      await settle();
+      expect(textForTestId(activeComponent!.root, 'swaps-snackbar')).toContain(
+        'That swap request is no longer available.',
+      );
+      expect(swapsGetCount).toBeGreaterThan(getsBefore404);
+
+      // 4. 404 removed from team -> RemovedFromTeamDialog opens
+      meRemoved = true;
+      postSpy.mockRejectedValueOnce(
+        new ApiError({ code: 'NOT_FOUND', message: 'Not a member', status: 404 }),
+      );
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'swap-approve-sw_pending_1').props.onPress();
+      });
+      await settle();
+      expect(
+        activeComponent!.root.findByProps({ testID: 'removed-from-team-dialog' }),
+      ).toBeDefined();
+    });
+
+    it('invalidates swaps queries on shift edit and delete, and shows pending swap hints/warnings only when a pending swap exists', async () => {
+      const patchSpy = jest.spyOn(apiClient, 'patch').mockResolvedValueOnce(sampleShifts[0]);
+      const deleteSpy = jest
+        .spyOn(apiClient, 'delete')
+        .mockResolvedValueOnce({ id: sampleShifts[0].id, deleted: true });
+      const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+
+      // ShiftFormModal WITHOUT pending swap -> no edit hint and no delete swap warning
+      await renderElement(
+        <ShiftFormModal
+          open
+          mode="edit"
+          initialShift={sampleShifts[0]}
+          defaultDateKey="2026-12-09"
+          teamId="team_harbour"
+          teamTimeZone="America/New_York"
+          todayDateKey="2026-12-09"
+          members={members}
+          hasPendingSwap={false}
+          onClose={jest.fn()}
+          onSaved={jest.fn()}
+          onDeleted={jest.fn()}
+          onNotFound={jest.fn()}
+        />,
+      );
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'shift-form-pending-swap-hint' }),
+      ).toHaveLength(0);
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-form-delete-button').props.onPress();
+      });
+      expect(textForTestId(activeComponent!.root, 'shift-form-delete-dialog')).not.toContain(
+        'Any pending swap request for this shift will be cancelled.',
+      );
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-form-delete-dialog-dismiss').props.onPress();
+      });
+
+      // Edit time and assignee, save, and verify shiftQueryKeys and swapQueryKeys invalidation
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-form-start-time-trigger').props.onPress();
+      });
+      await act(async () => {
+        activeComponent!.root
+          .findByProps({ testID: 'shift-form-time-picker' })
+          .props.onConfirm(15, 0);
+      });
+      await act(async () => {
+        const assigneeSelect = activeComponent!.root.findAllByProps({
+          testID: 'shift-form-assignee-select',
+        })[0];
+        assigneeSelect.props.onChange('u_staff_2');
+      });
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-form-submit-button').props.onPress();
+      });
+      await settle();
+      expect(patchSpy).toHaveBeenCalledTimes(1);
+      expect(patchSpy.mock.calls[0]?.[1]).toEqual(
+        expect.objectContaining({
+          startsAt: expect.any(String),
+          endsAt: expect.any(String),
+          assigneeUserId: 'u_staff_2',
+        }),
+      );
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: swapQueryKeys.teamAll('team_harbour'),
+      });
+
+      // ShiftDetailSheet WITHOUT vs WITH pending swap -> delete warning matches pending state, deleting invalidates swaps queries
+      await act(async () => {
+        activeComponent!.update(
+          <ThemeProvider>
+            <RemovedNoticeHost>
+              <ShiftDetailSheet
+                shift={sampleShifts[0]}
+                teamId="team_harbour"
+                teamTimeZone="America/New_York"
+                currentUserId="u_owner_1"
+                assigneeEmail="olivia.owner@example.com"
+                canManage
+                pendingSwap={null}
+                onClose={jest.fn()}
+                onEdit={jest.fn()}
+                onDeleted={jest.fn()}
+                onNotFound={jest.fn()}
+              />
+            </RemovedNoticeHost>
+          </ThemeProvider>,
+        );
+      });
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-detail-delete-button').props.onPress();
+      });
+      expect(textForTestId(activeComponent!.root, 'shift-delete-dialog')).not.toContain(
+        'Any pending swap request for this shift will be cancelled.',
+      );
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-delete-dialog-dismiss').props.onPress();
+      });
+
+      await act(async () => {
+        activeComponent!.update(
+          <ThemeProvider>
+            <RemovedNoticeHost>
+              <ShiftDetailSheet
+                shift={sampleShifts[0]}
+                teamId="team_harbour"
+                teamTimeZone="America/New_York"
+                currentUserId="u_owner_1"
+                assigneeEmail="olivia.owner@example.com"
+                canManage
+                pendingSwap={pendingSwapByStaff1}
+                swapTargetEmail="sam.staff@example.com"
+                onClose={jest.fn()}
+                onEdit={jest.fn()}
+                onDeleted={jest.fn()}
+                onNotFound={jest.fn()}
+              />
+            </RemovedNoticeHost>
+          </ThemeProvider>,
+        );
+      });
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-detail-delete-button').props.onPress();
+      });
+      expect(textForTestId(activeComponent!.root, 'shift-delete-dialog')).toContain(
+        'Any pending swap request for this shift will be cancelled.',
+      );
+
+      invalidateSpy.mockClear();
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-delete-dialog-confirm').props.onPress();
+      });
+      await settle();
+      expect(deleteSpy).toHaveBeenCalledWith('/api/v1/teams/team_harbour/shifts/sh_staff_future');
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: swapQueryKeys.teamAll('team_harbour'),
+      });
+    });
+
+    it('isolates swaps when switching teams so old team swaps are never displayed for the new team', async () => {
+      const multiMe: MeData = {
+        user: {
+          id: 'u_owner_1',
+          email: 'olivia.owner@example.com',
+          emailVerifiedAt: '2026-11-24T12:00:00.000Z',
+          createdAt: '2026-11-24T12:00:00.000Z',
+        },
+        memberships: [
+          {
+            id: 'mem_harbour_u1',
+            teamId: 'team_harbour',
+            role: 'OWNER',
+            createdAt: '2026-11-24T14:00:00.000Z',
+            team: {
+              id: 'team_harbour',
+              name: 'Harbour Bistro',
+              timeZone: 'America/New_York',
+              status: 'ACTIVE',
+              createdAt: '2026-11-24T14:00:00.000Z',
+            },
+          },
+          {
+            id: 'mem_bistro_u1',
+            teamId: 'team_bistro',
+            role: 'OWNER',
+            createdAt: '2026-11-25T14:00:00.000Z',
+            team: {
+              id: 'team_bistro',
+              name: 'North Bakery',
+              timeZone: 'Europe/London',
+              status: 'ACTIVE',
+              createdAt: '2026-11-25T14:00:00.000Z',
+            },
+          },
+        ],
+      };
+
+      const bistroSwap: SwapRequest = {
+        ...pendingSwapByStaff1,
+        id: 'sw_bistro_1',
+        shiftId: 'sh_bistro_1',
+        shift: {
+          id: 'sh_bistro_1',
+          title: 'Morning Pastry Bake',
+          startsAt: '2026-12-09T08:00:00.000Z',
+          endsAt: '2026-12-09T14:00:00.000Z',
+          assigneeUserId: 'u_owner_1',
+        },
+      };
+
+      jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint) => {
+        if (endpoint === '/api/v1/me') return multiMe;
+        if (endpoint === '/api/v1/teams/team_harbour/members') return members;
+        if (endpoint === '/api/v1/teams/team_bistro/members') return [members[0]];
+        if (endpoint === '/api/v1/teams/team_harbour/swaps') return [pendingSwapByStaff1];
+        if (endpoint === '/api/v1/teams/team_bistro/swaps') return [bistroSwap];
+        throw new Error(`Unexpected GET ${endpoint}`);
+      });
+
+      await renderElement(<SwapsScreen />);
+      expect(textForTestId(activeComponent!.root, 'swaps-screen')).toContain('Evening Bar');
+
+      await act(async () => {
+        useAuthStore.getState().setActiveTeamId('team_bistro');
+      });
+      await settle();
+
+      const treeText = textForTestId(activeComponent!.root, 'swaps-screen');
+      expect(treeText).toContain('North Bakery');
+      expect(treeText).toContain('Morning Pastry Bake');
+      expect(treeText).not.toContain('Evening Bar');
     });
   });
 });
