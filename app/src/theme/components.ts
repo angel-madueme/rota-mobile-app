@@ -60,7 +60,7 @@ const baseComponentTokens = {
   menuRadius: shape.extraSmall, // 4dp
   menuItemHeight: 48,
 
-  snackbarRadius: shape.extraSmall, // 4dp
+  snackbarRadius: shape.medium, // 12dp
 
   badgeSizeSmall: 6,
   badgeSizeLarge: 16,

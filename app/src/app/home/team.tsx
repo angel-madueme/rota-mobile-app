@@ -732,26 +732,15 @@ function TeamScreenContent({
       </Screen>
 
       {visibleSnackbarMessage ? (
-        <View
-          pointerEvents="box-none"
-          style={[
-            styles.snackbarWrap,
-            {
-              paddingHorizontal: theme.spacing.screenPadding,
-              bottom: theme.spacing.space16,
-            },
-          ]}
-        >
-          <Snackbar
-            testID="team-snackbar"
-            open={Boolean(visibleSnackbarMessage)}
-            message={visibleSnackbarMessage}
-            onClose={() => {
-              setSnackbarMessage(null);
-              clearToast();
-            }}
-          />
-        </View>
+        <Snackbar
+          testID="team-snackbar"
+          open={Boolean(visibleSnackbarMessage)}
+          message={visibleSnackbarMessage}
+          onClose={() => {
+            setSnackbarMessage(null);
+            clearToast();
+          }}
+        />
       ) : null}
 
       <InviteSheet
@@ -911,11 +900,5 @@ const styles = StyleSheet.create({
   },
   dialogBody: {
     gap: 12,
-  },
-  snackbarWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
   },
 });
