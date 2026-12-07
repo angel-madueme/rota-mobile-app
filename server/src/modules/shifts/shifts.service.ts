@@ -177,11 +177,24 @@ export class ShiftsService {
       }
     }
 
+    const pendingSwapUsers = await this.repo.findPendingSwapUsers(scope, shiftId);
+    if (pendingSwapUsers) {
+      for (const uid of [pendingSwapUsers.requesterId, pendingSwapUsers.targetUserId]) {
+        if (!memberEmails.has(uid)) {
+          const email = await this.repo.findUserEmailById(uid);
+          if (email) {
+            memberEmails.set(uid, email);
+          }
+        }
+      }
+    }
+
     const now = this.clock.now();
     const result = await this.repo.updateShiftWithActivity({
       scope,
       shiftId,
       eventId: nanoid(),
+      cancelEventId: nanoid(),
       actorId: actorUserId,
       actorEmail,
       patch: {
@@ -240,11 +253,24 @@ export class ShiftsService {
       }
     }
 
+    const pendingSwapUsers = await this.repo.findPendingSwapUsers(scope, shiftId);
+    if (pendingSwapUsers) {
+      for (const uid of [pendingSwapUsers.requesterId, pendingSwapUsers.targetUserId]) {
+        if (!memberEmails.has(uid)) {
+          const email = await this.repo.findUserEmailById(uid);
+          if (email) {
+            memberEmails.set(uid, email);
+          }
+        }
+      }
+    }
+
     const now = this.clock.now();
     const result = await this.repo.deleteShiftWithActivity({
       scope,
       shiftId,
       eventId: nanoid(),
+      cancelEventId: nanoid(),
       actorId: actorUserId,
       actorEmail,
       knownEmails: memberEmails,

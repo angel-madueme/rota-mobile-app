@@ -1221,3 +1221,96 @@ Hard-deletes an existing shift under `FOR UPDATE`, writes `SHIFT_DELETED` with p
   - `404 NOT_FOUND`: Team does not exist, caller is not a member, or `:shiftId` does not exist in `:teamId` (another team's `shiftId` returns `404`).
   - `429 RATE_LIMITED`: Exceeded `300/min` per IP or `600/min` per user limit (includes `Retry-After` header).
 
+---
+
+## 11. Milestone 3: Shift Swaps
+
+### 11.1 Shard Routing, Validation Pipeline & Rate Limits
+- **Source of truth**: All `swap_requests` and `activity_events` rows reside on team shards (`rota_shard_0` / `rota_shard_1`) routed via `team.shardIndex` (`TeamScope`, Decision `0047`).
+- **Pipeline**: All swap routes execute `...requireAuthChain()` (`requireAuth()` + `perUserRateLimit()` at `600/min` per user), `validateParams(...)`, `requireTeamContext()`, `requireRole('MANAGER')` on `/approve` and `/reject`, and `validateQuery` / `validateBody` (`.strict()`).
+- **No detail route**: Only the five PRD section 11 swap endpoints below are exposed.
+
+### 11.2 Swap Object Shape
+Member emails are omitted from API responses (the client maps ids to `/members`):
+```json
+{
+  "id": "swp_abc123",
+  "shiftId": "shf_abc123",
+  "status": "PENDING",
+  "requesterUserId": "usr_req1",
+  "targetUserId": "usr_tgt1",
+  "createdAt": "2026-12-07T10:00:00.000Z",
+  "resolvedAt": null,
+  "resolvedByUserId": null,
+  "shift": {
+    "id": "shf_abc123",
+    "title": "Evening Bar",
+    "startsAt": "2026-12-10T18:00:00.000Z",
+    "endsAt": "2026-12-11T02:00:00.000Z",
+    "assigneeUserId": "usr_req1"
+  }
+}
+```
+When a shift is later hard-deleted (`CANCELLED` swap retained on the shard), `shift` is `null`.
+
+### 11.3 Endpoints Specification
+
+#### 1. `POST /api/v1/teams/:teamId/swaps`
+Requests a one-shift swap for a future shift currently assigned to the caller (any team role), checking target membership and half-open `[startsAt, endsAt)` overlap under lock order `(1) shift FOR UPDATE -> (2) target advisory lock -> (3) swap_requests_shift_id_pending_key`, and writing `SWAP_REQUESTED` in the same shard transaction.
+- **Minimum Role**: Any team member (`OWNER`, `MANAGER`, `STAFF`), restricted to the shift's current assignee.
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId` (String).
+- **Request Body** (`application/json`, `.strict()`):
+  ```json
+  {
+    "shiftId": "shf_abc123",
+    "targetUserId": "usr_tgt1"
+  }
+  ```
+- **Response** (`201 Created`): Returns `{ "data": <SwapObject> }`.
+- **Errors**:
+  - `400 VALIDATION_ERROR`: Unknown/invalid fields, `"Shift must start in the future"`, `"Target member cannot be the requester"`, `"Target must be a current member of this team"`, or duplicate pending swap `"This shift already has a pending swap request"`.
+  - `401 UNAUTHENTICATED`: Missing, invalid, expired, or revoked bearer token.
+  - `403 FORBIDDEN`: Shift is unassigned or caller is not its current assignee.
+  - `404 NOT_FOUND`: Team does not exist, caller is not a member, or `shiftId` does not belong to `:teamId`.
+  - `409 SHIFT_OVERLAP`: `"This person already has a shift at that time"`.
+  - `429 RATE_LIMITED`: Exceeded `300/min` per IP or `600/min` per user limit (`Retry-After`).
+
+#### 2. `GET /api/v1/teams/:teamId/swaps?status=`
+Lists team swaps newest first (`createdAt DESC, id DESC`), hard capped at `100` rows. `OWNER` and `MANAGER` see all team swaps; `STAFF` see only swaps where they are requester or target.
+- **Minimum Role**: Any team member (`OWNER`, `MANAGER`, `STAFF`).
+- **Query Parameters** (`.strict()`):
+  - `status`: Optional enum (`PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`).
+- **Response** (`200 OK`): Returns `{ "data": [<SwapObject>, ...] }`.
+- **Errors**:
+  - `400 VALIDATION_ERROR`: Invalid `status` value or unknown query parameters.
+  - `401 UNAUTHENTICATED`: Missing, invalid, expired, or revoked bearer token.
+  - `404 NOT_FOUND`: Team does not exist or caller is not a member.
+  - `429 RATE_LIMITED`: Exceeded per-IP or per-user rate limit (`Retry-After`).
+
+#### 3. `POST /api/v1/teams/:teamId/swaps/:swapId/approve`
+Approves a `PENDING` swap (`OWNER` or `MANAGER`, including when the approver is also the requester or target), re-checks current target membership and half-open overlap under `(1) shift FOR UPDATE -> (2) target advisory lock -> (3) swap FOR UPDATE + version update`, transfers `shifts.assigneeUserId` to `targetUserId`, records `SWAP_APPROVED` in the same shard transaction, and increments `calver:<teamId>` after commit.
+- **Minimum Role**: `OWNER` or `MANAGER` (enforced before swap checks).
+- **Response** (`200 OK`): Returns `{ "data": <SwapObject> }` with `status: "APPROVED"`, `resolvedAt`, `resolvedByUserId`, and updated `shift.assigneeUserId`.
+- **Errors**:
+  - `400 VALIDATION_ERROR`: Invalid params or target is no longer a current team member (swap stays `PENDING`).
+  - `401 UNAUTHENTICATED`: Missing, invalid, expired, or revoked bearer token.
+  - `403 FORBIDDEN`: Caller is `STAFF` (`"Insufficient permissions"`).
+  - `404 NOT_FOUND`: Team does not exist, caller is not a member, or `:swapId` is not in `:teamId`.
+  - `409 ALREADY_RESOLVED`: Swap is no longer `PENDING` (including concurrent double-approval race).
+  - `409 SHIFT_OVERLAP`: Target now has an overlapping shift (`"This person already has a shift at that time"`); swap stays `PENDING`.
+  - `429 RATE_LIMITED`: Exceeded per-IP or per-user rate limit (`Retry-After`).
+
+#### 4. `POST /api/v1/teams/:teamId/swaps/:swapId/reject`
+Rejects a `PENDING` swap (`OWNER` or `MANAGER`), sets `status: "REJECTED"` with `resolvedByUserId` and `resolvedAt`, records `SWAP_REJECTED` in the same shard transaction, and leaves the shift unchanged.
+- **Minimum Role**: `OWNER` or `MANAGER`.
+- **Response** (`200 OK`): Returns `{ "data": <SwapObject> }`.
+- **Errors**: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN` (`STAFF`), `404 NOT_FOUND`, `409 ALREADY_RESOLVED`, `429 RATE_LIMITED`.
+
+#### 5. `POST /api/v1/teams/:teamId/swaps/:swapId/cancel`
+Cancels a `PENDING` swap by its requester, sets `status: "CANCELLED"`, and writes `SWAP_CANCELLED` (`cause: "REQUESTER"`). Pending swaps are also auto-cancelled (`cause: "SHIFT_CHANGED"` or `"SHIFT_DELETED"`) inside shift `PATCH` when `startsAt`, `endsAt`, or `assigneeUserId` changes (never on `title` or `note` only edits) and inside shift `DELETE`.
+- **Minimum Role**: Any team member; only the requester can succeed (`OWNER`, `MANAGER`, or target `STAFF` who can see the swap get `403 FORBIDDEN`; `STAFF` who are neither requester nor target get `404 NOT_FOUND`).
+- **Response** (`200 OK`): Returns `{ "data": <SwapObject> }`.
+- **Errors**: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 ALREADY_RESOLVED`, `429 RATE_LIMITED`.
+
+

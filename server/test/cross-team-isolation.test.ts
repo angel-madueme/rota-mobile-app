@@ -158,6 +158,7 @@ describe('Phase 18b: Cross-Team & Cross-Shard Isolation Tests', () => {
       for (const shardIndex of [0, 1]) {
         const shardDb = getShardClient(shardIndex, 'write');
         await shardDb.activityEvent.deleteMany({ where: { teamId: { in: createdTeamIds } } });
+        await shardDb.swapRequest.deleteMany({ where: { teamId: { in: createdTeamIds } } });
         await shardDb.shift.deleteMany({ where: { teamId: { in: createdTeamIds } } });
       }
       for (const teamId of createdTeamIds) {
@@ -573,5 +574,81 @@ describe('Phase 18b: Cross-Team & Cross-Shard Isolation Tests', () => {
     const idsA = (getARes.body.data as Array<{ id: string }>).map((s) => s.id);
     expect(idsA).toEqual([createARes.body.data.id]);
     expect(idsA).not.toContain(shiftBId);
+  });
+
+  it('isolates swap requests across teams on different shards (cross-team swapId/shiftId -> 404, Team B untouched)', async () => {
+    const ownerA = await createVerifiedUser('iso-swap-owner-a');
+    const ownerB = await createVerifiedUser('iso-swap-owner-b');
+    const staffB = await createVerifiedUser('iso-swap-staff-b');
+
+    const teamA = await createTeam({ name: 'Swap Shard0 Cafe', ownerId: ownerA.userId, shardIndex: 0 });
+    const teamB = await createTeam({ name: 'Swap Shard1 Bakery', ownerId: ownerB.userId, shardIndex: 1 });
+    await addMember(teamB.teamId, staffB.userId, 'STAFF');
+    // ownerA is a Manager of Team B too, so only teamId path isolation prevents cross-team swap access
+    await addMember(teamB.teamId, ownerA.userId, 'MANAGER');
+
+    const startsAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+    const endsAt = new Date(Date.now() + 56 * 60 * 60 * 1000).toISOString();
+
+    const shiftBRes = await request(app)
+      .post(`/api/v1/teams/${teamB.teamId}/shifts`)
+      .set('Authorization', `Bearer ${ownerB.token}`)
+      .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+      .send({
+        title: 'Team B Closing',
+        startsAt,
+        endsAt,
+        assigneeUserId: staffB.userId,
+      });
+    expect(shiftBRes.status).toBe(201);
+    const shiftBId = shiftBRes.body.data.id as string;
+
+    const swapBRes = await request(app)
+      .post(`/api/v1/teams/${teamB.teamId}/swaps`)
+      .set('Authorization', `Bearer ${staffB.token}`)
+      .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+      .send({
+        shiftId: shiftBId,
+        targetUserId: ownerB.userId,
+      });
+    expect(swapBRes.status).toBe(201);
+    const swapBId = swapBRes.body.data.id as string;
+
+    // Cross-team POST /swaps using Team B shiftId under Team A path -> 404
+    const crossCreateRes = await request(app)
+      .post(`/api/v1/teams/${teamA.teamId}/swaps`)
+      .set('Authorization', `Bearer ${ownerA.token}`)
+      .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+      .send({ shiftId: shiftBId, targetUserId: ownerA.userId });
+    expect(crossCreateRes.status).toBe(404);
+    expect(crossCreateRes.body.error.code).toBe('NOT_FOUND');
+
+    // Cross-team approve, reject, cancel using Team B swapId under Team A path -> 404
+    for (const action of ['approve', 'reject', 'cancel'] as const) {
+      const actionRes = await request(app)
+        .post(`/api/v1/teams/${teamA.teamId}/swaps/${swapBId}/${action}`)
+        .set('Authorization', `Bearer ${ownerA.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(actionRes.status).toBe(404);
+      expect(actionRes.body.error.code).toBe('NOT_FOUND');
+    }
+
+    // GET swaps on Team A never exposes Team B swaps
+    const listARes = await request(app)
+      .get(`/api/v1/teams/${teamA.teamId}/swaps`)
+      .set('Authorization', `Bearer ${ownerA.token}`)
+      .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+    expect(listARes.status).toBe(200);
+    expect(listARes.body.data).toEqual([]);
+
+    // Team B's swap and shift remain untouched in Shard 1
+    const persistedSwapB = await getShardClient(1, 'write').swapRequest.findUnique({
+      where: { id: swapBId },
+    });
+    expect(persistedSwapB?.status).toBe('PENDING');
+    const persistedShiftB = await getShardClient(1, 'write').shift.findUnique({
+      where: { id: shiftBId },
+    });
+    expect(persistedShiftB?.assigneeUserId).toBe(staffB.userId);
   });
 });

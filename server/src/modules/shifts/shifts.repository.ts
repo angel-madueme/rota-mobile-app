@@ -5,11 +5,19 @@ import type { PrismaClient as GlobalPrismaClient } from '../../generated/global/
 import { SHIFT_OVERLAP_LOOKBACK_MS } from './shifts.constants.js';
 import {
   ACTIVITY_EVENT_TYPES,
+  type ActivityEventPayload,
   type ShiftCreatedPayload,
   type ShiftDeletedPayload,
   type ShiftUpdatedChanges,
   type ShiftUpdatedPayload,
+  type SwapCancelCause,
+  type SwapCancelledPayload,
 } from '../activity/activity.types.js';
+
+export const SHARD_TRANSACTION_OPTIONS = {
+  maxWait: 10_000,
+  timeout: 10_000,
+} as const;
 
 export type ShardTransactionClient = ShardPrisma.TransactionClient;
 
@@ -45,6 +53,7 @@ export interface UpdateShiftRepoParams {
   scope: TeamScope;
   shiftId: string;
   eventId: string;
+  cancelEventId: string;
   actorId: string;
   actorEmail: string;
   patch: {
@@ -123,6 +132,34 @@ export class ShiftsRepository {
   }
 
   /**
+   * Acquires a FOR UPDATE row lock on a single shift strictly scoped by teamId.
+   * Must always be acquired BEFORE advisory or swap_requests locks (Decision 0048).
+   */
+  async lockShiftForUpdate(
+    tx: ShardTransactionClient,
+    teamId: string,
+    shiftId: string,
+  ): Promise<ShiftRecord | null> {
+    const lockedRows = await tx.$queryRaw<Array<ShiftRecord>>`
+      SELECT
+        id,
+        team_id AS "teamId",
+        title,
+        starts_at AS "startsAt",
+        ends_at AS "endsAt",
+        assignee_user_id AS "assigneeUserId",
+        note,
+        created_by AS "createdBy",
+        created_at AS "createdAt",
+        updated_at AS "updatedAt"
+      FROM shifts
+      WHERE id = ${shiftId} AND team_id = ${teamId}
+      FOR UPDATE
+    `;
+    return lockedRows[0] ?? null;
+  }
+
+  /**
    * Acquires a transaction-scoped advisory lock in PostgreSQL keyed on (teamId, assigneeUserId)
    * so concurrent overlap checks for the same assignee serialize cleanly.
    * Uses a parameterized tagged-template raw query as documented in Decision 0047.
@@ -148,7 +185,7 @@ export class ShiftsRepository {
       type: string;
       actorId: string;
       subjectId: string;
-      payload: ShiftCreatedPayload | ShiftUpdatedPayload | ShiftDeletedPayload;
+      payload: ActivityEventPayload;
       createdAt: Date;
     },
   ): Promise<void> {
@@ -192,6 +229,105 @@ export class ShiftsRepository {
   }
 
   /**
+   * Loads user ids of any PENDING swap on shiftId so email snapshots can be resolved before tx.
+   */
+  async findPendingSwapUsers(
+    scope: TeamScope,
+    shiftId: string,
+  ): Promise<{ requesterId: string; targetUserId: string } | null> {
+    const shard: ShardPrismaClient = getShardClient(scope.shardIndex, 'write');
+    const row = await shard.swapRequest.findFirst({
+      where: {
+        teamId: scope.teamId,
+        shiftId,
+        status: 'PENDING',
+      },
+      select: {
+        requesterId: true,
+        targetUserId: true,
+      },
+    });
+    return row;
+  }
+
+  /**
+   * Cancels any PENDING swap on a locked shift and writes SWAP_CANCELLED in the same transaction.
+   * Must be called strictly AFTER lockShiftForUpdate (and any assignee advisory lock).
+   */
+  private async cancelPendingSwapOnShiftInTx(
+    tx: ShardTransactionClient,
+    params: {
+      teamId: string;
+      lockedShift: ShiftRecord;
+      cancelEventId: string;
+      actorId: string;
+      actorEmail: string;
+      knownEmails: Map<string, string>;
+      cause: SwapCancelCause;
+      now: Date;
+    },
+  ): Promise<void> {
+    const pendingRows = await tx.$queryRaw<
+      Array<{ id: string; requesterId: string; targetUserId: string; version: number }>
+    >`
+      SELECT
+        id,
+        requester_id AS "requesterId",
+        target_user_id AS "targetUserId",
+        version
+      FROM swap_requests
+      WHERE shift_id = ${params.lockedShift.id}
+        AND team_id = ${params.teamId}
+        AND status = 'PENDING'
+      FOR UPDATE
+    `;
+    const pending = pendingRows[0];
+    if (!pending) {
+      return;
+    }
+
+    const updated = await tx.swapRequest.updateMany({
+      where: {
+        id: pending.id,
+        teamId: params.teamId,
+        status: 'PENDING',
+        version: pending.version,
+      },
+      data: {
+        status: 'CANCELLED',
+        version: { increment: 1 },
+        resolvedAt: params.now,
+        resolvedBy: params.actorId,
+      },
+    });
+    if (updated.count !== 1) {
+      return;
+    }
+
+    const cancelPayload: SwapCancelledPayload = {
+      swapId: pending.id,
+      shiftId: params.lockedShift.id,
+      shiftTitle: params.lockedShift.title,
+      shiftStartsAt: params.lockedShift.startsAt.toISOString(),
+      shiftEndsAt: params.lockedShift.endsAt.toISOString(),
+      requesterEmail: params.knownEmails.get(pending.requesterId) ?? 'unknown',
+      targetEmail: params.knownEmails.get(pending.targetUserId) ?? 'unknown',
+      actorEmail: params.actorEmail,
+      cause: params.cause,
+    };
+
+    await this.insertActivityEvent(tx, {
+      id: params.cancelEventId,
+      teamId: params.teamId,
+      type: ACTIVITY_EVENT_TYPES.SWAP_CANCELLED,
+      actorId: params.actorId,
+      subjectId: pending.id,
+      payload: cancelPayload,
+      createdAt: params.now,
+    });
+  }
+
+  /**
    * Fetches one shift strictly scoped by TeamScope (teamId + shardIndex).
    */
   async findShiftById(scope: TeamScope, shiftId: string): Promise<ShiftRecord | null> {
@@ -205,7 +341,10 @@ export class ShiftsRepository {
     return row ? toShiftRecord(row) : null;
   }
 
-  private async hasOverlappingAssigneeShift(
+  /**
+   * Checks whether assigneeUserId has any shift in teamId overlapping half-open [startsAt, endsAt).
+   */
+  async hasOverlappingAssigneeShift(
     tx: ShardTransactionClient,
     teamId: string,
     assigneeUserId: string,
@@ -290,7 +429,7 @@ export class ShiftsRepository {
       });
 
       return { kind: 'OK', shift: toShiftRecord(created) };
-    });
+    }, SHARD_TRANSACTION_OPTIONS);
   }
 
   /**
@@ -300,23 +439,7 @@ export class ShiftsRepository {
     const shard: ShardPrismaClient = getShardClient(params.scope.shardIndex, 'write');
 
     return shard.$transaction(async (tx) => {
-      const lockedRows = await tx.$queryRaw<Array<ShiftRecord>>`
-        SELECT
-          id,
-          team_id AS "teamId",
-          title,
-          starts_at AS "startsAt",
-          ends_at AS "endsAt",
-          assignee_user_id AS "assigneeUserId",
-          note,
-          created_by AS "createdBy",
-          created_at AS "createdAt",
-          updated_at AS "updatedAt"
-        FROM shifts
-        WHERE id = ${params.shiftId} AND team_id = ${params.scope.teamId}
-        FOR UPDATE
-      `;
-      const locked = lockedRows[0];
+      const locked = await this.lockShiftForUpdate(tx, params.scope.teamId, params.shiftId);
       if (!locked) {
         return { kind: 'NOT_FOUND' };
       }
@@ -416,17 +539,36 @@ export class ShiftsRepository {
         createdAt: params.now,
       });
 
+      const timeOrAssigneeChanged =
+        locked.startsAt.getTime() !== updated.startsAt.getTime() ||
+        locked.endsAt.getTime() !== updated.endsAt.getTime() ||
+        locked.assigneeUserId !== updated.assigneeUserId;
+
+      if (timeOrAssigneeChanged) {
+        await this.cancelPendingSwapOnShiftInTx(tx, {
+          teamId: params.scope.teamId,
+          lockedShift: locked,
+          cancelEventId: params.cancelEventId,
+          actorId: params.actorId,
+          actorEmail: params.actorEmail,
+          knownEmails: params.knownEmails,
+          cause: 'SHIFT_CHANGED',
+          now: params.now,
+        });
+      }
+
       return { kind: 'OK', shift: toShiftRecord(updated) };
-    });
+    }, SHARD_TRANSACTION_OPTIONS);
   }
 
   /**
-   * Hard-deletes a shift and records a SHIFT_DELETED activity event in one shard transaction.
+   * Hard-deletes a shift, cancels any PENDING swap, and records activity events in one shard transaction.
    */
   async deleteShiftWithActivity(params: {
     scope: TeamScope;
     shiftId: string;
     eventId: string;
+    cancelEventId: string;
     actorId: string;
     actorEmail: string;
     knownEmails: Map<string, string>;
@@ -435,26 +577,21 @@ export class ShiftsRepository {
     const shard: ShardPrismaClient = getShardClient(params.scope.shardIndex, 'write');
 
     return shard.$transaction(async (tx) => {
-      const lockedRows = await tx.$queryRaw<Array<ShiftRecord>>`
-        SELECT
-          id,
-          team_id AS "teamId",
-          title,
-          starts_at AS "startsAt",
-          ends_at AS "endsAt",
-          assignee_user_id AS "assigneeUserId",
-          note,
-          created_by AS "createdBy",
-          created_at AS "createdAt",
-          updated_at AS "updatedAt"
-        FROM shifts
-        WHERE id = ${params.shiftId} AND team_id = ${params.scope.teamId}
-        FOR UPDATE
-      `;
-      const locked = lockedRows[0];
+      const locked = await this.lockShiftForUpdate(tx, params.scope.teamId, params.shiftId);
       if (!locked) {
         return { kind: 'NOT_FOUND' };
       }
+
+      await this.cancelPendingSwapOnShiftInTx(tx, {
+        teamId: params.scope.teamId,
+        lockedShift: locked,
+        cancelEventId: params.cancelEventId,
+        actorId: params.actorId,
+        actorEmail: params.actorEmail,
+        knownEmails: params.knownEmails,
+        cause: 'SHIFT_DELETED',
+        now: params.now,
+      });
 
       await tx.shift.delete({
         where: {
@@ -488,6 +625,6 @@ export class ShiftsRepository {
       });
 
       return { kind: 'OK', id: locked.id };
-    });
+    }, SHARD_TRANSACTION_OPTIONS);
   }
 }
