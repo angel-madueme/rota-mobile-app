@@ -215,6 +215,7 @@ describe('Phase 18b: PRD Permission Matrix & Single-Owner / Seat Rules', () => {
       for (const shardIndex of [0, 1]) {
         const shardDb = getShardClient(shardIndex, 'write');
         await shardDb.activityEvent.deleteMany({ where: { teamId: { in: createdTeamIds } } });
+        await shardDb.swapRequest.deleteMany({ where: { teamId: { in: createdTeamIds } } });
         await shardDb.shift.deleteMany({ where: { teamId: { in: createdTeamIds } } });
       }
       for (const teamId of createdTeamIds) {
@@ -1029,6 +1030,305 @@ describe('Phase 18b: PRD Permission Matrix & Single-Owner / Seat Rules', () => {
           expect(res.body.error.code).toBe(expectedCode);
           expect(persisted).not.toBeNull();
           expect(persisted?.title).toBe('Protected Shift');
+        }
+      },
+    );
+  });
+
+  describe('5. Phase 21 Swaps Permission Matrix (FR-SWAP-01/02, FR-PERM-01/02)', () => {
+    type SwapMatrixActor =
+      | 'OWNER'
+      | 'MANAGER'
+      | 'STAFF_REQUESTER'
+      | 'STAFF_TARGET'
+      | 'STAFF_OTHER'
+      | 'NON_MEMBER'
+      | 'UNVERIFIED'
+      | 'UNAUTHENTICATED';
+
+    async function createSwapMatrixFixture() {
+      const owner = await createUser({ prefix: 'swm-owner', verified: true });
+      const manager = await createUser({ prefix: 'swm-mgr', verified: true });
+      const staffRequester = await createUser({ prefix: 'swm-req', verified: true });
+      const staffTarget = await createUser({ prefix: 'swm-tgt', verified: true });
+      const staffOther = await createUser({ prefix: 'swm-oth', verified: true });
+      const nonMember = await createUser({ prefix: 'swm-out', verified: true });
+      const unverified = await createUser({ prefix: 'swm-unv', verified: false });
+
+      const teamId = `team_${nanoid(12)}`;
+      await db.team.create({
+        data: {
+          id: teamId,
+          name: 'Swaps Matrix Team',
+          timeZone: 'Europe/London',
+          ownerId: owner.userId,
+          status: TEAM_INITIAL_STATUS,
+          shardIndex: 0,
+        },
+      });
+      await db.membership.createMany({
+        data: [
+          { id: `mem_${nanoid(12)}`, teamId, userId: owner.userId, role: 'OWNER' },
+          { id: `mem_${nanoid(12)}`, teamId, userId: manager.userId, role: 'MANAGER' },
+          { id: `mem_${nanoid(12)}`, teamId, userId: staffRequester.userId, role: 'STAFF' },
+          { id: `mem_${nanoid(12)}`, teamId, userId: staffTarget.userId, role: 'STAFF' },
+          { id: `mem_${nanoid(12)}`, teamId, userId: staffOther.userId, role: 'STAFF' },
+        ],
+      });
+      createdTeamIds.push(teamId);
+
+      const shardDb = getShardClient(0, 'write');
+      const shiftId = `shf_swm_${nanoid(10)}`;
+      const startsAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+      const endsAt = new Date(startsAt.getTime() + 8 * 60 * 60 * 1000);
+      await shardDb.shift.create({
+        data: {
+          id: shiftId,
+          teamId,
+          title: 'Afternoon Floor',
+          startsAt,
+          endsAt,
+          assigneeUserId: staffRequester.userId,
+          createdBy: owner.userId,
+        },
+      });
+
+      const actors: Record<Exclude<SwapMatrixActor, 'UNAUTHENTICATED'>, TestActor> = {
+        OWNER: owner,
+        MANAGER: manager,
+        STAFF_REQUESTER: staffRequester,
+        STAFF_TARGET: staffTarget,
+        STAFF_OTHER: staffOther,
+        NON_MEMBER: nonMember,
+        UNVERIFIED: unverified,
+      };
+
+      return { teamId, shiftId, shardDb, actors };
+    }
+
+    function sendAsSwapActor(
+      req: request.Test,
+      actor: SwapMatrixActor,
+      actors: Record<Exclude<SwapMatrixActor, 'UNAUTHENTICATED'>, TestActor>,
+    ): request.Test {
+      req.set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      if (actor !== 'UNAUTHENTICATED') {
+        req.set('Authorization', `Bearer ${actors[actor].token}`);
+      }
+      return req;
+    }
+
+    const requestSwapCases: Array<{
+      actor: SwapMatrixActor;
+      expectedStatus: number;
+      expectedCode?: string;
+    }> = [
+      { actor: 'OWNER', expectedStatus: 403, expectedCode: 'FORBIDDEN' },
+      { actor: 'MANAGER', expectedStatus: 403, expectedCode: 'FORBIDDEN' },
+      { actor: 'STAFF_REQUESTER', expectedStatus: 201 },
+      { actor: 'STAFF_TARGET', expectedStatus: 403, expectedCode: 'FORBIDDEN' },
+      { actor: 'STAFF_OTHER', expectedStatus: 403, expectedCode: 'FORBIDDEN' },
+      { actor: 'NON_MEMBER', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNVERIFIED', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNAUTHENTICATED', expectedStatus: 401, expectedCode: 'UNAUTHENTICATED' },
+    ];
+
+    it.each(requestSwapCases)(
+      'POST /api/v1/teams/:teamId/swaps as $actor -> $expectedStatus ($expectedCode)',
+      async ({ actor, expectedStatus, expectedCode }) => {
+        const { teamId, shiftId, shardDb, actors } = await createSwapMatrixFixture();
+        const res = await sendAsSwapActor(
+          request(app).post(`/api/v1/teams/${teamId}/swaps`),
+          actor,
+          actors,
+        ).send({ shiftId, targetUserId: actors.STAFF_TARGET.userId });
+
+        expect(res.status).toBe(expectedStatus);
+        const persisted = await shardDb.swapRequest.findMany({ where: { teamId } });
+        if (expectedStatus === 201) {
+          expect(persisted).toHaveLength(1);
+          expect(persisted[0].status).toBe('PENDING');
+        } else {
+          expect(res.body.error.code).toBe(expectedCode);
+          expect(persisted).toHaveLength(0);
+        }
+      },
+    );
+
+    const listSwapsCases: Array<{
+      actor: SwapMatrixActor;
+      expectedStatus: number;
+      expectedCount?: number;
+      expectedCode?: string;
+    }> = [
+      { actor: 'OWNER', expectedStatus: 200, expectedCount: 1 },
+      { actor: 'MANAGER', expectedStatus: 200, expectedCount: 1 },
+      { actor: 'STAFF_REQUESTER', expectedStatus: 200, expectedCount: 1 },
+      { actor: 'STAFF_TARGET', expectedStatus: 200, expectedCount: 1 },
+      { actor: 'STAFF_OTHER', expectedStatus: 200, expectedCount: 0 },
+      { actor: 'NON_MEMBER', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNVERIFIED', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNAUTHENTICATED', expectedStatus: 401, expectedCode: 'UNAUTHENTICATED' },
+    ];
+
+    it.each(listSwapsCases)(
+      'GET /api/v1/teams/:teamId/swaps as $actor -> $expectedStatus ($expectedCode)',
+      async ({ actor, expectedStatus, expectedCount, expectedCode }) => {
+        const { teamId, shiftId, shardDb, actors } = await createSwapMatrixFixture();
+        await shardDb.swapRequest.create({
+          data: {
+            id: `swp_pm_${nanoid(10)}`,
+            teamId,
+            shiftId,
+            requesterId: actors.STAFF_REQUESTER.userId,
+            targetUserId: actors.STAFF_TARGET.userId,
+            status: 'PENDING',
+          },
+        });
+
+        const res = await sendAsSwapActor(
+          request(app).get(`/api/v1/teams/${teamId}/swaps`),
+          actor,
+          actors,
+        );
+
+        expect(res.status).toBe(expectedStatus);
+        if (expectedStatus === 200) {
+          expect(res.body.data).toHaveLength(expectedCount!);
+        } else {
+          expect(res.body.error.code).toBe(expectedCode);
+        }
+      },
+    );
+
+    const approveSwapCases: Array<{
+      actor: SwapMatrixActor;
+      expectedStatus: number;
+      expectedCode?: string;
+    }> = [
+      { actor: 'OWNER', expectedStatus: 200 },
+      { actor: 'MANAGER', expectedStatus: 200 },
+      { actor: 'STAFF_REQUESTER', expectedStatus: 403, expectedCode: 'FORBIDDEN' },
+      { actor: 'STAFF_TARGET', expectedStatus: 403, expectedCode: 'FORBIDDEN' },
+      { actor: 'STAFF_OTHER', expectedStatus: 403, expectedCode: 'FORBIDDEN' },
+      { actor: 'NON_MEMBER', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNVERIFIED', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNAUTHENTICATED', expectedStatus: 401, expectedCode: 'UNAUTHENTICATED' },
+    ];
+
+    it.each(approveSwapCases)(
+      'POST /api/v1/teams/:teamId/swaps/:swapId/approve as $actor -> $expectedStatus ($expectedCode)',
+      async ({ actor, expectedStatus, expectedCode }) => {
+        const { teamId, shiftId, shardDb, actors } = await createSwapMatrixFixture();
+        const swapId = `swp_pm_${nanoid(10)}`;
+        await shardDb.swapRequest.create({
+          data: {
+            id: swapId,
+            teamId,
+            shiftId,
+            requesterId: actors.STAFF_REQUESTER.userId,
+            targetUserId: actors.STAFF_TARGET.userId,
+            status: 'PENDING',
+          },
+        });
+
+        const res = await sendAsSwapActor(
+          request(app).post(`/api/v1/teams/${teamId}/swaps/${swapId}/approve`),
+          actor,
+          actors,
+        );
+
+        expect(res.status).toBe(expectedStatus);
+        const persistedSwap = await shardDb.swapRequest.findUnique({ where: { id: swapId } });
+        const persistedShift = await shardDb.shift.findUnique({ where: { id: shiftId } });
+        if (expectedStatus === 200) {
+          expect(persistedSwap?.status).toBe('APPROVED');
+          expect(persistedShift?.assigneeUserId).toBe(actors.STAFF_TARGET.userId);
+        } else {
+          expect(res.body.error.code).toBe(expectedCode);
+          expect(persistedSwap?.status).toBe('PENDING');
+          expect(persistedShift?.assigneeUserId).toBe(actors.STAFF_REQUESTER.userId);
+        }
+      },
+    );
+
+    it.each(approveSwapCases)(
+      'POST /api/v1/teams/:teamId/swaps/:swapId/reject as $actor -> $expectedStatus ($expectedCode)',
+      async ({ actor, expectedStatus, expectedCode }) => {
+        const { teamId, shiftId, shardDb, actors } = await createSwapMatrixFixture();
+        const swapId = `swp_pm_${nanoid(10)}`;
+        await shardDb.swapRequest.create({
+          data: {
+            id: swapId,
+            teamId,
+            shiftId,
+            requesterId: actors.STAFF_REQUESTER.userId,
+            targetUserId: actors.STAFF_TARGET.userId,
+            status: 'PENDING',
+          },
+        });
+
+        const res = await sendAsSwapActor(
+          request(app).post(`/api/v1/teams/${teamId}/swaps/${swapId}/reject`),
+          actor,
+          actors,
+        );
+
+        expect(res.status).toBe(expectedStatus);
+        const persistedSwap = await shardDb.swapRequest.findUnique({ where: { id: swapId } });
+        if (expectedStatus === 200) {
+          expect(persistedSwap?.status).toBe('REJECTED');
+        } else {
+          expect(res.body.error.code).toBe(expectedCode);
+          expect(persistedSwap?.status).toBe('PENDING');
+        }
+      },
+    );
+
+    const cancelSwapCases: Array<{
+      actor: SwapMatrixActor;
+      expectedStatus: number;
+      expectedCode?: string;
+    }> = [
+      { actor: 'OWNER', expectedStatus: 403, expectedCode: 'FORBIDDEN' },
+      { actor: 'MANAGER', expectedStatus: 403, expectedCode: 'FORBIDDEN' },
+      { actor: 'STAFF_REQUESTER', expectedStatus: 200 },
+      { actor: 'STAFF_TARGET', expectedStatus: 403, expectedCode: 'FORBIDDEN' },
+      { actor: 'STAFF_OTHER', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'NON_MEMBER', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNVERIFIED', expectedStatus: 404, expectedCode: 'NOT_FOUND' },
+      { actor: 'UNAUTHENTICATED', expectedStatus: 401, expectedCode: 'UNAUTHENTICATED' },
+    ];
+
+    it.each(cancelSwapCases)(
+      'POST /api/v1/teams/:teamId/swaps/:swapId/cancel as $actor -> $expectedStatus ($expectedCode)',
+      async ({ actor, expectedStatus, expectedCode }) => {
+        const { teamId, shiftId, shardDb, actors } = await createSwapMatrixFixture();
+        const swapId = `swp_pm_${nanoid(10)}`;
+        await shardDb.swapRequest.create({
+          data: {
+            id: swapId,
+            teamId,
+            shiftId,
+            requesterId: actors.STAFF_REQUESTER.userId,
+            targetUserId: actors.STAFF_TARGET.userId,
+            status: 'PENDING',
+          },
+        });
+
+        const res = await sendAsSwapActor(
+          request(app).post(`/api/v1/teams/${teamId}/swaps/${swapId}/cancel`),
+          actor,
+          actors,
+        );
+
+        expect(res.status).toBe(expectedStatus);
+        const persistedSwap = await shardDb.swapRequest.findUnique({ where: { id: swapId } });
+        if (expectedStatus === 200) {
+          expect(persistedSwap?.status).toBe('CANCELLED');
+        } else {
+          expect(res.body.error.code).toBe(expectedCode);
+          expect(persistedSwap?.status).toBe('PENDING');
         }
       },
     );
