@@ -80,6 +80,8 @@ Pick the order so a failure in the middle leaves a state that is safe and recove
 - Unique partial indexes enforce "only one" rules in the database, not only in code:
   - `payment_attempts`: unique on `teamId` where `status = 'INITIATED'`.
   - `swap_requests`: unique on `shiftId` where `status = 'PENDING'`.
+- **Shard lock order (decision 0048):** acquire shard locks strictly in order: (1) `shifts` row `FOR UPDATE`, (2) assignee advisory lock (`acquireAssigneeShiftLock`), (3) `swap_requests` row; never take an earlier step while holding a later one.
+- Contended shard transactions set explicit `maxWait` and `timeout` values (`SHARD_TRANSACTION_OPTIONS`, decision 0048).
 - Keep transactions short. No network calls (provider, email, Redis) inside a transaction, except the lock itself.
 - Activity events for shifts and swaps are written in the **same shard transaction** as the change.
 - Membership lookups, seat counts, billing, ledger, webhook events, and idempotency keys always read the **primary**.

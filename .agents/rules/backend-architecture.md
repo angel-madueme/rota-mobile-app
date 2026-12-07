@@ -84,6 +84,7 @@ Notes:
 
 - **Shifts:** end after start, max 24 hours, stored UTC. Overlapping assignment: `409 SHIFT_OVERLAP`. Every create, edit, delete writes an activity event **in the same transaction**. Range queries max 31 days.
 - **Swaps:** states `PENDING` to `APPROVED`, `REJECTED`, `CANCELLED` only. One pending request per shift (unique partial index). Only the current assignee requests, for a future shift, naming a colleague with no overlap. Approval re-checks overlap and uses a **version column with a conditional update**: two managers approving at once, exactly one wins, the other gets `409 ALREADY_RESOLVED`. Approval changes the assignee and writes activity events in one transaction.
+- **Shard locks:** shard write paths follow the fixed lock order rule in `database-and-sharding.md` section 4.
 - **Members:** only the Owner changes roles or removes. Removal unassigns future shifts, cancels pending swaps, writes activity events, frees a seat, and takes effect on the next request.
 - **Settings:** each setting has its own server-set `updatedAt`. The most recently received change wins per setting. Never use a device clock.
 - **Activity feed:** cursor pagination (see `database-and-sharding.md`). Default limit 20, max 50.
