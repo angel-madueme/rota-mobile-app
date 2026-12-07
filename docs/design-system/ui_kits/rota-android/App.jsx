@@ -44,7 +44,7 @@ function App({ role, dark, offline, signedIn = true, onSignIn, onSignOut, onThem
   return (
     <AndroidDevice dark={dark} width={412} height={892}>
       {screen}
-      {snack && <div style={{ position: 'absolute', left: 8, right: 8, bottom: showNav ? 88 : 16, zIndex: 60 }}><R.Snackbar message={snack} onClose={() => setSnack(null)} /></div>}
+      {snack && <div style={{ position: 'absolute', left: 16, right: 16, bottom: showNav ? 88 : 16, zIndex: 60 }}><R.Snackbar message={snack} onClose={() => setSnack(null)} /></div>}
       {showNav && !top && <R.NavigationBar items={nav} value={tab} onChange={(v) => go(v)} />}
     </AndroidDevice>
   );
