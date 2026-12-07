@@ -134,13 +134,6 @@ export function mapSwapMutationError(
         message: `Too many requests. Try again in ${waitText}.`,
       };
     }
-
-    if (err.status === 503) {
-      return {
-        kind: 'general',
-        message: 'Swap service is waking up. Try again in a moment.',
-      };
-    }
   }
 
   return {
@@ -165,9 +158,6 @@ export function mapSwapLoadError(err: unknown): string | null {
           ? formatRetryAfter(err.retryAfter)
           : 'a moment';
       return `Too many requests. Wait ${waitText} and try again.`;
-    }
-    if (err.status === 503) {
-      return 'Swap service is waking up. Try again in a moment.';
     }
   }
 

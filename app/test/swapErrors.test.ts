@@ -100,7 +100,7 @@ describe('swapErrors', () => {
     });
   });
 
-  it('formats rate limit retry times and 503 waking states cleanly', () => {
+  it('formats rate limit retry times and falls back to generic messages on unlisted statuses like 503', () => {
     const rateLimited = mapSwapMutationError(
       new ApiError({
         code: 'RATE_LIMITED',
@@ -116,9 +116,19 @@ describe('swapErrors', () => {
     }
 
     expect(
-      mapSwapLoadError(
-        new ApiError({ code: 'INTERNAL', message: 'Waking', status: 503 }),
+      mapSwapMutationError(
+        new ApiError({ code: 'INTERNAL', message: 'Service unavailable', status: 503 }),
+        'approve',
       ),
-    ).toContain('waking up');
+    ).toEqual({
+      kind: 'general',
+      message: 'Could not approve swap. Try again.',
+    });
+
+    expect(
+      mapSwapLoadError(
+        new ApiError({ code: 'INTERNAL', message: 'Service unavailable', status: 503 }),
+      ),
+    ).toBe('Could not load swap requests right now. Check your connection and try again.');
   });
 });
