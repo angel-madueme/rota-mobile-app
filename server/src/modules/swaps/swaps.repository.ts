@@ -13,6 +13,7 @@ import {
   type SwapCancelledPayload,
 } from '../activity/activity.types.js';
 import {
+  SHARD_TRANSACTION_OPTIONS,
   ShiftsRepository,
   type ShardTransactionClient,
   type ShiftRecord,
@@ -323,7 +324,7 @@ export class SwapsRepository {
           swap: toSwapRecord(created),
           shift: toShiftSummary(lockedShift),
         };
-      });
+      }, SHARD_TRANSACTION_OPTIONS);
     } catch (err: unknown) {
       if (isPendingSwapUniqueViolation(err)) {
         return { kind: 'DUPLICATE_PENDING' };
@@ -465,7 +466,7 @@ export class SwapsRepository {
           assigneeUserId: updatedShift.assigneeUserId,
         },
       };
-    });
+    }, SHARD_TRANSACTION_OPTIONS);
   }
 
   /**
@@ -578,6 +579,6 @@ export class SwapsRepository {
         swap: updatedSwap,
         shift: toShiftSummary(lockedShift),
       };
-    });
+    }, SHARD_TRANSACTION_OPTIONS);
   }
 }

@@ -14,6 +14,11 @@ import {
   type SwapCancelledPayload,
 } from '../activity/activity.types.js';
 
+export const SHARD_TRANSACTION_OPTIONS = {
+  maxWait: 10_000,
+  timeout: 10_000,
+} as const;
+
 export type ShardTransactionClient = ShardPrisma.TransactionClient;
 
 export interface ShiftRecord {
@@ -424,7 +429,7 @@ export class ShiftsRepository {
       });
 
       return { kind: 'OK', shift: toShiftRecord(created) };
-    });
+    }, SHARD_TRANSACTION_OPTIONS);
   }
 
   /**
@@ -553,7 +558,7 @@ export class ShiftsRepository {
       }
 
       return { kind: 'OK', shift: toShiftRecord(updated) };
-    });
+    }, SHARD_TRANSACTION_OPTIONS);
   }
 
   /**
@@ -620,6 +625,6 @@ export class ShiftsRepository {
       });
 
       return { kind: 'OK', id: locked.id };
-    });
+    }, SHARD_TRANSACTION_OPTIONS);
   }
 }
