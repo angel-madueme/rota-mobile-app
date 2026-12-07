@@ -167,7 +167,7 @@ function ShiftDetailSheetBody({
         title="Shift details"
         actions={footerActions}
       >
-        <View style={[styles.body, { paddingHorizontal: theme.spacing.space24 }]}>
+        <View style={styles.body}>
           <View style={styles.headerBlock}>
             <ListItem
               headline={fullDateLabel}
@@ -264,15 +264,20 @@ const styles = StyleSheet.create({
   },
   headerBlock: {
     gap: 8,
+    alignItems: 'flex-start',
   },
   dateRow: {
     paddingHorizontal: 0,
+    minHeight: 0,
+    paddingVertical: 4,
+    gap: 8,
   },
   timeBadgeRow: {
     gap: 8,
     alignItems: 'flex-start',
   },
   detailCard: {
+    width: '100%',
     borderWidth: 1,
     overflow: 'hidden',
   },
