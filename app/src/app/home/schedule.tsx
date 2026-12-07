@@ -46,8 +46,10 @@ import {
 } from '../../lib/shiftTime';
 import { shiftQueryKeys, useTeamShiftsQuery, type Shift } from '../../lib/shifts';
 import { handleTeam404RemovalCheck } from '../../lib/teamRemoval';
-import { useTeamMembersQuery, type TeamMembership } from '../../lib/teams';
+import { useTeamMembersQuery, type TeamMember, type TeamMembership } from '../../lib/teams';
 import { useTeamRouteSync } from '../../lib/useTeamRouteSync';
+
+const EMPTY_MEMBERS: readonly TeamMember[] = [];
 
 const noopFocusEffect: typeof ExpoRouter.useFocusEffect = () => {};
 const useScheduleFocusEffect =
@@ -292,35 +294,45 @@ function ScheduleScreenContent({
     }
   };
 
-  const handleShiftNotFound = async (goneMessage: string) => {
-    setSelectedShiftId(null);
+  const handleCloseForm = useCallback(() => {
     setFormState({ open: false });
-    const check = await handleTeam404RemovalCheck(
-      teamId,
-      activeMembership.team.name,
-      setActiveTeamId,
-    );
-    if (check.removed) {
-      return;
-    }
-    await queryClient.invalidateQueries({ queryKey: shiftQueryKeys.teamAll(teamId) });
-    setSnackbarMessage(goneMessage);
-  };
+  }, []);
 
-  const handleSavedShift = (mode: 'create' | 'edit', saved: Shift) => {
-    const { startDateKey } = shiftToFormValues(saved, teamTimeZone);
-    setFormState({ open: false });
-    setSelectedShiftId(null);
-    setWeekStartKey(getMondayWeekStartDateKey(startDateKey, teamTimeZone));
-    setSelectedDateKey(startDateKey);
-    setSnackbarMessage(mode === 'create' ? 'Shift added.' : 'Shift updated.');
-  };
+  const handleShiftNotFound = useCallback(
+    async (goneMessage: string) => {
+      setSelectedShiftId(null);
+      setFormState({ open: false });
+      const check = await handleTeam404RemovalCheck(
+        teamId,
+        activeMembership.team.name,
+        setActiveTeamId,
+      );
+      if (check.removed) {
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: shiftQueryKeys.teamAll(teamId) });
+      setSnackbarMessage(goneMessage);
+    },
+    [teamId, activeMembership.team.name, setActiveTeamId],
+  );
 
-  const handleDeletedShift = () => {
+  const handleSavedShift = useCallback(
+    (mode: 'create' | 'edit', saved: Shift) => {
+      const { startDateKey } = shiftToFormValues(saved, teamTimeZone);
+      setFormState({ open: false });
+      setSelectedShiftId(null);
+      setWeekStartKey(getMondayWeekStartDateKey(startDateKey, teamTimeZone));
+      setSelectedDateKey(startDateKey);
+      setSnackbarMessage(mode === 'create' ? 'Shift added.' : 'Shift updated.');
+    },
+    [teamTimeZone],
+  );
+
+  const handleDeletedShift = useCallback(() => {
     setFormState({ open: false });
     setSelectedShiftId(null);
     setSnackbarMessage('Shift deleted.');
-  };
+  }, []);
 
   const selectedDayHeading = formatDateKeyLabel(selectedDateKey, teamTimeZone, false);
   const loadErrorText = shiftsQuery.isError ? mapShiftLoadError(shiftsQuery.error) : null;
@@ -561,8 +573,8 @@ function ScheduleScreenContent({
             teamId={teamId}
             teamTimeZone={teamTimeZone}
             todayDateKey={todayDateKey}
-            members={membersQuery.data ?? []}
-            onClose={() => setFormState({ open: false })}
+            members={membersQuery.data ?? EMPTY_MEMBERS}
+            onClose={handleCloseForm}
             onSaved={handleSavedShift}
             onDeleted={handleDeletedShift}
             onNotFound={handleShiftNotFound}

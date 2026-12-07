@@ -5,9 +5,9 @@
  * double-tap locking, and plain-English server error mapping (400, 403, 404, 409, 429).
  */
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Modal,
+  BackHandler,
   Pressable,
   StyleSheet,
   Text,
@@ -65,17 +65,108 @@ type ActivePickerState =
   | { kind: 'endTime' }
   | null;
 
+type ShiftFormHostSetter = (props: ShiftFormModalProps | null) => void;
+
+const ShiftFormHostContext = createContext<ShiftFormHostSetter | null>(null);
+
+function getShiftFormKey(props: ShiftFormModalProps): string {
+  return props.mode === 'edit' && props.initialShift
+    ? `edit:${props.initialShift.id}:${props.initialShift.updatedAt}`
+    : `create:${props.defaultDateKey}`;
+}
+
+/**
+ * Root-level host inside RootLayout so New/Edit shift renders inside the MainActivity
+ * window with matching top safe-area insets, dark status bar icons, and full tab coverage.
+ */
+export function ShiftFormHost({
+  children,
+}: {
+  children: React.ReactNode;
+}): React.ReactElement {
+  const [overlayProps, setOverlayProps] = useState<ShiftFormModalProps | null>(null);
+
+  return (
+    <ShiftFormHostContext.Provider value={setOverlayProps}>
+      {children}
+      {overlayProps && overlayProps.open ? (
+        <View style={[StyleSheet.absoluteFill, styles.hostOverlay]} accessibilityViewIsModal>
+          <ShiftFormModalBody key={getShiftFormKey(overlayProps)} {...overlayProps} />
+        </View>
+      ) : null}
+    </ShiftFormHostContext.Provider>
+  );
+}
+
 export function ShiftFormModal(props: ShiftFormModalProps): React.ReactElement | null {
-  if (!props.open) {
+  const setHostProps = useContext(ShiftFormHostContext);
+  const {
+    open,
+    mode,
+    initialShift,
+    defaultDateKey,
+    teamId,
+    teamTimeZone,
+    todayDateKey,
+    members,
+    onClose,
+    onSaved,
+    onDeleted,
+    onNotFound,
+  } = props;
+
+  useEffect(() => {
+    if (!setHostProps) {
+      return;
+    }
+    if (!open) {
+      setHostProps(null);
+      return;
+    }
+    setHostProps({
+      open,
+      mode,
+      initialShift,
+      defaultDateKey,
+      teamId,
+      teamTimeZone,
+      todayDateKey,
+      members,
+      onClose,
+      onSaved,
+      onDeleted,
+      onNotFound,
+    });
+  }, [
+    setHostProps,
+    open,
+    mode,
+    initialShift,
+    defaultDateKey,
+    teamId,
+    teamTimeZone,
+    todayDateKey,
+    members,
+    onClose,
+    onSaved,
+    onDeleted,
+    onNotFound,
+  ]);
+
+  useEffect(() => {
+    if (!setHostProps) {
+      return;
+    }
+    return () => {
+      setHostProps(null);
+    };
+  }, [setHostProps]);
+
+  if (setHostProps || !open) {
     return null;
   }
 
-  const formKey =
-    props.mode === 'edit' && props.initialShift
-      ? `edit:${props.initialShift.id}:${props.initialShift.updatedAt}`
-      : `create:${props.defaultDateKey}`;
-
-  return <ShiftFormModalBody key={formKey} {...props} />;
+  return <ShiftFormModalBody key={getShiftFormKey(props)} {...props} />;
 }
 
 function ShiftFormModalBody({
@@ -187,6 +278,28 @@ function ShiftFormModalBody({
   }, [members, mode, initialShift]);
 
   const busy = submitting || deleting;
+
+  useEffect(() => {
+    const subscription = BackHandler?.addEventListener?.('hardwareBackPress', () => {
+      if (confirmDeleteOpen) {
+        if (!deleting) {
+          setConfirmDeleteOpen(false);
+        }
+        return true;
+      }
+      if (activePicker !== null) {
+        setActivePicker(null);
+        return true;
+      }
+      if (!busy) {
+        onClose();
+      }
+      return true;
+    });
+    return () => {
+      subscription?.remove?.();
+    };
+  }, [activePicker, busy, confirmDeleteOpen, deleting, onClose]);
 
   const clearServerErrors = () => {
     setOverlapMessage(null);
@@ -300,33 +413,26 @@ function ShiftFormModalBody({
   const startDateDisplayValue = formatDateKeyLabel(startDateKey, teamTimeZone);
 
   return (
-    <Modal
-      visible
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={busy ? undefined : onClose}
-    >
-      <View
+    <>
+      <KeyboardAwareScreen
         testID="shift-form-modal"
-        style={[styles.modalContainer, { backgroundColor: theme.colors.background }]}
+        baseBottomPadding={theme.spacing.space16}
+        topAppBar={
+          <TopAppBar
+            title={mode === 'edit' ? 'Edit shift' : 'New shift'}
+            navIcon="close"
+            navLabel="Close"
+            navTestID="shift-form-close"
+            onNav={busy ? undefined : onClose}
+          />
+        }
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingHorizontal: theme.spacing.space16,
+          },
+        ]}
       >
-        <TopAppBar
-          title={mode === 'edit' ? 'Edit shift' : 'New shift'}
-          navIcon="close"
-          navLabel="Close"
-          navTestID="shift-form-close"
-          onNav={busy ? undefined : onClose}
-        />
-
-        <KeyboardAwareScreen
-          contentContainerStyle={[
-            styles.scrollContent,
-            {
-              paddingHorizontal: theme.spacing.space16,
-              paddingBottom: theme.spacing.space32,
-            },
-          ]}
-        >
           <View style={styles.formStack}>
             <TextField
               testID="shift-form-title-input"
@@ -623,14 +729,14 @@ function ShiftFormModalBody({
             ? `${initialShift.title} on ${startDateDisplayValue} will be permanently removed.`
             : ''}
         </Dialog>
-      </View>
-    </Modal>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  modalContainer: {
-    flex: 1,
+  hostOverlay: {
+    zIndex: 50,
+    elevation: 24,
   },
   scrollContent: {
     paddingTop: 8,
