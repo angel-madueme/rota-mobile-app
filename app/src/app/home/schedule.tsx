@@ -204,6 +204,7 @@ function ScheduleScreenContent({
   const createSwapMutation = useCreateSwapMutation(teamId, currentUserId);
 
   const handled404ErrorRef = useRef<unknown>(null);
+  const requestSwapInFlightRef = useRef(false);
 
   const refetchRef = useRef({
     refetchShifts: shiftsQuery.refetch,
@@ -360,9 +361,10 @@ function ScheduleScreenContent({
 
   const handleConfirmRequestSwap = useCallback(
     async (targetUserId: string) => {
-      if (!requestSwapShift) {
+      if (!requestSwapShift || requestSwapInFlightRef.current) {
         return;
       }
+      requestSwapInFlightRef.current = true;
       const targetShift = requestSwapShift;
       setRequestSwapShiftId(null);
 
@@ -378,6 +380,8 @@ function ScheduleScreenContent({
           return;
         }
         setSnackbarMessage(outcome.message);
+      } finally {
+        requestSwapInFlightRef.current = false;
       }
     },
     [requestSwapShift, createSwapMutation, handleShiftNotFound],
