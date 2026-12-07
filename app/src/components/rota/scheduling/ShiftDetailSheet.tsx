@@ -19,6 +19,7 @@ import { TimeRange } from './WeekSelector';
 import { mapShiftMutationError } from '../../../lib/shiftErrors';
 import { formatShiftFullDate } from '../../../lib/shiftTime';
 import { useDeleteShiftMutation, type Shift } from '../../../lib/shifts';
+import type { SwapRequest } from '../../../lib/swaps';
 
 export interface ShiftDetailSheetProps {
   shift: Shift | null;
@@ -28,8 +29,12 @@ export interface ShiftDetailSheetProps {
   currentUserId?: string;
   assigneeEmail: string | null;
   canManage: boolean;
+  pendingSwap?: SwapRequest | null;
+  swapTargetEmail?: string | null;
+  now?: Date;
   onClose: () => void;
   onEdit: (shift: Shift) => void;
+  onRequestSwap?: (shift: Shift) => void;
   onDeleted: (shiftId: string) => void;
   onNotFound: (message: string) => Promise<void>;
 }
@@ -42,8 +47,12 @@ export function ShiftDetailSheet({
   currentUserId,
   assigneeEmail,
   canManage,
+  pendingSwap = null,
+  swapTargetEmail = null,
+  now,
   onClose,
   onEdit,
+  onRequestSwap,
   onDeleted,
   onNotFound,
 }: ShiftDetailSheetProps): React.ReactElement | null {
@@ -61,8 +70,12 @@ export function ShiftDetailSheet({
       currentUserId={currentUserId}
       assigneeEmail={assigneeEmail}
       canManage={canManage}
+      pendingSwap={pendingSwap}
+      swapTargetEmail={swapTargetEmail}
+      now={now}
       onClose={onClose}
       onEdit={onEdit}
+      onRequestSwap={onRequestSwap}
       onDeleted={onDeleted}
       onNotFound={onNotFound}
     />
@@ -81,8 +94,12 @@ function ShiftDetailSheetBody({
   currentUserId,
   assigneeEmail,
   canManage,
+  pendingSwap = null,
+  swapTargetEmail = null,
+  now,
   onClose,
   onEdit,
+  onRequestSwap,
   onDeleted,
   onNotFound,
 }: ShiftDetailSheetBodyProps): React.ReactElement {
@@ -97,6 +114,10 @@ function ShiftDetailSheetBody({
   const isUnassigned = shift.assigneeUserId === null;
   const badgeStatus = isMine ? 'mine' : isUnassigned ? 'unassigned' : undefined;
   const fullDateLabel = formatShiftFullDate(shift.startsAt, teamTimeZone);
+  const nowMs = (now ?? new Date()).getTime();
+  const startMs = Date.parse(shift.startsAt);
+  const isFutureShift = !Number.isNaN(startMs) && startMs > nowMs;
+  const canRequestSwap = Boolean(onRequestSwap && isMine && isFutureShift && !pendingSwap);
 
   const handleConfirmDelete = async () => {
     if (isDeletingRef.current || deleting) {
@@ -129,7 +150,7 @@ function ShiftDetailSheetBody({
     }
   };
 
-  const footerActions = canManage ? (
+  const manageRow = canManage ? (
     <View style={styles.footerRow}>
       <Button
         testID="shift-detail-delete-button"
@@ -156,7 +177,31 @@ function ShiftDetailSheetBody({
         Edit shift
       </Button>
     </View>
-  ) : undefined;
+  ) : null;
+
+  const requestSwapButton = canRequestSwap ? (
+    <Button
+      testID="shift-detail-request-swap-button"
+      variant={canManage ? 'tonal' : 'filled'}
+      size={canManage ? 'medium' : 'large'}
+      fullWidth
+      leadingIcon="swap_horiz"
+      disabled={deleting}
+      onPress={() => onRequestSwap?.(shift)}
+    >
+      Request swap
+    </Button>
+  ) : null;
+
+  const footerActions =
+    requestSwapButton && manageRow ? (
+      <View style={styles.footerStack}>
+        {requestSwapButton}
+        {manageRow}
+      </View>
+    ) : (
+      requestSwapButton ?? manageRow ?? undefined
+    );
 
   return (
     <>
@@ -184,6 +229,14 @@ function ShiftDetailSheetBody({
                 size="large"
               />
               {badgeStatus ? <StatusBadge status={badgeStatus} size="medium" /> : null}
+              {pendingSwap ? (
+                <StatusBadge
+                  testID="shift-detail-swap-badge"
+                  status="swap-pending"
+                  label={pendingSwap.isOptimistic ? 'Swap requested' : undefined}
+                  size="medium"
+                />
+              ) : null}
             </View>
           </View>
 
@@ -221,6 +274,18 @@ function ShiftDetailSheetBody({
               leadingIcon={assigneeEmail ? undefined : 'person_off'}
               lines={2}
             />
+            {pendingSwap ? (
+              <>
+                <Divider />
+                <ListItem
+                  testID="shift-detail-swap-with"
+                  overline="Swap"
+                  headline={`Swap with ${swapTargetEmail ?? 'Former team member'}`}
+                  leadingIcon="swap_horiz"
+                  lines={2}
+                />
+              </>
+            ) : null}
             {shift.note ? (
               <>
                 <Divider />
@@ -251,7 +316,9 @@ function ShiftDetailSheetBody({
         onDismiss={() => setConfirmOpen(false)}
         onClose={() => setConfirmOpen(false)}
       >
-        {`${shift.title} on ${fullDateLabel} will be permanently removed.`}
+        {`${shift.title} on ${fullDateLabel} will be permanently removed.${
+          pendingSwap ? ' Any pending swap request for this shift will be cancelled.' : ''
+        }`}
       </Dialog>
     </>
   );
@@ -284,6 +351,9 @@ const styles = StyleSheet.create({
   footerRow: {
     flexDirection: 'row',
     gap: 12,
+  },
+  footerStack: {
+    gap: 10,
   },
   footerButton: {
     flex: 1,

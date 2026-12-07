@@ -376,7 +376,7 @@ function SwapsScreenContent({
           testID="swaps-scroll-view"
           contentContainerStyle={[
             styles.listContent,
-            { padding: theme.spacing.screenPaddingH },
+            { padding: theme.spacing.screenPadding },
           ]}
           refreshControl={
             <RefreshControl
