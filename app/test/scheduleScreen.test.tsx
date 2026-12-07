@@ -3,14 +3,17 @@
  */
 
 import React from 'react';
-import { RefreshControl } from 'react-native';
+import * as ReactNative from 'react-native';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { DateTime } from 'luxon';
-import { ThemeProvider } from '../src/theme';
+import { ThemeProvider, componentTokens } from '../src/theme';
 import { Icon } from '../src/components/core/Icon';
+import { Snackbar } from '../src/components/feedback/Snackbar';
 import { DatePicker } from '../src/components/overlays/DatePicker';
 import { TimePicker } from '../src/components/overlays/TimePicker';
 import { RemovedNoticeHost } from '../src/components/rota/people/RemovedFromTeamDialog';
+import { TeamSwitcherSheet } from '../src/components/rota/people/TeamSwitcherSheet';
 import ScheduleScreen from '../src/app/home/schedule';
 import { apiClient, ApiError } from '../src/lib/apiClient';
 import { useAuthStore } from '../src/lib/authStore';
@@ -1335,6 +1338,338 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
       expect(
         activeComponent!.root.findAllByProps({ testID: 'schedule-add-shift-fab' }),
       ).toHaveLength(0);
+    });
+  });
+
+  describe('6. Phone-test fixes (A, B, E, F, G, H)', () => {
+    it('Fix A: keeps Add/Save shift disabled until title has non-space characters, disables while saving, and re-enables after server errors', async () => {
+      jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint) => {
+        if (endpoint === '/api/v1/me') {
+          return buildMe(
+            'u_owner_1',
+            'olivia.owner@example.com',
+            'team_harbour',
+            'Harbour Bistro',
+            'OWNER',
+          );
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/members') {
+          return teamMembers;
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/shifts') {
+          return sampleShifts;
+        }
+        throw new Error(`Unexpected GET ${endpoint}`);
+      });
+
+      let rejectPost!: (err: unknown) => void;
+      const postSpy = jest.spyOn(apiClient, 'post').mockImplementationOnce(
+        () =>
+          new Promise<Shift>((_res, rej) => {
+            rejectPost = rej;
+          }),
+      );
+
+      await renderScreen();
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'schedule-add-shift-fab').props.onPress();
+      });
+
+      const getSubmitDisabled = () =>
+        Boolean(
+          findHostNode(activeComponent!.root, 'shift-form-submit-button').props.accessibilityState
+            ?.disabled,
+        );
+
+      // Initially empty -> disabled
+      expect(getSubmitDisabled()).toBe(true);
+
+      // Spaces only -> still disabled
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-form-title-input' }).props.onChangeText('   ');
+      });
+      expect(getSubmitDisabled()).toBe(true);
+      expect(postSpy).not.toHaveBeenCalled();
+
+      // Valid non-space title -> enabled
+      await act(async () => {
+        activeComponent!.root
+          .findByProps({ testID: 'shift-form-title-input' })
+          .props.onChangeText('Kitchen Prep');
+      });
+      expect(getSubmitDisabled()).toBe(false);
+
+      // While saving -> disabled
+      await act(async () => {
+        void findHostNode(activeComponent!.root, 'shift-form-submit-button').props.onPress();
+      });
+      expect(getSubmitDisabled()).toBe(true);
+
+      // After server error -> enabled again
+      await act(async () => {
+        rejectPost(new ApiError({ code: 'VALIDATION_ERROR', message: 'The request was invalid', status: 400 }));
+      });
+      await settle();
+      expect(getSubmitDisabled()).toBe(false);
+
+      // Edit mode: clearing title to whitespace disables Save shift
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-form-close' }).props.onPress();
+      });
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-card-sh_wed_owner' }).props.onPress();
+      });
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-detail-edit-button').props.onPress();
+      });
+      expect(getSubmitDisabled()).toBe(false);
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-form-title-input' }).props.onChangeText('  ');
+      });
+      expect(getSubmitDisabled()).toBe(true);
+    });
+
+    it('Fix G: shows 409 overlap banner above Shift title, puts no error on Assign to, and clears banner when title, time, or assignee changes', async () => {
+      jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint) => {
+        if (endpoint === '/api/v1/me') {
+          return buildMe(
+            'u_owner_1',
+            'olivia.owner@example.com',
+            'team_harbour',
+            'Harbour Bistro',
+            'OWNER',
+          );
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/members') {
+          return teamMembers;
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/shifts') {
+          return sampleShifts;
+        }
+        throw new Error(`Unexpected GET ${endpoint}`);
+      });
+
+      const postSpy = jest.spyOn(apiClient, 'post').mockRejectedValue(
+        new ApiError({ code: 'SHIFT_OVERLAP', message: 'Overlap', status: 409 }),
+      );
+
+      await renderScreen();
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'schedule-add-shift-fab').props.onPress();
+      });
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-form-title-input' }).props.onChangeText('Bar Cover');
+      });
+
+      await act(async () => {
+        await findHostNode(activeComponent!.root, 'shift-form-submit-button').props.onPress();
+      });
+
+      // Banner sits above Shift title inside shift-form-stack, and Assign to has NO field error
+      const stackNode = activeComponent!.root.findByProps({ testID: 'shift-form-stack' });
+      const stackChildren = React.Children.toArray(stackNode.props.children).filter(Boolean) as React.ReactElement<{ testID?: string }>[];
+      const alertIndex = stackChildren.findIndex(
+        (child) => child.props?.testID === 'shift-form-overlap-alert',
+      );
+      const titleIndex = stackChildren.findIndex(
+        (child) => child.props?.testID === 'shift-form-title-input',
+      );
+      expect(alertIndex).toBeGreaterThan(-1);
+      expect(titleIndex).toBeGreaterThan(alertIndex);
+
+      const assigneeField = activeComponent!.root.findByProps({
+        testID: 'shift-form-assignee-select',
+      });
+      expect(assigneeField.props.error).toBeUndefined();
+      expect(
+        collectText(activeComponent!.root.findByProps({ testID: 'shift-form-overlap-alert' })),
+      ).toContain('This person already has a shift at that time');
+
+      // 1) Clear on title change
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-form-title-input' }).props.onChangeText('Bar Cover 2');
+      });
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'shift-form-overlap-alert' }),
+      ).toHaveLength(0);
+
+      // Trigger 409 again -> 2) Clear on time change
+      await act(async () => {
+        await findHostNode(activeComponent!.root, 'shift-form-submit-button').props.onPress();
+      });
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'shift-form-overlap-alert' }).length,
+      ).toBeGreaterThan(0);
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-form-end-time-trigger' }).props.onPress();
+      });
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-form-time-picker-hour' }).props.onChangeText('18');
+      });
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-form-time-picker-ok').props.onPress();
+      });
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'shift-form-overlap-alert' }),
+      ).toHaveLength(0);
+
+      // Trigger 409 again -> 3) Clear on assignee change
+      await act(async () => {
+        await findHostNode(activeComponent!.root, 'shift-form-submit-button').props.onPress();
+      });
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'shift-form-overlap-alert' }).length,
+      ).toBeGreaterThan(0);
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-form-assignee-select-input' }).props.onFocus();
+      });
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-form-assignee-select-option-u_staff_1' }).props.onPress();
+      });
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'shift-form-overlap-alert' }),
+      ).toHaveLength(0);
+      expect(postSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it('Fix H: displays full date with day number on one line in 60/40 date/time row and stacks cleanly at largest system font scale', async () => {
+      const normalMetrics = { width: 360, height: 780, scale: 3, fontScale: 1.0 };
+      const dimSpy = jest.spyOn(ReactNative.Dimensions, 'get').mockReturnValue(normalMetrics);
+      const winSpy = jest.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue(normalMetrics);
+
+      jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint) => {
+        if (endpoint === '/api/v1/me') {
+          return buildMe(
+            'u_owner_1',
+            'olivia.owner@example.com',
+            'team_harbour',
+            'Harbour Bistro',
+            'OWNER',
+          );
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/members') {
+          return teamMembers;
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/shifts') {
+          return sampleShifts;
+        }
+        throw new Error(`Unexpected GET ${endpoint}`);
+      });
+
+      await renderScreen();
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'schedule-add-shift-fab').props.onPress();
+      });
+
+      const startDateVal = activeComponent!.root.findByProps({
+        testID: 'shift-form-start-date-value',
+      });
+      const endDateVal = activeComponent!.root.findByProps({
+        testID: 'shift-form-end-date-value',
+      });
+      expect(startDateVal.props.children).toBe('Wed 9 Dec 2026');
+      expect(endDateVal.props.children).toBe('Wed 9 Dec 2026');
+      expect(startDateVal.props.numberOfLines).toBe(1);
+      expect(endDateVal.props.numberOfLines).toBe(1);
+
+      const findAncestorWith = (
+        triggerTestID: string,
+        predicate: (flat: ReactNative.ViewStyle) => boolean,
+      ) => {
+        let cur: renderer.ReactTestInstance | null = activeComponent!.root.findByProps({
+          testID: triggerTestID,
+        });
+        while (cur) {
+          const flat = StyleSheet.flatten(cur.props.style) as ReactNative.ViewStyle | undefined;
+          if (cur.type === View && flat && predicate(flat)) {
+            return flat;
+          }
+          cur = cur.parent;
+        }
+        return {};
+      };
+
+      expect(
+        findAncestorWith('shift-form-start-date-trigger', (s) => typeof s.flex === 'number').flex,
+      ).toBe(3);
+      expect(
+        findAncestorWith('shift-form-start-time-trigger', (s) => typeof s.flex === 'number').flex,
+      ).toBe(2);
+
+      // Re-render at largest Android font scale (2.0x) -> stacks vertically at full width
+      await act(async () => {
+        activeComponent?.unmount();
+      });
+      const largeMetrics = { width: 360, height: 780, scale: 3, fontScale: 2.0 };
+      dimSpy.mockReturnValue(largeMetrics);
+      winSpy.mockReturnValue(largeMetrics);
+
+      await renderScreen();
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'schedule-add-shift-fab').props.onPress();
+      });
+
+      expect(
+        findAncestorWith(
+          'shift-form-start-date-trigger',
+          (s) => s.flexDirection === 'column',
+        ).flexDirection,
+      ).toBe('column');
+      expect(
+        activeComponent!.root.findByProps({ testID: 'shift-form-start-date-value' }).props.children,
+      ).toBe('Wed 9 Dec 2026');
+    });
+
+    it('Fixes B & E: centers role pill in TeamSwitcherSheet and renders 12dp Snackbar with 16dp horizontal and bottom margins', async () => {
+      expect(componentTokens.snackbarRadius).toBe(12);
+
+      await act(async () => {
+        activeComponent = renderer.create(
+          <ThemeProvider>
+            <View style={{ flex: 1 }}>
+              <TeamSwitcherSheet
+                open
+                memberships={[
+                  {
+                    id: 'mem_1',
+                    teamId: 'team_a',
+                    role: 'STAFF',
+                    createdAt: '2026-11-24T14:00:00.000Z',
+                    team: {
+                      id: 'team_a',
+                      name: 'Harbour Bistro',
+                      timeZone: 'America/New_York',
+                      status: 'ACTIVE',
+                      createdAt: '2026-11-24T14:00:00.000Z',
+                    },
+                  },
+                ]}
+                activeTeamId="team_a"
+                loading={false}
+                hasError={false}
+                onRetry={jest.fn()}
+                onSelectTeam={jest.fn()}
+                onClose={jest.fn()}
+              />
+              <Snackbar testID="shared-snackbar-check" open message="Saved" onClose={jest.fn()} />
+            </View>
+          </ThemeProvider>,
+        );
+      });
+
+      const roleWrap = activeComponent!.root.findAllByProps({
+        testID: 'switch-team-role-team_a',
+      })[0]?.parent;
+      expect(StyleSheet.flatten(roleWrap?.props.style).alignSelf).toBe('center');
+
+      const snackbarBox = activeComponent!.root
+        .findAllByProps({ testID: 'shared-snackbar-check' })
+        .find((node) => node.type === View);
+      expect(snackbarBox).toBeDefined();
+      expect(StyleSheet.flatten(snackbarBox!.props.style).borderRadius).toBe(12);
+      const snackbarWrapStyle = StyleSheet.flatten(snackbarBox!.parent?.props.style);
+      expect(snackbarWrapStyle.paddingHorizontal).toBe(16);
+      expect(snackbarWrapStyle.bottom).toBe(16);
     });
   });
 });
