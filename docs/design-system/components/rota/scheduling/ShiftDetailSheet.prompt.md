@@ -1,0 +1,16 @@
+Rota modal bottom sheet showing read-only shift details when a user taps a shift on Schedule.
+
+```jsx
+<ShiftDetailSheet shift={selectedShift} teamId={teamId} teamTimeZone="America/New_York" contextDayKey={selectedDateKey} currentUserId={currentUserId} assigneeEmail={assigneeEmail} canManage={canManage} onClose={onClose} onEdit={onEdit} onDeleted={onDeleted} onNotFound={onNotFound} />
+```
+
+Renders inside a modal `BottomSheet` (`title="Shift details"`). All body content (date row, time range, status badge, optional error `Alert`, and details card) shares the `24 dp` horizontal padding of the title so the left and right edges align with the title and footer buttons (`paddingHorizontal: 0` on the inline date row). Content from top to bottom:
+1. Full date row (`leadingIcon="calendar"`, `lines={1}`), formatted `"Monday, 7 December 2026"` in the team time zone.
+2. `TimeRange` (`size="large"`, 24-hour times, duration, and `"Ends next day"` / `"Started previous day"` hint when applicable) followed by `StatusBadge` (`size="medium"`): `"Your shift"` (`mine`) for any role (Owner, Manager, or Staff) when `shift.assigneeUserId === currentUserId`, or `"Unassigned"` (`unassigned`) when `shift.assigneeUserId === null`.
+3. Optional inline error `Alert` (`tone="error"`) on delete failures (403, 429, or network/server errors; 404 triggers `onNotFound` back to Schedule and 401 stays quiet).
+4. Outlined details card (`cardSurface`, `1 dp` `outlineVariant`, `16 dp` `cardRadius`, `width: '100%'`) with `Divider`-separated rows:
+   - `Shift` (`overline="Shift"`, `headline={shift.title}`, `leadingIcon="badge"`)
+   - `Assigned to` (`overline="Assigned to"`, `headline={assigneeEmail ?? 'Unassigned'}`, `Avatar` `size={32}` with initial when assigned, or `leadingIcon="person_off"` when unassigned)
+   - `Note` (only when non-empty; `overline="Note"`, `headline={shift.note}`, `leadingIcon="sticky_note_2"`)
+
+Footer (`BottomSheet` `actions`): rendered only for Owner and Manager (`canManage === true`), with two equal-width side-by-side buttons (`gap: 12`): outlined destructive `"Delete"` (`leadingIcon="delete"`) and filled `"Edit shift"` (`leadingIcon="edit"`). Staff see no footer buttons. Tapping `"Delete"` opens a destructive confirmation `Dialog` (`icon="delete"`, `title="Delete this shift?"`, body `"{title} on {Monday, 7 December 2026} will be permanently removed."`, `confirmLabel="Delete shift"`, `dismissLabel="Cancel"`). Tokens: `surfaceContainerLow`, `sheetRadius`, `cardSurface`, `cardRadius`, `outlineVariant`, `shiftMineBg`, `shiftMineFg`, `shiftUnassignedBg`, `shiftUnassignedFg`, `onSurface`, `onSurfaceVariant`, `errorContainer`, `onErrorContainer`, `buttonFilledBg`, `buttonFilledLabel`, `buttonDestructiveBg`, `buttonDestructiveLabel`, `spacing.space12`, `spacing.space16`, `spacing.space24`.
