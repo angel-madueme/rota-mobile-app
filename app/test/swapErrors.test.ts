@@ -1,0 +1,124 @@
+/**
+ * ROTA - Phase 22: Swap Error Mapping Unit Tests
+ */
+
+import { ApiError } from '../src/lib/apiClient';
+import { mapSwapLoadError, mapSwapMutationError } from '../src/lib/swapErrors';
+
+describe('swapErrors', () => {
+  it('returns quiet outcome on 401 UNAUTHENTICATED and TOKEN_REUSED', () => {
+    expect(
+      mapSwapMutationError(
+        new ApiError({ code: 'UNAUTHENTICATED', message: 'Expired', status: 401 }),
+        'create',
+      ),
+    ).toEqual({ kind: 'quiet' });
+    expect(
+      mapSwapMutationError(
+        new ApiError({ code: 'TOKEN_REUSED', message: 'Reused', status: 401 }),
+        'approve',
+      ),
+    ).toEqual({ kind: 'quiet' });
+    expect(
+      mapSwapLoadError(
+        new ApiError({ code: 'UNAUTHENTICATED', message: 'Expired', status: 401 }),
+      ),
+    ).toBeNull();
+  });
+
+  it('maps ALREADY_RESOLVED, SHIFT_OVERLAP, and REQUEST_IN_PROGRESS without leaking codes', () => {
+    const resolved = mapSwapMutationError(
+      new ApiError({ code: 'ALREADY_RESOLVED', message: 'ALREADY_RESOLVED', status: 409 }),
+      'approve',
+    );
+    expect(resolved.kind).toBe('already_resolved');
+    if (resolved.kind === 'already_resolved') {
+      expect(resolved.message).not.toContain('ALREADY_RESOLVED');
+    }
+
+    const overlap = mapSwapMutationError(
+      new ApiError({ code: 'SHIFT_OVERLAP', message: 'Overlap', status: 409 }),
+      'approve',
+    );
+    expect(overlap.kind).toBe('overlap');
+    if (overlap.kind === 'overlap') {
+      expect(overlap.message).not.toContain('SHIFT_OVERLAP');
+    }
+
+    const conflict = mapSwapMutationError(
+      new ApiError({ code: 'REQUEST_IN_PROGRESS', message: 'REQUEST_IN_PROGRESS', status: 409 }),
+      'create',
+    );
+    expect(conflict.kind).toBe('conflict');
+    if (conflict.kind === 'conflict') {
+      expect(conflict.message).not.toContain('REQUEST_IN_PROGRESS');
+    }
+  });
+
+  it('maps 402 TEAM_RESTRICTED, 403 FORBIDDEN, 404 NOT_FOUND, and 400 VALIDATION_ERROR', () => {
+    expect(
+      mapSwapMutationError(
+        new ApiError({ code: 'TEAM_RESTRICTED', message: 'Restricted', status: 402 }),
+        'create',
+      ).kind,
+    ).toBe('restricted');
+
+    const forbiddenCancel = mapSwapMutationError(
+      new ApiError({ code: 'FORBIDDEN', message: 'Denied', status: 403 }),
+      'cancel',
+    );
+    expect(forbiddenCancel).toEqual({
+      kind: 'forbidden',
+      message: 'Only the person who requested this swap can cancel it.',
+    });
+
+    const notFoundCreate = mapSwapMutationError(
+      new ApiError({ code: 'NOT_FOUND', message: 'Missing', status: 404 }),
+      'create',
+    );
+    expect(notFoundCreate).toEqual({
+      kind: 'not_found',
+      message: 'That shift is no longer available.',
+    });
+
+    const unsafeValidation = mapSwapMutationError(
+      new ApiError({ code: 'VALIDATION_ERROR', message: 'BAD_VALIDATION_CODE', status: 400 }),
+      'create',
+    );
+    expect(unsafeValidation).toEqual({
+      kind: 'validation',
+      message: 'Check the swap request details and try again.',
+    });
+
+    const cleanValidation = mapSwapMutationError(
+      new ApiError({ code: 'VALIDATION_ERROR', message: 'Past shifts cannot be swapped.', status: 400 }),
+      'create',
+    );
+    expect(cleanValidation).toEqual({
+      kind: 'validation',
+      message: 'Past shifts cannot be swapped.',
+    });
+  });
+
+  it('formats rate limit retry times and 503 waking states cleanly', () => {
+    const rateLimited = mapSwapMutationError(
+      new ApiError({
+        code: 'RATE_LIMITED',
+        message: 'Slow down',
+        status: 429,
+        retryAfter: 90,
+      }),
+      'reject',
+    );
+    expect(rateLimited.kind).toBe('general');
+    if (rateLimited.kind === 'general') {
+      expect(rateLimited.message).toContain('Try again in');
+    }
+
+    expect(
+      mapSwapLoadError(
+        new ApiError({ code: 'INTERNAL', message: 'Waking', status: 503 }),
+      ),
+    ).toContain('waking up');
+  });
+});
