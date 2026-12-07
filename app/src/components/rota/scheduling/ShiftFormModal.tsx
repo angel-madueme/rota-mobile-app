@@ -11,11 +11,13 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useTheme } from '../../../theme';
 import { Button } from '../../actions/Button';
-import { KeyboardAwareScreen } from '../../core/KeyboardAwareScreen';
+import { Icon } from '../../core/Icon';
+import { KeyboardAwareScreen, useKeyboardAware } from '../../core/KeyboardAwareScreen';
 import { Alert } from '../../feedback/Alert';
 import { SelectField, type SelectOption } from '../../inputs/SelectField';
 import { TextField } from '../../inputs/TextField';
@@ -64,6 +66,107 @@ type ActivePickerState =
   | { kind: 'startTime' }
   | { kind: 'endTime' }
   | null;
+
+type FormServerError = {
+  kind: 'overlap' | 'validation' | 'general';
+  message: string;
+  seq: number;
+} | null;
+
+function FormScrollToTopOnError({ errorSeq }: { errorSeq: number }): null {
+  const { scrollToTop } = useKeyboardAware();
+
+  useEffect(() => {
+    if (errorSeq > 0) {
+      scrollToTop();
+    }
+  }, [errorSeq, scrollToTop]);
+
+  return null;
+}
+
+interface PickerTriggerFieldProps {
+  label: string;
+  value: string;
+  icon: string;
+  error?: boolean;
+  disabled?: boolean;
+  triggerTestID: string;
+  valueTestID?: string;
+  onPress: () => void;
+}
+
+function PickerTriggerField({
+  label,
+  value,
+  icon,
+  error = false,
+  disabled = false,
+  triggerTestID,
+  valueTestID,
+  onPress,
+}: PickerTriggerFieldProps): React.ReactElement {
+  const { theme } = useTheme();
+  const borderColor = error ? theme.colors.error : theme.colors.outlineVariant;
+  const labelColor = error ? theme.colors.textError : theme.colors.onSurfaceVariant;
+
+  return (
+    <View style={styles.pickerFieldWrap}>
+      <Text
+        style={[
+          styles.pickerLabel,
+          {
+            fontFamily: theme.typography.labelMedium.fontFamily,
+            fontSize: theme.typography.labelMedium.fontSize,
+            lineHeight: theme.typography.labelMedium.lineHeight,
+            color: labelColor,
+          },
+        ]}
+      >
+        {label}
+      </Text>
+      <Pressable
+        testID={triggerTestID}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value}`}
+        disabled={disabled}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.pickerBox,
+          {
+            minHeight: theme.components.textfieldHeight,
+            borderRadius: theme.components.textfieldRadius,
+            backgroundColor: theme.colors.surfaceContainerLow,
+            borderColor,
+            borderWidth: error ? 2 : 1,
+            paddingHorizontal: theme.spacing.space12,
+            opacity: disabled ? 0.38 : pressed ? 0.9 : 1,
+          },
+        ]}
+      >
+        <Icon
+          name={icon}
+          size={theme.spacing.iconSizeSm}
+          color={error ? theme.colors.textError : theme.colors.onSurfaceVariant}
+        />
+        <Text
+          testID={valueTestID}
+          numberOfLines={1}
+          style={{
+            flex: 1,
+            fontFamily: theme.typography.bodyLarge.fontFamily,
+            fontSize: theme.typography.bodyLarge.fontSize,
+            lineHeight: theme.typography.bodyLarge.lineHeight,
+            color: theme.colors.onSurface,
+            includeFontPadding: false,
+          }}
+        >
+          {value}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
 
 type ShiftFormHostSetter = (props: ShiftFormModalProps | null) => void;
 
@@ -183,6 +286,8 @@ function ShiftFormModalBody({
   onNotFound,
 }: ShiftFormModalProps): React.ReactElement {
   const { theme } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const stackDateTimeRows = fontScale >= 1.3;
   const createMutation = useCreateShiftMutation(teamId);
   const updateMutation = useUpdateShiftMutation(teamId);
   const deleteMutation = useDeleteShiftMutation(teamId);
@@ -220,10 +325,9 @@ function ShiftFormModalBody({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [overlapMessage, setOverlapMessage] = useState<string | null>(null);
-  const [validationMessage, setValidationMessage] = useState<string | null>(null);
-  const [generalError, setGeneralError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<FormServerError>(null);
 
+  const errorSeqRef = useRef(0);
   const isSubmittingRef = useRef(false);
   const isDeletingRef = useRef(false);
 
@@ -278,6 +382,7 @@ function ShiftFormModalBody({
   }, [members, mode, initialShift]);
 
   const busy = submitting || deleting;
+  const isSubmitDisabled = busy || trimmedTitle.length === 0;
 
   useEffect(() => {
     const subscription = BackHandler?.addEventListener?.('hardwareBackPress', () => {
@@ -301,10 +406,13 @@ function ShiftFormModalBody({
     };
   }, [activePicker, busy, confirmDeleteOpen, deleting, onClose]);
 
+  const showServerError = (kind: 'overlap' | 'validation' | 'general', message: string) => {
+    errorSeqRef.current += 1;
+    setServerError({ kind, message, seq: errorSeqRef.current });
+  };
+
   const clearServerErrors = () => {
-    setOverlapMessage(null);
-    setValidationMessage(null);
-    setGeneralError(null);
+    setServerError(null);
   };
 
   const handleSave = async () => {
@@ -362,14 +470,14 @@ function ShiftFormModalBody({
         return;
       }
       if (outcome.kind === 'overlap') {
-        setOverlapMessage(outcome.message);
+        showServerError('overlap', outcome.message);
         return;
       }
       if (outcome.kind === 'validation') {
-        setValidationMessage(outcome.message);
+        showServerError('validation', outcome.message);
         return;
       }
-      setGeneralError(outcome.message);
+      showServerError('general', outcome.message);
     } finally {
       setSubmitting(false);
       isSubmittingRef.current = false;
@@ -398,7 +506,7 @@ function ShiftFormModalBody({
         await onNotFound(outcome.message);
         return;
       }
-      setGeneralError(outcome.message);
+      showServerError('general', outcome.message);
     } finally {
       setDeleting(false);
       isDeletingRef.current = false;
@@ -433,7 +541,25 @@ function ShiftFormModalBody({
           },
         ]}
       >
-          <View style={styles.formStack}>
+          <FormScrollToTopOnError errorSeq={serverError?.seq ?? 0} />
+
+          <View testID="shift-form-stack" style={styles.formStack}>
+            {serverError ? (
+              <Alert
+                testID={
+                  serverError.kind === 'overlap'
+                    ? 'shift-form-overlap-alert'
+                    : serverError.kind === 'validation'
+                      ? 'shift-form-validation-error'
+                      : 'shift-form-general-error'
+                }
+                tone="error"
+                title={serverError.kind === 'overlap' ? 'Schedule overlap' : undefined}
+              >
+                {serverError.message}
+              </Alert>
+            ) : null}
+
             <TextField
               testID="shift-form-title-input"
               label="Shift title"
@@ -441,7 +567,7 @@ function ShiftFormModalBody({
               value={title}
               onChangeText={(next) => {
                 setTitle(next);
-                setValidationMessage(null);
+                clearServerErrors();
               }}
               placeholder="For example: Kitchen"
               maxLength={MAX_TITLE_LENGTH}
@@ -450,87 +576,57 @@ function ShiftFormModalBody({
               disabled={busy}
             />
 
-            <View style={styles.rowTwo}>
-              <View style={styles.rowHalf}>
-                <TextField
+            <View style={stackDateTimeRows ? styles.rowStacked : styles.rowTwo}>
+              <View style={stackDateTimeRows ? styles.rowFull : styles.rowDateCol}>
+                <PickerTriggerField
                   label="Start date"
                   value={startDateDisplayValue}
-                  leadingIcon="calendar"
-                  trailingIcon="arrow_drop_down"
-                  readOnly
+                  icon="calendar"
                   disabled={busy}
+                  triggerTestID="shift-form-start-date-trigger"
+                  valueTestID="shift-form-start-date-value"
+                  onPress={() => setActivePicker({ kind: 'startDate' })}
                 />
-                {!busy ? (
-                  <Pressable
-                    testID="shift-form-start-date-trigger"
-                    accessibilityRole="button"
-                    accessibilityLabel={`Start date: ${startDateDisplayValue}`}
-                    onPress={() => setActivePicker({ kind: 'startDate' })}
-                    style={StyleSheet.absoluteFill}
-                  />
-                ) : null}
               </View>
 
-              <View style={styles.rowHalf}>
-                <TextField
+              <View style={stackDateTimeRows ? styles.rowFull : styles.rowTimeCol}>
+                <PickerTriggerField
                   label="Start time"
                   value={startTimeHm}
-                  leadingIcon="clock"
-                  readOnly
+                  icon="clock"
                   disabled={busy}
+                  triggerTestID="shift-form-start-time-trigger"
+                  valueTestID="shift-form-start-time-value"
+                  onPress={() => setActivePicker({ kind: 'startTime' })}
                 />
-                {!busy ? (
-                  <Pressable
-                    testID="shift-form-start-time-trigger"
-                    accessibilityRole="button"
-                    accessibilityLabel={`Start time: ${startTimeHm}`}
-                    onPress={() => setActivePicker({ kind: 'startTime' })}
-                    style={StyleSheet.absoluteFill}
-                  />
-                ) : null}
               </View>
             </View>
 
-            <View style={styles.rowTwo}>
-              <View style={styles.rowHalf}>
-                <TextField
+            <View style={stackDateTimeRows ? styles.rowStacked : styles.rowTwo}>
+              <View style={stackDateTimeRows ? styles.rowFull : styles.rowDateCol}>
+                <PickerTriggerField
                   label="End date"
                   value={endDateDisplayValue}
-                  leadingIcon="calendar"
-                  trailingIcon="arrow_drop_down"
-                  readOnly
+                  icon="calendar"
                   error={Boolean(timeError)}
                   disabled={busy}
+                  triggerTestID="shift-form-end-date-trigger"
+                  valueTestID="shift-form-end-date-value"
+                  onPress={() => setActivePicker({ kind: 'endDate' })}
                 />
-                {!busy ? (
-                  <Pressable
-                    testID="shift-form-end-date-trigger"
-                    accessibilityRole="button"
-                    accessibilityLabel={`End date: ${endDateDisplayValue}`}
-                    onPress={() => setActivePicker({ kind: 'endDate' })}
-                    style={StyleSheet.absoluteFill}
-                  />
-                ) : null}
               </View>
 
-              <View style={styles.rowHalf}>
-                <TextField
+              <View style={stackDateTimeRows ? styles.rowFull : styles.rowTimeCol}>
+                <PickerTriggerField
                   label="End time"
                   value={endTimeHm}
-                  leadingIcon="clock"
-                  readOnly
+                  icon="clock"
                   error={Boolean(timeError)}
                   disabled={busy}
+                  triggerTestID="shift-form-end-time-trigger"
+                  valueTestID="shift-form-end-time-value"
+                  onPress={() => setActivePicker({ kind: 'endTime' })}
                 />
-                {!busy ? (
-                  <Pressable
-                    testID="shift-form-end-time-trigger"
-                    accessibilityRole="button"
-                    accessibilityLabel={`End time: ${endTimeHm}`}
-                    onPress={() => setActivePicker({ kind: 'endTime' })}
-                    style={StyleSheet.absoluteFill}
-                  />
-                ) : null}
               </View>
             </View>
 
@@ -581,11 +677,10 @@ function ShiftFormModalBody({
               value={assigneeId}
               options={assigneeOptions}
               supportingText="Leave unassigned for an open shift"
-              error={overlapMessage}
               disabled={busy}
               onChange={(nextVal) => {
                 setAssigneeId(nextVal);
-                setOverlapMessage(null);
+                clearServerErrors();
               }}
             />
 
@@ -598,31 +693,13 @@ function ShiftFormModalBody({
               value={note}
               onChangeText={(next) => {
                 setNote(next);
-                setValidationMessage(null);
+                clearServerErrors();
               }}
               maxLength={MAX_NOTE_LENGTH}
               showCounter
               error={noteError}
               disabled={busy}
             />
-
-            {overlapMessage ? (
-              <Alert testID="shift-form-overlap-alert" tone="error" title="Schedule overlap">
-                {overlapMessage}
-              </Alert>
-            ) : null}
-
-            {validationMessage ? (
-              <Alert testID="shift-form-validation-error" tone="error">
-                {validationMessage}
-              </Alert>
-            ) : null}
-
-            {generalError ? (
-              <Alert testID="shift-form-general-error" tone="error">
-                {generalError}
-              </Alert>
-            ) : null}
 
             <View style={styles.actionsCol}>
               <Button
@@ -631,7 +708,7 @@ function ShiftFormModalBody({
                 size="large"
                 fullWidth
                 loading={submitting}
-                disabled={busy}
+                disabled={isSubmitDisabled}
                 onPress={handleSave}
               >
                 {mode === 'edit' ? 'Save shift' : 'Add shift'}
@@ -748,10 +825,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
   },
-  rowHalf: {
-    flex: 1,
+  rowStacked: {
+    flexDirection: 'column',
+    gap: 12,
+  },
+  rowDateCol: {
+    flex: 3,
     minWidth: 0,
-    position: 'relative',
+  },
+  rowTimeCol: {
+    flex: 2,
+    minWidth: 0,
+  },
+  rowFull: {
+    width: '100%',
+  },
+  pickerFieldWrap: {
+    width: '100%',
+    marginVertical: 4,
+  },
+  pickerLabel: {
+    marginBottom: 4,
+    includeFontPadding: false,
+  },
+  pickerBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   actionsCol: {
     gap: 12,
