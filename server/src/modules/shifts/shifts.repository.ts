@@ -5,6 +5,7 @@ import type { PrismaClient as GlobalPrismaClient } from '../../generated/global/
 import { SHIFT_OVERLAP_LOOKBACK_MS } from './shifts.constants.js';
 import {
   ACTIVITY_EVENT_TYPES,
+  type ActivityEventPayload,
   type ShiftCreatedPayload,
   type ShiftDeletedPayload,
   type ShiftUpdatedChanges,
@@ -123,6 +124,34 @@ export class ShiftsRepository {
   }
 
   /**
+   * Acquires a FOR UPDATE row lock on a single shift strictly scoped by teamId.
+   * Must always be acquired BEFORE advisory or swap_requests locks (Decision 0048).
+   */
+  async lockShiftForUpdate(
+    tx: ShardTransactionClient,
+    teamId: string,
+    shiftId: string,
+  ): Promise<ShiftRecord | null> {
+    const lockedRows = await tx.$queryRaw<Array<ShiftRecord>>`
+      SELECT
+        id,
+        team_id AS "teamId",
+        title,
+        starts_at AS "startsAt",
+        ends_at AS "endsAt",
+        assignee_user_id AS "assigneeUserId",
+        note,
+        created_by AS "createdBy",
+        created_at AS "createdAt",
+        updated_at AS "updatedAt"
+      FROM shifts
+      WHERE id = ${shiftId} AND team_id = ${teamId}
+      FOR UPDATE
+    `;
+    return lockedRows[0] ?? null;
+  }
+
+  /**
    * Acquires a transaction-scoped advisory lock in PostgreSQL keyed on (teamId, assigneeUserId)
    * so concurrent overlap checks for the same assignee serialize cleanly.
    * Uses a parameterized tagged-template raw query as documented in Decision 0047.
@@ -148,7 +177,7 @@ export class ShiftsRepository {
       type: string;
       actorId: string;
       subjectId: string;
-      payload: ShiftCreatedPayload | ShiftUpdatedPayload | ShiftDeletedPayload;
+      payload: ActivityEventPayload;
       createdAt: Date;
     },
   ): Promise<void> {
@@ -205,7 +234,10 @@ export class ShiftsRepository {
     return row ? toShiftRecord(row) : null;
   }
 
-  private async hasOverlappingAssigneeShift(
+  /**
+   * Checks whether assigneeUserId has any shift in teamId overlapping half-open [startsAt, endsAt).
+   */
+  async hasOverlappingAssigneeShift(
     tx: ShardTransactionClient,
     teamId: string,
     assigneeUserId: string,
@@ -300,23 +332,7 @@ export class ShiftsRepository {
     const shard: ShardPrismaClient = getShardClient(params.scope.shardIndex, 'write');
 
     return shard.$transaction(async (tx) => {
-      const lockedRows = await tx.$queryRaw<Array<ShiftRecord>>`
-        SELECT
-          id,
-          team_id AS "teamId",
-          title,
-          starts_at AS "startsAt",
-          ends_at AS "endsAt",
-          assignee_user_id AS "assigneeUserId",
-          note,
-          created_by AS "createdBy",
-          created_at AS "createdAt",
-          updated_at AS "updatedAt"
-        FROM shifts
-        WHERE id = ${params.shiftId} AND team_id = ${params.scope.teamId}
-        FOR UPDATE
-      `;
-      const locked = lockedRows[0];
+      const locked = await this.lockShiftForUpdate(tx, params.scope.teamId, params.shiftId);
       if (!locked) {
         return { kind: 'NOT_FOUND' };
       }
@@ -435,23 +451,7 @@ export class ShiftsRepository {
     const shard: ShardPrismaClient = getShardClient(params.scope.shardIndex, 'write');
 
     return shard.$transaction(async (tx) => {
-      const lockedRows = await tx.$queryRaw<Array<ShiftRecord>>`
-        SELECT
-          id,
-          team_id AS "teamId",
-          title,
-          starts_at AS "startsAt",
-          ends_at AS "endsAt",
-          assignee_user_id AS "assigneeUserId",
-          note,
-          created_by AS "createdBy",
-          created_at AS "createdAt",
-          updated_at AS "updatedAt"
-        FROM shifts
-        WHERE id = ${params.shiftId} AND team_id = ${params.scope.teamId}
-        FOR UPDATE
-      `;
-      const locked = lockedRows[0];
+      const locked = await this.lockShiftForUpdate(tx, params.scope.teamId, params.shiftId);
       if (!locked) {
         return { kind: 'NOT_FOUND' };
       }

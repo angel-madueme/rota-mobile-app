@@ -2,10 +2,24 @@ export const ACTIVITY_EVENT_TYPES = {
   SHIFT_CREATED: 'SHIFT_CREATED',
   SHIFT_UPDATED: 'SHIFT_UPDATED',
   SHIFT_DELETED: 'SHIFT_DELETED',
+  SWAP_REQUESTED: 'SWAP_REQUESTED',
+  SWAP_APPROVED: 'SWAP_APPROVED',
+  SWAP_REJECTED: 'SWAP_REJECTED',
+  SWAP_CANCELLED: 'SWAP_CANCELLED',
 } as const;
 
 export type ShiftActivityEventType =
-  (typeof ACTIVITY_EVENT_TYPES)[keyof typeof ACTIVITY_EVENT_TYPES];
+  | typeof ACTIVITY_EVENT_TYPES.SHIFT_CREATED
+  | typeof ACTIVITY_EVENT_TYPES.SHIFT_UPDATED
+  | typeof ACTIVITY_EVENT_TYPES.SHIFT_DELETED;
+
+export type SwapActivityEventType =
+  | typeof ACTIVITY_EVENT_TYPES.SWAP_REQUESTED
+  | typeof ACTIVITY_EVENT_TYPES.SWAP_APPROVED
+  | typeof ACTIVITY_EVENT_TYPES.SWAP_REJECTED
+  | typeof ACTIVITY_EVENT_TYPES.SWAP_CANCELLED;
+
+export type SwapCancelCause = 'REQUESTER' | 'SHIFT_CHANGED' | 'SHIFT_DELETED';
 
 export interface ShiftCreatedPayload {
   actorEmail: string;
@@ -46,7 +60,27 @@ export interface ShiftDeletedPayload {
   assigneeUserId: string | null;
 }
 
+export interface SwapActivityPayload {
+  swapId: string;
+  shiftId: string;
+  shiftTitle: string;
+  shiftStartsAt: string;
+  shiftEndsAt: string;
+  requesterEmail: string;
+  targetEmail: string;
+  actorEmail: string;
+}
+
+export interface SwapCancelledPayload extends SwapActivityPayload {
+  cause: SwapCancelCause;
+}
+
 export type ShiftActivityPayload =
   | ShiftCreatedPayload
   | ShiftUpdatedPayload
   | ShiftDeletedPayload;
+
+export type ActivityEventPayload =
+  | ShiftActivityPayload
+  | SwapActivityPayload
+  | SwapCancelledPayload;
