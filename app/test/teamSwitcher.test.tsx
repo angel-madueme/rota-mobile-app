@@ -427,7 +427,22 @@ describe('Phase 18a: Team Switcher in Settings', () => {
       expect(
         badgeA.findAllByProps({}).some((n) => {
           const flat = StyleSheet.flatten(n.props.style);
+          return (
+            flat?.backgroundColor === lightColors.surfaceContainerLowest ||
+            flat?.backgroundColor === darkColors.surfaceContainerLowest
+          );
+        }),
+      ).toBe(true);
+      expect(
+        badgeA.findAllByProps({}).some((n) => {
+          const flat = StyleSheet.flatten(n.props.style);
           return flat?.backgroundColor === lightColors.roleOwnerBg || flat?.backgroundColor === darkColors.roleOwnerBg;
+        }),
+      ).toBe(false);
+      expect(
+        badgeA.findAllByProps({}).some((n) => {
+          const flat = StyleSheet.flatten(n.props.style);
+          return flat?.color === lightColors.roleOwnerFg || flat?.color === darkColors.roleOwnerFg;
         }),
       ).toBe(true);
       expect(

@@ -26,7 +26,7 @@ import {
   type TeamRole,
 } from '../src/lib/teams';
 import HomeIndexRedirect from '../src/app/home/index';
-import HomeTabsLayout, { HomeTabBar, MILESTONE_2_TABS } from '../src/app/home/_layout';
+import HomeTabsLayout, { HomeTabBar, HOME_TABS } from '../src/app/home/_layout';
 import TeamScreen from '../src/app/home/team';
 import SettingsScreen from '../src/app/home/settings';
 import LoginScreen from '../src/app/login';
@@ -47,7 +47,7 @@ jest.mock('expo-router', () => {
     tabBar?: (props: { state: { index: number; routes: { name: string }[] } }) => React.ReactNode;
     children?: React.ReactNode;
   }) => {
-    const state = { index: 0, routes: [{ name: 'team' }, { name: 'settings' }] };
+    const state = { index: 0, routes: [{ name: 'schedule' }, { name: 'team' }, { name: 'settings' }] };
     return mockReact.createElement(
       mockReact.Fragment,
       null,
@@ -256,7 +256,7 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
 
   describe('1. Tabs, Redirects, and Post-Auth Landing', () => {
     it('shows exactly Team and Settings tabs in the tab bar (Decision 0038)', async () => {
-      expect(MILESTONE_2_TABS.map((t) => t.label)).toEqual(['Team', 'Settings']);
+      expect(HOME_TABS.map((t) => t.label)).toEqual(['Schedule', 'Team', 'Settings']);
 
       const mockNavigate = jest.fn();
       await renderWithTheme(
@@ -269,7 +269,7 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
       const json = collectText(activeComponent!.toJSON());
       expect(json).toContain('Team');
       expect(json).toContain('Settings');
-      expect(json).not.toContain('Schedule');
+      expect(json).toContain('Schedule');
       expect(json).not.toContain('Activity');
 
       const settingsTab = activeComponent!.root.findByProps({ testID: 'nav-tab-settings' });
@@ -282,7 +282,7 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
     it('redirects /home index immediately to the Team tab (/home/team)', async () => {
       await renderWithTheme(<HomeIndexRedirect />);
       const redirectEl = activeComponent!.root.findByType('Redirect' as unknown as React.ComponentType<{ href: string }>);
-      expect(redirectEl.props.href).toBe('/home/team');
+      expect(redirectEl.props.href).toBe('/home/schedule');
     });
 
     it('routes /home tabs container to /create-team when memberships is empty and sets activeTeamId when present', async () => {

@@ -70,11 +70,11 @@ function BottomSheetModal({
       ? Math.max(0, Math.floor(windowHeight - sheetBottomOffset - topClearance))
       : maxClosedHeight;
 
-  // Keep 24dp footer clearance above the keyboard when open, or clear the Android nav bar when closed.
+  // Keep 24dp footer clearance above keyboard when open, or at least bottomInset + 16dp above Android nav bar when closed.
   const bottomPadding =
     keyboardHeight > 0
       ? theme.spacing.space24
-      : Math.max(theme.spacing.space24, bottomInset);
+      : Math.max(theme.spacing.space24, bottomInset + theme.spacing.space16);
 
   return (
     <Modal

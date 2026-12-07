@@ -433,23 +433,12 @@ export default function SettingsScreen() {
       />
 
       {snackbarMessage ? (
-        <View
-          pointerEvents="box-none"
-          style={[
-            styles.snackbarWrap,
-            {
-              paddingHorizontal: theme.spacing.screenPadding,
-              bottom: theme.spacing.space16,
-            },
-          ]}
-        >
-          <Snackbar
-            testID="settings-snackbar"
-            open
-            message={snackbarMessage}
-            onClose={() => setSnackbarMessage(null)}
-          />
-        </View>
+        <Snackbar
+          testID="settings-snackbar"
+          open
+          message={snackbarMessage}
+          onClose={() => setSnackbarMessage(null)}
+        />
       ) : null}
     </View>
   );
@@ -483,12 +472,6 @@ const styles = StyleSheet.create({
   switchTeamTextCol: {
     flex: 1,
     minWidth: 0,
-  },
-  snackbarWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
   },
   label: {
     includeFontPadding: false,

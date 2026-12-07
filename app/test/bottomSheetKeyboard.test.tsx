@@ -127,7 +127,7 @@ describe('BottomSheet Keyboard Handling, Error Position & SegmentedButton Look',
     const expectedClosedMaxHeight = Math.floor(
       Math.min(windowHeight * 0.92, windowHeight - topClearance),
     );
-    const expectedClosedFooterPadding = Math.max(24, insets.bottom);
+    const expectedClosedFooterPadding = Math.max(24, insets.bottom + 16);
 
     await act(async () => {
       activeComponent = renderer.create(

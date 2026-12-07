@@ -11,6 +11,7 @@ import { queryClient } from '../lib/queryClient';
 import { useAuthStore } from '../lib/authStore';
 import { hydratePendingInvite } from '../lib/pendingInviteStore';
 import { RemovedNoticeHost } from '../components/rota/people/RemovedFromTeamDialog';
+import { ShiftFormHost } from '../components/rota/scheduling/ShiftFormModal';
 
 // Hold splash screen until bundled fonts and auth state are ready (Rule: design-system.md §4)
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -110,25 +111,27 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
-          <RemovedNoticeHost showDialog={showRemovalDialog}>
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="index" />
-              <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-              <Stack.Screen name="home" />
-              <Stack.Screen name="create-team" />
-              <Stack.Screen name="login" />
-              <Stack.Screen name="signup" />
-              <Stack.Screen name="check-email" />
-              <Stack.Screen name="verify-email-needed" />
-              <Stack.Screen name="showcase" />
-              <Stack.Screen name="spike-push" options={{ headerShown: false }} />
-              <Stack.Screen name="spike-s3" options={{ headerShown: false }} />
-              <Stack.Screen name="magic" options={{ headerShown: false }} />
-              <Stack.Screen name="reset" options={{ headerShown: false }} />
-              <Stack.Screen name="invite" options={{ headerShown: false }} />
-              <Stack.Screen name="+not-found" options={{ headerShown: false }} />
-            </Stack>
-          </RemovedNoticeHost>
+          <ShiftFormHost>
+            <RemovedNoticeHost showDialog={showRemovalDialog}>
+              <Stack screenOptions={{ headerShown: false }}>
+                <Stack.Screen name="index" />
+                <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+                <Stack.Screen name="home" />
+                <Stack.Screen name="create-team" />
+                <Stack.Screen name="login" />
+                <Stack.Screen name="signup" />
+                <Stack.Screen name="check-email" />
+                <Stack.Screen name="verify-email-needed" />
+                <Stack.Screen name="showcase" />
+                <Stack.Screen name="spike-push" options={{ headerShown: false }} />
+                <Stack.Screen name="spike-s3" options={{ headerShown: false }} />
+                <Stack.Screen name="magic" options={{ headerShown: false }} />
+                <Stack.Screen name="reset" options={{ headerShown: false }} />
+                <Stack.Screen name="invite" options={{ headerShown: false }} />
+                <Stack.Screen name="+not-found" options={{ headerShown: false }} />
+              </Stack>
+            </RemovedNoticeHost>
+          </ShiftFormHost>
         </ThemeProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

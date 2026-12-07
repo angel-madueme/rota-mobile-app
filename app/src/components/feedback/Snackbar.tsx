@@ -57,69 +57,88 @@ export function Snackbar({
 
   return (
     <View
-      testID={testID}
-      accessibilityRole="alert"
-      accessibilityLiveRegion="polite"
+      pointerEvents="box-none"
       style={[
-        styles.container,
+        styles.overlayWrap,
         {
-          minHeight: 48,
-          borderRadius: theme.components.snackbarRadius,
-          backgroundColor: theme.colors.inverseSurface,
+          paddingHorizontal: theme.spacing.screenPadding,
+          bottom: theme.spacing.space16,
         },
-        style,
       ]}
     >
-      <Text
+      <View
+        testID={testID}
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
         style={[
-          styles.message,
+          styles.container,
           {
-            fontFamily: theme.typography.bodyMedium.fontFamily,
-            fontSize: theme.typography.bodyMedium.fontSize,
-            lineHeight: theme.typography.bodyMedium.lineHeight,
-            letterSpacing: theme.typography.bodyMedium.letterSpacing,
-            color: theme.colors.inverseOnSurface,
+            minHeight: 48,
+            borderRadius: theme.components.snackbarRadius,
+            backgroundColor: theme.colors.inverseSurface,
           },
+          style,
         ]}
       >
-        {message}
-      </Text>
-
-      {action ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={onAction}
-          style={styles.actionBtn}
+        <Text
+          style={[
+            styles.message,
+            {
+              fontFamily: theme.typography.bodyMedium.fontFamily,
+              fontSize: theme.typography.bodyMedium.fontSize,
+              lineHeight: theme.typography.bodyMedium.lineHeight,
+              letterSpacing: theme.typography.bodyMedium.letterSpacing,
+              color: theme.colors.inverseOnSurface,
+            },
+          ]}
         >
-          <Text
-            style={{
-              fontFamily: theme.typography.labelLarge.fontFamily,
-              fontSize: theme.typography.labelLarge.fontSize,
-              lineHeight: theme.typography.labelLarge.lineHeight,
-              color: theme.colors.inversePrimary,
-            }}
+          {message}
+        </Text>
+
+        {action ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onAction}
+            style={styles.actionBtn}
           >
-            {action}
-          </Text>
-        </Pressable>
-      ) : null}
+            <Text
+              style={{
+                fontFamily: theme.typography.labelLarge.fontFamily,
+                fontSize: theme.typography.labelLarge.fontSize,
+                lineHeight: theme.typography.labelLarge.lineHeight,
+                color: theme.colors.inversePrimary,
+              }}
+            >
+              {action}
+            </Text>
+          </Pressable>
+        ) : null}
 
-      {onClose ? (
-        <Pressable
-          testID={testID ? `${testID}-close` : 'snackbar-close'}
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss"
-          onPress={onClose}
-          style={styles.closeBtn}
-        >
-          <Icon name="close" size={20} color={theme.colors.inverseOnSurface} />
-        </Pressable>
-      ) : null}
+        {onClose ? (
+          <Pressable
+            testID={testID ? `${testID}-close` : 'snackbar-close'}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss"
+            onPress={onClose}
+            style={styles.closeBtn}
+          >
+            <Icon name="close" size={20} color={theme.colors.inverseOnSurface} />
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  overlayWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 20,
+    elevation: 6,
+  },
   container: {
     flexDirection: 'row',
     alignItems: 'center',

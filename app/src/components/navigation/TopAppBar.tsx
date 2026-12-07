@@ -73,6 +73,10 @@ export function TopAppBar({
   const insets = useScreenInsets();
   const topInset = includeTopInset ? (insets.top ?? 0) : 0;
   const isSelectionMode = typeof selectionCount === 'number' && selectionCount > 0;
+  const hasSubtitle = Boolean(subtitle && !isSelectionMode);
+  // Two-line bars need 80dp (28dp title + 16dp subtitle + 18dp top and bottom padding)
+  // so the title starts 18dp below the status bar, matching single-line 64dp bars.
+  const barHeight = hasSubtitle ? theme.spacing.space80 : theme.components.topAppBarHeight;
 
   const backgroundColor = isSelectionMode
     ? theme.colors.surfaceContainerHighest
@@ -87,7 +91,7 @@ export function TopAppBar({
       style={[
         styles.container,
         {
-          height: theme.components.topAppBarHeight + topInset, // 64dp bar + top inset
+          height: barHeight + topInset,
           paddingTop: topInset,
           backgroundColor,
           elevation: scrolled ? theme.elevation.level1 : theme.elevation.level0,
@@ -95,7 +99,7 @@ export function TopAppBar({
         style,
       ]}
     >
-      <View style={[styles.row, { height: theme.components.topAppBarHeight }]}>
+      <View style={[styles.row, { height: barHeight }]}>
         {/* Nav button or Clear Selection button */}
         {isSelectionMode ? (
           <Pressable
