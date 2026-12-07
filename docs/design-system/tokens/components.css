@@ -39,7 +39,7 @@
   --rota-sheet-radius: var(--md-sys-shape-corner-extra-large);
   --rota-menu-radius: var(--md-sys-shape-corner-extra-small);
   --rota-menu-item-height: 48px;
-  --rota-snackbar-radius: var(--md-sys-shape-corner-extra-small);
+  --rota-snackbar-radius: var(--md-sys-shape-corner-medium);     /* * Rota: 12dp (M3: 4dp) */
   --rota-badge-size-small: 6px;
   --rota-badge-size-large: 16px;
   --rota-progress-track: 4px;

@@ -44,7 +44,7 @@ Legend: **M3** = official Material 3 component · **Ext** = Rota extension · **
 ## Navigation
 | Component | Type | Variants | States | Visual | Status |
 |---|---|---|---|---|---|
-| Top app bar | M3 | small, center-aligned, medium, large, contextual selection | default, scrolled | navigation card | ✅ |
+| Top app bar | M3 | small (64 dp single-line, 80 dp two-line with subtitle; 18 dp title top inset), center-aligned, medium, large, contextual selection | default, scrolled | navigation card | ✅ |
 | Navigation bar | M3 | 4 tabs: Schedule, Activity, Team, Settings; badges | active, inactive, focus | navigation card, kit | ✅ |
 | Navigation rail | M3 | with FAB header | active, inactive | navigation card | ⛔ out of scope: phone only |
 | Navigation drawer | M3 | modal, standard | active, inactive | navigation card | ⛔ out of scope: phone only |
@@ -65,7 +65,7 @@ Legend: **M3** = official Material 3 component · **Ext** = Rota extension · **
 ## Feedback
 | Component | Type | Variants | States | Visual | Status |
 |---|---|---|---|---|---|
-| Snackbar | M3 | single-line, two-line, action, close | — | feedback card, kit | ✅ |
+| Snackbar | M3 | single-line, two-line, action, close; 12 dp corners, 16 dp margins/bottom | - | feedback card, kit | ✅ |
 | Badge | M3 | dot, count, max+ | — | feedback card, nav | ✅ |
 | Banner | M3 pattern | icon, tone, 1–2 actions | — | feedback card | ✅ |
 | Inline alert | Ext | success, warning, error, info, dismissible, action | — | feedback card | ✅ |
@@ -80,9 +80,10 @@ Legend: **M3** = official Material 3 component · **Ext** = Rota extension · **
 | StatusBadge | 16 statuses (shift, swap, sync, subscription, role incl. Owner), icon-only | scheduling card | ✅ |
 | WeekSelector (week header, day selector, today, selected, shift dots) | — | scheduling card, Rota | ✅ |
 | TimeRange | sizes, 24-hour | scheduling card | ✅ |
-| ShiftCard | assigned (no badge), unassigned (dashed), mine, swap pending, note, compact | scheduling card | ✅ |
+| ShiftCard | assigned (no badge), unassigned (dashed, "Unassigned"), mine ("Your shift"), swap pending, note, compact, overnight hints ("Ends next day", "Started previous day") | scheduling card | ✅ |
 | ShiftBlock (calendar event) | assigned, unassigned, mine, swap pending, dragged | scheduling card, Rota timeline | ✅ |
-| Shift creation / editing controls | full-screen form, overlap inline error | kit: Create/Edit shift | ✅ |
+| Shift creation / editing controls | New shift / Edit shift full-screen form (`ShiftFormModal`), 60/40 Start/End date-time rows, top server error Alert, Edit delete Dialog | kit: Create/Edit shift | ✅ |
+| Shift details sheet (`ShiftDetailSheet`) | modal BottomSheet (`24 dp` aligned content, Shift / Assigned to / Note card, Owner/Manager Delete & Edit shift footer, none for Staff) | kit: Shift details | ✅ |
 | Schedule legend | — | — | ⬜ |
 | Recurrence editor | — | — | ⛔ out of scope: no recurring shifts |
 | SwapRequestCard | incoming, outgoing, pending/approved/declined/cancelled, history | people card, Swaps | ✅ |
@@ -99,7 +100,7 @@ Legend: **M3** = official Material 3 component · **Ext** = Rota extension · **
 ## Page templates (UI kit `ui_kits/rota-android`)
 Navigation: Schedule · Activity · Team · Settings for every role. Billing is reached from Team (Owner only).
 
-Built: Welcome · Sign up (email + password) · Log in (password, email-me-a-link, forgot password) · Magic link sent (resend) · Magic link landing (signing in, expired or used link) · Forgot password · Reset password · Create team (name, searchable world time zone defaulting to the phone’s) · Accept invite (Manager or Staff, email locked) · Member detail (Owner only: change role, remove with confirmation; pending swaps are cancelled) · Activity feed (shift, swap and member events, same for every role; loading skeleton, empty, error + retry, offline, end of list “You are all caught up”) · Settings (quiet hours, searchable world time zone, notification types, language, theme, my devices, active team, log out, log out of all devices) · Choose plan and seats (Owner only; Starter $20.00 · 5 seats, Team $50.00 · 15 seats + $3.00/extra, Business $120.00 · 40 seats + $2.00/extra; quote applies now or at period end) · Checkout result (success, failed, still confirming) · Billing history (Owner only) · Restricted team banner (Owner pay action) · No longer available (shift or swap) · Schedule tab (weekly schedule, list + timeline, role filters, My shifts filter for Staff, empty, offline) · Create shift · Edit shift · Shift details · Shift swap approvals (pending, history, empty) · Staff management (search, no-results, invite) · Billing (Owner only, from Team) · Request swap (sheet) · Swap request status · Offline schedule · Light/dark.
+Built: Welcome · Sign up (email + password) · Log in (password, email-me-a-link, forgot password) · Magic link sent (resend) · Magic link landing (signing in, expired or used link) · Forgot password · Reset password · Create team (name, searchable world time zone defaulting to the phone’s) · Accept invite (Manager or Staff, email locked) · Member detail (Owner only: change role, remove with confirmation; pending swaps are cancelled) · Activity feed (shift, swap and member events, same for every role; loading skeleton, empty, error + retry, offline, end of list “You are all caught up”) · Settings (quiet hours, searchable world time zone, notification types, language, theme, my devices, active team, log out, log out of all devices) · Choose plan and seats (Owner only; Starter $20.00 · 5 seats, Team $50.00 · 15 seats + $3.00/extra, Business $120.00 · 40 seats + $2.00/extra; quote applies now or at period end) · Checkout result (success, failed, still confirming) · Billing history (Owner only) · Restricted team banner (Owner pay action) · No longer available (shift or swap) · Schedule tab (team name + "Schedule" 80 dp header with Switch team chevron, Monday-first week strip with time zone caption, day heading + "My shifts" chip, list + timeline, role filters, empty "No shifts scheduled", offline) · Create shift · Edit shift · Shift details · Shift swap approvals (pending, history, empty) · Staff management (search, no-results, invite) · Billing (Owner only, from Team) · Request swap (sheet) · Swap request status · Offline schedule · Light/dark.
 
 **Remaining (not yet built):** Splash, Onboarding, Search results (full-screen), Filter & sort sheet, Multi-step form, Settings, Profile, Error screen, Confirmation screen, Permission request, Pull-to-refresh, system notification patterns, onboarding indicators.
 

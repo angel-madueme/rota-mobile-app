@@ -1,11 +1,11 @@
 import React from 'react';
 import { Icon } from '../core/Icon.jsx';
 
-/** M3 snackbar: brief, bottom, inverse surface. Optional single action + close. 4–10s; never for critical info. */
+/** M3 snackbar: brief, bottom, inverse surface. Optional single action + close. 4 to 10s; never for critical info. 12dp corners (medium shape). */
 export function Snackbar({ message, action, onAction, onClose, twoLine = false, style }) {
   return (
     <div role="status" aria-live="polite" style={{ display: 'flex', alignItems: twoLine ? 'flex-start' : 'center', flexDirection: twoLine ? 'column' : 'row', gap: twoLine ? 0 : 4, minHeight: 48,
-      padding: twoLine ? '14px 8px 4px 16px' : '0 8px 0 16px', borderRadius: 4, background: 'var(--md-sys-color-inverse-surface)', color: 'var(--md-sys-color-inverse-on-surface)',
+      padding: twoLine ? '14px 8px 4px 16px' : '0 8px 0 16px', borderRadius: 12, background: 'var(--md-sys-color-inverse-surface)', color: 'var(--md-sys-color-inverse-on-surface)',
       boxShadow: 'var(--md-sys-elevation-level3)', maxWidth: 560, boxSizing: 'border-box', ...style }}>
       <span style={{ flex: 1, font: '400 14px/20px var(--md-ref-typeface-brand)', letterSpacing: '0.25px', padding: twoLine ? 0 : '14px 0' }}>{message}</span>
       <span style={{ display: 'flex', alignItems: 'center', alignSelf: twoLine ? 'flex-end' : 'auto' }}>

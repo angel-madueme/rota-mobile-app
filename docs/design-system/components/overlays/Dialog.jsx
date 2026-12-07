@@ -67,8 +67,8 @@ export function BottomSheet({ open = true, onClose, title, children, modal = tru
       {handle && <div style={{ display: 'flex', justifyContent: 'center', padding: '16px 0 8px' }}><span aria-hidden="true" style={{ width: 32, height: 4, borderRadius: 2, background: 'var(--md-sys-color-on-surface-variant)', opacity: 0.4 }} /></div>}
       {title && <div style={{ padding: (handle ? 8 : 24) + 'px 24px 8px', font: '600 22px/28px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface)' }}>{title}</div>}
       <div style={{ overflowY: 'auto', padding: '8px 0 16px', color: 'var(--md-sys-color-on-surface)' }}>{children}</div>
-      {actions && <div style={{ display: 'flex', gap: 8, padding: '8px 16px 16px', borderTop: '1px solid var(--md-sys-color-outline-variant)' }}>{actions}</div>}
-      <div style={{ height: 24 }} aria-hidden="true" />
+      {actions && <div style={{ display: 'flex', gap: 12, padding: '16px 24px 24px', borderTop: '1px solid var(--md-sys-color-outline-variant)' }}>{actions}</div>}
+      {!actions && <div style={{ height: 24 }} aria-hidden="true" />}
     </div>
   );
   if (!modal || inline) return panel;

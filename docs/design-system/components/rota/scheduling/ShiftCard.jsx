@@ -34,7 +34,7 @@ export function ShiftCard({ start, end, role, location, assignee, status, note, 
         {!compact && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {assignee ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, font: '400 14px/20px var(--md-ref-typeface-brand)' }}><Avatar name={assignee} size={24} />{assignee}</span>
-              : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, font: '400 14px/20px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}><Icon name="person_add" size={20} />Needs someone</span>}
+              : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, font: '400 14px/20px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}><Icon name="person_add" size={20} />Unassigned</span>}
             <span style={{ flex: 1 }} />
             {status && <StatusBadge status={status} />}
           </div>
