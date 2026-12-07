@@ -7,7 +7,7 @@ import * as ReactNative from 'react-native';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { DateTime } from 'luxon';
-import { ThemeProvider, componentTokens } from '../src/theme';
+import { ThemeProvider, componentTokens, lightColors } from '../src/theme';
 import { Icon } from '../src/components/core/Icon';
 import { Snackbar } from '../src/components/feedback/Snackbar';
 import { DatePicker } from '../src/components/overlays/DatePicker';
@@ -296,6 +296,11 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
       expect(
         activeComponent!.root.findByProps({ testID: 'unit-date-picker-month-label' }).props.children,
       ).toBe('December 2026');
+      expect(collectText(activeComponent!.toJSON())).toContain('Wednesday, 9 December');
+      expect(
+        activeComponent!.root.findByProps({ testID: 'unit-date-picker-day-2026-12-09' }).props
+          .accessibilityLabel,
+      ).toBe('Wed, 9 Dec 2026');
       expect(
         activeComponent!.root.findAllByType(Icon).filter((icon) => icon.props.name === 'check'),
       ).toHaveLength(0);
@@ -414,6 +419,7 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
       ).toBe('America/New_York');
 
       const wedText = collectText(activeComponent!.toJSON());
+      expect(wedText).toContain('Wednesday, 9 December');
       expect(wedText).toContain('Opening Prep');
       expect(wedText).toContain('09:00 - 17:00');
       expect(wedText).toContain('olivia.owner@example.com');
@@ -423,6 +429,10 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
       expect(wedText).toContain('Ends next day');
       expect(wedText).toContain('Unassigned');
       expect(wedText).not.toContain('Monday Night Bar');
+      expect(
+        activeComponent!.root.findByProps({ testID: 'schedule-week-selector-day-2026-12-07' }).props
+          .accessibilityLabel,
+      ).toContain('Monday, 7 December,');
 
       // Select Monday 2026-12-07 -> sh_mon_night (2026-12-08T02:00Z = Mon 21:00 EST) appears on Monday
       await act(async () => {
@@ -889,9 +899,13 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
       await act(async () => {
         activeComponent!.root.findByProps({ testID: 'shift-card-sh_wed_owner' }).props.onPress();
       });
+      expect(collectText(activeComponent!.toJSON())).toContain('Wednesday, 9 December 2026');
       await act(async () => {
         findHostNode(activeComponent!.root, 'shift-detail-delete-button').props.onPress();
       });
+      expect(collectText(activeComponent!.toJSON())).toContain(
+        'Updated Opening on Wednesday, 9 December 2026',
+      );
       await act(async () => {
         activeComponent!.root.findByProps({ testID: 'shift-delete-dialog-dismiss' }).props.onPress();
       });
@@ -958,7 +972,7 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
         activeComponent!.root.findByProps({ testID: 'shift-form-overnight-hint' }).props.children,
       );
       expect(createHint).toContain('Ends next day');
-      expect(createHint).toContain('Thu 10 Dec 2026');
+      expect(createHint).toContain('Thu, 10 Dec 2026');
 
       // Close create modal and open an existing overnight shift in edit mode -> hint renders
       await act(async () => {
@@ -975,7 +989,7 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
         activeComponent!.root.findByProps({ testID: 'shift-form-overnight-hint' }).props.children,
       );
       expect(editHint).toContain('Ends next day');
-      expect(editHint).toContain('Thu 10 Dec 2026');
+      expect(editHint).toContain('Thu, 10 Dec 2026');
     });
   });
 
@@ -1465,6 +1479,12 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
         await findHostNode(activeComponent!.root, 'shift-form-submit-button').props.onPress();
       });
 
+      // Immediately after 409 SHIFT_OVERLAP (without editing any field), submit stays enabled
+      expect(
+        findHostNode(activeComponent!.root, 'shift-form-submit-button').props.accessibilityState
+          ?.disabled,
+      ).toBe(false);
+
       // Banner sits above Shift title inside shift-form-stack, and Assign to has NO field error
       const stackNode = activeComponent!.root.findByProps({ testID: 'shift-form-stack' });
       const stackChildren = React.Children.toArray(stackNode.props.children).filter(Boolean) as React.ReactElement<{ testID?: string }>[];
@@ -1567,8 +1587,8 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
       const endDateVal = activeComponent!.root.findByProps({
         testID: 'shift-form-end-date-value',
       });
-      expect(startDateVal.props.children).toBe('Wed 9 Dec 2026');
-      expect(endDateVal.props.children).toBe('Wed 9 Dec 2026');
+      expect(startDateVal.props.children).toBe('Wed, 9 Dec 2026');
+      expect(endDateVal.props.children).toBe('Wed, 9 Dec 2026');
       expect(startDateVal.props.numberOfLines).toBe(1);
       expect(endDateVal.props.numberOfLines).toBe(1);
 
@@ -1617,10 +1637,10 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
       ).toBe('column');
       expect(
         activeComponent!.root.findByProps({ testID: 'shift-form-start-date-value' }).props.children,
-      ).toBe('Wed 9 Dec 2026');
+      ).toBe('Wed, 9 Dec 2026');
     });
 
-    it('Fixes B & E: centers role pill in TeamSwitcherSheet and renders 12dp Snackbar with 16dp horizontal and bottom margins', async () => {
+    it('Fixes B & E: centers role pill in TeamSwitcherSheet and uses surfaceContainerLowest only on selected row', async () => {
       expect(componentTokens.snackbarRadius).toBe(12);
 
       await act(async () => {
@@ -1638,6 +1658,19 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
                     team: {
                       id: 'team_a',
                       name: 'Harbour Bistro',
+                      timeZone: 'America/New_York',
+                      status: 'ACTIVE',
+                      createdAt: '2026-11-24T14:00:00.000Z',
+                    },
+                  },
+                  {
+                    id: 'mem_2',
+                    teamId: 'team_b',
+                    role: 'STAFF',
+                    createdAt: '2026-11-24T14:00:00.000Z',
+                    team: {
+                      id: 'team_b',
+                      name: 'Harbour Annex',
                       timeZone: 'America/New_York',
                       status: 'ACTIVE',
                       createdAt: '2026-11-24T14:00:00.000Z',
@@ -1661,6 +1694,25 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
         testID: 'switch-team-role-team_a',
       })[0]?.parent;
       expect(StyleSheet.flatten(roleWrap?.props.style).alignSelf).toBe('center');
+
+      const selectedBadge = activeComponent!.root.findByProps({
+        testID: 'switch-team-role-team_a',
+      });
+      const unselectedBadge = activeComponent!.root.findByProps({
+        testID: 'switch-team-role-team_b',
+      });
+      expect(
+        selectedBadge.findAllByProps({}).some((n) => {
+          const flat = StyleSheet.flatten(n.props.style);
+          return flat?.backgroundColor === lightColors.surfaceContainerLowest;
+        }),
+      ).toBe(true);
+      expect(
+        unselectedBadge.findAllByProps({}).some((n) => {
+          const flat = StyleSheet.flatten(n.props.style);
+          return flat?.backgroundColor === lightColors.roleStaffBg;
+        }),
+      ).toBe(true);
 
       const snackbarBox = activeComponent!.root
         .findAllByProps({ testID: 'shared-snackbar-check' })

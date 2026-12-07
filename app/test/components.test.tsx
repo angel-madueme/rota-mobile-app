@@ -380,6 +380,30 @@ describe('Base Components Render Tests', () => {
       );
     });
 
+    it('uses 80dp bar height when subtitle is shown so two-line title starts at 18dp', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <SafeAreaInsetsContext.Provider
+            value={{ top: 28, bottom: 0, left: 0, right: 0 }}
+          >
+            <TopAppBar title="Harbour Bistro" subtitle="Schedule" />
+          </SafeAreaInsetsContext.Provider>
+        );
+      });
+
+      const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
+      // Container height = 80 (two-line bar) + 28 (top safe area inset) = 108
+      expect(tree.props.style).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            height: 108,
+            paddingTop: 28,
+          }),
+        ])
+      );
+    });
+
     it('renders only back arrow when title is omitted (single-header policy)', async () => {
       const onNavMock = jest.fn();
       let component: renderer.ReactTestRenderer | undefined;

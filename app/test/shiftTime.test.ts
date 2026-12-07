@@ -13,10 +13,13 @@ import {
   clampCalendarRangeUtc,
   countShiftsByDayInWeek,
   doesShiftOverlapDay,
+  formatDateKeyLabel,
   formatDurationMinutes,
   formatHm,
+  formatShiftFullDate,
   formatShiftRangeInZone,
   formatTime24h,
+  formatWeekdayDate,
   formatWeekRangeLabel,
   getDeviceTimeZone,
   getMondayWeekStartDateKey,
@@ -404,5 +407,19 @@ describe('Phase 20: shiftErrors plain-English mapping', () => {
       ),
     ).toContain('Too many requests');
     expect(mapShiftLoadError(new Error('Offline'))).toContain('Check your connection');
+  });
+
+  it('formats weekday dates with a comma after the weekday via the shared formatter', () => {
+    const dt = DateTime.fromISO('2026-12-07T14:00:00.000Z', { zone: 'utc' }).setZone(
+      'America/New_York',
+    );
+    expect(formatWeekdayDate(dt, 'shortWithYear')).toBe('Mon, 7 Dec 2026');
+    expect(formatWeekdayDate(dt, 'fullNoYear')).toBe('Monday, 7 December');
+    expect(formatWeekdayDate(dt, 'fullWithYear')).toBe('Monday, 7 December 2026');
+    expect(formatDateKeyLabel('2026-12-07', 'America/New_York', true)).toBe('Mon, 7 Dec 2026');
+    expect(formatDateKeyLabel('2026-12-07', 'America/New_York', false)).toBe('Monday, 7 December');
+    expect(formatShiftFullDate('2026-12-07T14:00:00.000Z', 'America/New_York')).toBe(
+      'Monday, 7 December 2026',
+    );
   });
 });
