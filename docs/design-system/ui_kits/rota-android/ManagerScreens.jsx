@@ -55,31 +55,67 @@ function WeeklyRota({ go, data, toast, restricted, role, offline }) {
 }
 
 function CreateShift({ back, toast, shift, data }) {
-  const [role, setRole] = React.useState(shift ? shift.role : 'Barista');
-  const [who, setWho] = React.useState(shift ? shift.assignee : '');
-  const [start, setStart] = React.useState(shift ? shift.start.toTimeString().slice(0, 5) : '06:30');
-  const [end, setEnd] = React.useState(shift ? shift.end.toTimeString().slice(0, 5) : '14:30');
-  const [notify, setNotify] = React.useState(true);
-  const err = end <= start ? 'Enter an end time after ' + start : null;
-  const day = shift ? shift.day : 16;
+  const scrollRef = React.useRef(null);
+  const memberEmails = data.team.map((t) => t.name.toLowerCase().replace(/\s+/g, '.') + '@harbourcafe.com');
+  const memberEmailMap = Object.fromEntries(data.team.map((t, i) => [t.name, memberEmails[i]]));
+  const toShortDate = (d) => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/^([A-Za-z]+)\s/, '$1, ');
+  const initStartDate = shift ? new Date(shift.start.getTime()) : new Date(2026, 9, 16);
+  const [title, setTitle] = React.useState(shift ? shift.role : '');
+  const [start, setStart] = React.useState(shift ? shift.start.toTimeString().slice(0, 5) : '09:00');
+  const [end, setEnd] = React.useState(shift ? shift.end.toTimeString().slice(0, 5) : '17:00');
+  const [who, setWho] = React.useState(shift && shift.assignee ? (memberEmailMap[shift.assignee] || 'Unassigned') : 'Unassigned');
+  const [note, setNote] = React.useState('');
+  const [serverError, setServerError] = React.useState(null);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
+  const tz = 'Europe/London';
+  const endsNextDay = /^\d{2}:\d{2}$/.test(start) && /^\d{2}:\d{2}$/.test(end) && end < start;
+  const endDateObj = new Date(initStartDate.getFullYear(), initStartDate.getMonth(), initStartDate.getDate() + (endsNextDay ? 1 : 0));
+  const startDateLabel = toShortDate(initStartDate);
+  const endDateLabel = toShortDate(endDateObj);
   const hm = (d) => d.toTimeString().slice(0, 5);
-  const clash = !err && who && data.shifts.find((s) => s.assignee === who && s.day === day && (!shift || s.id !== shift.id) && start < hm(s.end) && end > hm(s.start));
-  const overlap = clash ? who.split(' ')[0] + ' already works ' + hm(clash.start) + '–' + hm(clash.end) + ' that day. Change the time or choose someone else.' : null;
+  const day = shift ? shift.day : 16;
+  const submitDisabled = !title.trim();
+  const clearBanner = () => { if (serverError) setServerError(null); };
+  const handleSubmit = () => {
+    if (submitDisabled) return;
+    const assignedName = who === 'Unassigned' ? null : (data.team.find((t, i) => memberEmails[i] === who)?.name || null);
+    const clash = !endsNextDay && assignedName && data.shifts.find((s) => s.assignee === assignedName && s.day === day && (!shift || s.id !== shift.id) && start < hm(s.end) && end > hm(s.start));
+    if (clash) {
+      setServerError('This person already has a shift at that time. Choose another time or member.');
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
+      return;
+    }
+    back();
+    toast(shift ? 'Shift updated.' : 'Shift added.');
+  };
   return (
-    <R.Dialog fullScreen open title={shift ? 'Edit shift' : 'New shift'} confirmLabel={shift ? 'Save shift' : 'Add shift'} confirmDisabled={!!err || !!overlap} onClose={back} onConfirm={() => { back(); toast(shift ? 'Shift updated' : 'New shift: Fri 16 Oct, ' + start + '–' + end); }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <R.TextField label="Date" leadingIcon="calendar_today" defaultValue={shift ? shift.start.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(',', '') : 'Fri 16 Oct 2026'} trailingIcon="arrow_drop_down" readOnly />
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
-          <R.TextField label="Starts" leadingIcon="schedule" value={start} onChange={setStart} inputMode="numeric" />
-          <R.TextField label="Ends" value={end} onChange={setEnd} inputMode="numeric" error={err} />
+    <>
+      <R.TopAppBar title={shift ? 'Edit shift' : 'New shift'} navIcon="close" navLabel="Close" onNav={back} />
+      <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 16px 24px', display: 'flex', flexDirection: 'column', gap: 16, scrollbarWidth: 'none' }}>
+        {serverError && <R.Alert tone="error" title="Schedule overlap">{serverError}</R.Alert>}
+        <R.TextField label="Shift title" required placeholder="For example: Kitchen" value={title} onChange={(v) => { setTitle(v); clearBanner(); }} maxLength={120} showCounter />
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)', gap: 12 }}>
+          <R.TextField label="Start date" leadingIcon="calendar_today" defaultValue={startDateLabel} readOnly />
+          <R.TextField label="Start time" leadingIcon="schedule" value={start} onChange={(v) => { setStart(v); clearBanner(); }} inputMode="numeric" />
         </div>
-        <R.SelectField label="Role" leadingIcon="badge" value={role} onChange={setRole} options={['Barista', 'Kitchen', 'Supervisor']} />
-        <R.SelectField label="Assign to" leadingIcon="person" searchable value={who} onChange={setWho} error={overlap} supportingText="Leave empty to post as an open shift" options={['Amara Okafor', 'Liam Chen', 'Sofia Martins', 'Dev Patel', 'Grace Kim', 'Tom Byrne']} />
-        <R.TextField label="Note for staff" multiline rows={2} optional maxLength={140} showCounter />
-        <R.Switch checked={notify} onChange={setNotify} label="Notify assigned staff" supporting="Sent as soon as you save. Shifts are live straight away." />
-        {shift && <R.Button variant="outlined" destructive leadingIcon="delete" onClick={() => { back(); toast('Shift deleted'); }}>Delete shift</R.Button>}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)', gap: 12 }}>
+          <R.TextField label="End date" leadingIcon="calendar_today" value={endDateLabel} readOnly />
+          <R.TextField label="End time" leadingIcon="schedule" value={end} onChange={(v) => { setEnd(v); clearBanner(); }} inputMode="numeric" />
+        </div>
+        <div style={{ font: '400 12px/16px var(--md-ref-typeface-brand)', color: endsNextDay ? 'var(--md-sys-color-text-primary-accessible)' : 'var(--md-sys-color-on-surface-variant)' }}>
+          {endsNextDay ? 'Ends next day (' + endDateLabel + ') · Times in ' + tz : 'All times in team time zone: ' + tz}
+        </div>
+        <R.SelectField label="Assign to" leadingIcon="person" searchable value={who} onChange={(v) => { setWho(v); clearBanner(); }} supportingText="Leave unassigned for an open shift" options={['Unassigned'].concat(memberEmails)} />
+        <R.TextField label="Note" optional multiline rows={3} value={note} onChange={(v) => { setNote(v); clearBanner(); }} maxLength={500} showCounter />
+        <R.Button variant="filled" size="large" fullWidth disabled={submitDisabled} onClick={handleSubmit}>{shift ? 'Save shift' : 'Add shift'}</R.Button>
+        {shift && <R.Button variant="outlined" size="large" destructive fullWidth leadingIcon="delete" onClick={() => setConfirmDelete(true)}>Delete shift</R.Button>}
       </div>
-    </R.Dialog>
+      {confirmDelete && (
+        <R.Dialog icon="delete" destructive title="Delete this shift?" confirmLabel="Delete shift" dismissLabel="Cancel" onClose={() => setConfirmDelete(false)} onDismiss={() => setConfirmDelete(false)} onConfirm={() => { setConfirmDelete(false); back(); toast('Shift deleted.'); }}>
+          {(title.trim() || shift.role) + ' on ' + startDateLabel + ' will be permanently removed.'}
+        </R.Dialog>
+      )}
+    </>
   );
 }
 
