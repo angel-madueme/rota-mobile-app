@@ -18,6 +18,7 @@ import {
 } from '../src/modules/swaps/swaps.constants.js';
 import { TEAM_INITIAL_STATUS } from '../src/modules/teams/teams.constants.js';
 import type { Role } from '../src/generated/global/index.js';
+import { Prisma as ShardPrisma } from '../src/generated/shard/index.js';
 
 describe('Phase 21: Swaps API, Concurrency Locking, Auto-Cancel & Activity Events', () => {
   const db = getGlobal('write');
@@ -1195,6 +1196,54 @@ describe('Phase 21: Swaps API, Concurrency Locking, Auto-Cancel & Activity Event
         .send({ shiftId: 'shf_any', targetUserId: staffA.userId });
       expect(limitedCreate.status).toBe(429);
       expect(limitedCreate.body.error.code).toBe('RATE_LIMITED');
+    });
+
+    it('returns the standard 500 INTERNAL envelope with X-Request-Id and no leaked internals when shard transaction wait times out (P2028)', async () => {
+      const { teamId, shardIndex, owner, staffA, staffB } = await createTeamFixture(0);
+      const shardDb = getShardClient(shardIndex, 'write');
+      const w = futureWindow(48);
+
+      const shift = await createShiftViaApi({
+        teamId,
+        actorToken: owner.token,
+        title: 'Timeout Test Shift',
+        startsAt: w.startsAt,
+        endsAt: w.endsAt,
+        assigneeUserId: staffA.userId,
+      });
+
+      const txTimeoutErr = new ShardPrisma.PrismaClientKnownRequestError(
+        'Transaction API error: Unable to start a transaction in the given time (postgres://internal:secret@localhost/rota_shard_0)',
+        {
+          code: 'P2028',
+          clientVersion: '6.19.3',
+        },
+      );
+      vi.spyOn(shardDb, '$transaction').mockRejectedValueOnce(txTimeoutErr);
+
+      const res = await request(app)
+        .post(`/api/v1/teams/${teamId}/swaps`)
+        .set('Authorization', `Bearer ${staffA.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({ shiftId: shift.id, targetUserId: staffB.userId });
+
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({
+        error: {
+          code: 'INTERNAL',
+          message: 'An internal server error occurred',
+        },
+      });
+      expect(typeof res.headers['x-request-id']).toBe('string');
+      expect((res.headers['x-request-id'] as string).length).toBeGreaterThan(0);
+      expect(res.text).not.toContain('P2028');
+      expect(res.text).not.toContain('Unable to start a transaction');
+      expect(res.text).not.toContain('postgres://');
+      expect(res.text).not.toContain('rota_shard_0');
+      expect(res.text).not.toContain('stack');
+
+      const swaps = await shardDb.swapRequest.findMany({ where: { teamId } });
+      expect(swaps).toHaveLength(0);
     });
   });
 });
