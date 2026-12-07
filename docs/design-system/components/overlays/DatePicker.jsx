@@ -24,12 +24,14 @@ export function DatePicker({ value, onChange, range = false, weekStart = 1, toda
     if (!s || (s && e) || d < s) return onChange([d, null]);
     onChange([s, d]);
   };
-  const fmt = (d) => d ? d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' }) : '–';
+  const fmtHeader = (d) => d ? d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^([A-Za-z]+)\s/, '$1, ') : '-';
+  const fmtRange = (d) => d ? d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/^([A-Za-z]+)\s/, '$1, ') : '-';
+  const fmtCellLabel = (d) => d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/^([A-Za-z]+)\s/, '$1, ');
   return (
     <div style={{ width: 328, maxWidth: '100%', background: 'var(--md-sys-color-surface-container-high)', borderRadius: 28, overflow: 'hidden', color: 'var(--md-sys-color-on-surface)' }}>
       <div style={{ padding: '16px 24px 12px', borderBottom: '1px solid var(--md-sys-color-outline-variant)' }}>
         <div style={{ font: '600 14px/20px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}>{headline || (range ? 'Select dates' : 'Select date')}</div>
-        <div style={{ font: '600 28px/36px var(--md-ref-typeface-brand)', marginTop: 20 }}>{range ? fmt(s) + ' – ' + fmt(e) : fmt(s)}</div>
+        <div style={{ font: '600 28px/36px var(--md-ref-typeface-brand)', marginTop: 20 }}>{range ? fmtRange(s) + ' - ' + fmtRange(e) : fmtHeader(s)}</div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', padding: '4px 12px 0 16px' }}>
         <button type="button" style={{ display: 'flex', alignItems: 'center', gap: 4, height: 40, padding: '0 8px', border: 'none', background: 'transparent', color: 'var(--md-sys-color-on-surface-variant)', font: '600 14px/20px var(--md-ref-typeface-brand)', borderRadius: 20, cursor: 'pointer' }}>
@@ -51,7 +53,7 @@ export function DatePicker({ value, onChange, range = false, weekStart = 1, toda
             <div key={i} style={{ position: 'relative', height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center',
               background: inR || (range && e && selS) || (range && selE) ? 'var(--md-sys-color-secondary-container)' : 'transparent',
               borderRadius: range && selS && e ? '20px 0 0 20px' : range && selE ? '0 20px 20px 0' : 0 }}>
-              <button type="button" role="gridcell" aria-selected={sel} aria-current={isT ? 'date' : undefined} onClick={() => pick(d)} aria-label={d.toLocaleDateString(locale, { dateStyle: 'full' })}
+              <button type="button" role="gridcell" aria-selected={sel} aria-current={isT ? 'date' : undefined} onClick={() => pick(d)} aria-label={fmtCellLabel(d)}
                 style={{ position: 'relative', width: 40, height: 40, borderRadius: 20, cursor: 'pointer', fontVariantNumeric: 'tabular-nums',
                   border: isT && !sel ? '1px solid var(--md-sys-color-text-primary-accessible)' : 'none',
                   background: sel ? 'var(--rota-button-filled-bg-accessible)' : 'transparent',

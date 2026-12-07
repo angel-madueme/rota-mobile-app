@@ -14,9 +14,9 @@ const Scroll = ({ children, pad = true, gap = 24, bottom = 96 }) => (
 );
 
 function WeeklyRota({ go, data, toast, restricted, role, offline }) {
-  const me = role === 'staff' ? 'Liam Chen' : null;
+  const me = role === 'owner' ? 'Amara Okafor' : role === 'manager' ? 'Sofia Martins' : 'Liam Chen';
   const [sel, setSel] = React.useState(new Date(2026, 9, 15));
-  const [filter, setFilter] = React.useState(me ? ['My shifts'] : []);
+  const [filter, setFilter] = React.useState([]);
   const [view, setView] = React.useState('list');
   const [menu, setMenu] = React.useState(false);
   const mineOnly = filter.includes('My shifts');
@@ -27,29 +27,43 @@ function WeeklyRota({ go, data, toast, restricted, role, offline }) {
   let list = base.filter((s) => s.day === sel.getDate()).sort((a, b) => a.start - b.start);
   if (roles.length) list = list.filter((s) => roles.includes(s.role));
   const st = (s) => (me && s.assignee === me ? s.status || 'mine' : s.status);
-  const chips = (me ? ['My shifts'] : []).concat(['Barista', 'Kitchen', 'Supervisor']);
+  const chips = ['Barista', 'Kitchen', 'Supervisor'];
   const manage = role !== 'staff';
+  const selectedDayHeading = sel.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^([A-Za-z]+)\s/, '$1, ');
+  const toggleFilter = (label) => setFilter(filter.includes(label) ? filter.filter((x) => x !== label) : [...filter, label]);
   return (
     <>
-      <R.TopAppBar title="Schedule" navIcon={null} actions={[{ icon: view === 'list' ? 'view_timeline' : 'view_agenda', label: 'Switch view', onClick: () => setView(view === 'list' ? 'timeline' : 'list') }].concat(manage ? [{ icon: 'more_vert', label: 'More options', onClick: () => setMenu(!menu) }] : [])} />
-      {menu && <div style={{ position: 'absolute', right: 8, top: 56, zIndex: 30 }}><R.Menu onClose={() => setMenu(false)} onSelect={(v) => toast(v === 'Copy last week' ? 'Copied 42 shifts from week 41' : v)} items={[{ label: 'Copy last week', icon: 'content_copy' }, { label: 'Export PDF', icon: 'picture_as_pdf' }, { divider: true }, { label: 'Clear week', icon: 'delete_sweep', destructive: true }]} /></div>}
+      <R.TopAppBar title="Harbour Bistro" subtitle="Schedule" navIcon={null} actions={[{ icon: view === 'list' ? 'view_timeline' : 'view_agenda', label: 'Switch view', onClick: () => setView(view === 'list' ? 'timeline' : 'list') }].concat(manage ? [{ icon: 'more_vert', label: 'More options', onClick: () => setMenu(!menu) }] : []).concat([{ icon: 'expand_more', label: 'Switch team', onClick: () => toast('Switch team opened') }])} />
+      {menu && <div style={{ position: 'absolute', right: 8, top: 80, zIndex: 30 }}><R.Menu onClose={() => setMenu(false)} onSelect={(v) => toast(v === 'Copy last week' ? 'Copied 42 shifts from week 41' : v)} items={[{ label: 'Copy last week', icon: 'content_copy' }, { label: 'Export PDF', icon: 'picture_as_pdf' }, { divider: true }, { label: 'Clear week', icon: 'delete_sweep', destructive: true }]} /></div>}
       {restricted && <RestrictedBanner role={role} go={go} />}
       {offline && <R.SyncStatus state="offline" lastUpdated="Thu 08:42" />}
-      <R.WeekSelector weekStart={data.weekStart} selected={sel} onSelect={setSel} today={data.today} counts={counts} />
-      <div style={{ display: 'flex', gap: 8, padding: '0 16px', overflowX: 'auto', flex: 'none', scrollbarWidth: 'none' }}>
-        {chips.map((r) => <R.Chip key={r} type="filter" label={r} selected={filter.includes(r)} onClick={() => setFilter(filter.includes(r) ? filter.filter((x) => x !== r) : [...filter, r])} />)}
+      <R.WeekSelector weekStart={data.weekStart} selected={sel} onSelect={setSel} today={data.today} counts={counts} status={<span style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}>Europe/London</span>} />
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 16px', borderBottom: '1px solid var(--md-sys-color-outline-variant)', flex: 'none' }}>
+        <span style={{ font: '600 14px/20px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface)', minWidth: 0 }}>{selectedDayHeading}</span>
+        <R.Chip type="filter" label="My shifts" selected={mineOnly} onClick={() => toggleFilter('My shifts')} />
+      </div>
+      <div style={{ display: 'flex', gap: 8, padding: '8px 16px 0', overflowX: 'auto', flex: 'none', scrollbarWidth: 'none' }}>
+        {chips.map((r) => <R.Chip key={r} type="filter" label={r} selected={filter.includes(r)} onClick={() => toggleFilter(r)} />)}
       </div>
       <Scroll gap={12}>
-        {list.length === 0 && <R.EmptyState icon="event_available" title={mineOnly ? 'No shifts for you on this day' : filter.length ? 'No matching shifts' : 'No shifts on this day'} actions={filter.length ? <R.Button variant="outlined" onClick={() => setFilter([])}>Clear filters</R.Button> : manage && !restricted ? <R.Button leadingIcon="add" onClick={() => go('create')}>Add shift</R.Button> : null}>{filter.length ? 'Pick another day or clear the filters.' : manage ? 'Add a shift or copy last week’s rota.' : 'Shifts for this day will show here.'}</R.EmptyState>}
+        {list.length === 0 && (
+          <R.EmptyState
+            icon="event_available"
+            title={mineOnly ? 'No shifts for you on this day' : filter.length ? 'No matching shifts' : 'No shifts scheduled'}
+            actions={mineOnly ? <R.Button variant="outlined" onClick={() => setFilter(roles)}>Show all shifts</R.Button> : filter.length ? <R.Button variant="outlined" onClick={() => setFilter([])}>Clear filters</R.Button> : manage && !restricted ? <R.Button leadingIcon="add" onClick={() => go('create')}>Add shift</R.Button> : null}
+          >
+            {mineOnly ? 'Clear the My shifts filter to view the whole team schedule.' : filter.length ? 'Pick another day or clear the filters.' : manage ? 'Add a shift for this day to get your team started.' : 'Nothing is scheduled for this day yet.'}
+          </R.EmptyState>
+        )}
         {view === 'list' ? list.map((s) => <R.ShiftCard key={s.id} {...s} status={st(s)} onClick={() => go('shift', s)} />) : list.length > 0 && (
           <div style={{ display: 'flex', borderRadius: 16, border: '1px solid var(--md-sys-color-outline-variant)', background: 'var(--md-sys-color-surface)', overflow: 'hidden' }}>
             <div style={{ width: 36, flex: 'none' }}>{[6, 8, 10, 12, 14, 16, 18, 20].map((h) => <div key={h} style={{ height: 64, font: '400 11px/16px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)', textAlign: 'right', paddingRight: 4, fontVariantNumeric: 'tabular-nums' }}>{String(h).padStart(2, '0')}</div>)}</div>
             {list.map((s) => <div key={s.id} style={{ position: 'relative', flex: 1, height: 512, borderLeft: '1px solid var(--md-sys-color-outline-variant)' }}><R.ShiftBlock start={s.start} end={s.end} label={s.assignee ? s.assignee.split(' ')[0] : 'Open'} status={st(s)} hourHeight={32} onClick={() => go('shift', s)} /></div>)}
           </div>
         )}
-        {offline && <div style={{ display: 'flex', justifyContent: 'center' }}><R.LastUpdated cached time="Thu 15 Oct, 08:42" /></div>}
+        {offline && <div style={{ display: 'flex', justifyContent: 'center' }}><R.LastUpdated cached time="Thu, 15 Oct, 08:42" /></div>}
       </Scroll>
-      {manage && !restricted && <div style={{ position: 'absolute', right: 16, bottom: 96, zIndex: 5 }}><R.FAB icon="add" label="New shift" onClick={() => go('create')} /></div>}
+      {manage && !restricted && <div style={{ position: 'absolute', right: 16, bottom: 96, zIndex: 5 }}><R.FAB icon="add" ariaLabel="Add shift" onClick={() => go('create')} /></div>}
     </>
   );
 }
@@ -137,7 +151,7 @@ function SwapApprovals({ data, setData, toast, back }) {
       </Scroll>
       {confirm && (
         <R.Dialog icon="swap_horiz" title="Approve this swap?" confirmLabel="Approve swap" onClose={() => setConfirm(null)} onConfirm={() => { act(confirm.id, 'swap-approved'); setConfirm(null); toast('Swap approved · both staff notified'); }}>
-          {confirm.to} will work {confirm.from.split(' ')[0]}’s shift on {confirm.fromShift.start.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}. The rota updates straight away.
+          {confirm.to} will work {confirm.from.split(' ')[0]}’s shift on {confirm.fromShift.start.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }).replace(/^([A-Za-z]+)\s/, '$1, ')}. The rota updates straight away.
         </R.Dialog>
       )}
     </>

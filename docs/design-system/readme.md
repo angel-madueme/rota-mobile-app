@@ -64,14 +64,14 @@ Neutrals: text `#0F172A`, secondary text `#64748B`, border `#E2E8F0`, background
 - **Casing:** sentence case everywhere, including buttons, titles, tabs and menu items. No ALL CAPS except overline labels set in Label Small.
 - **Buttons are verb + object:** "Add shift", "Approve swap", "Decline request", "Retry sync", "Send invites". Never "Submit", "OK" (except in pickers), "Yes" or "Confirm".
 - **Errors say what happened and what to do next:** "Enter an end time after 06:30". "Couldn't sync 2 changes. Your edits are saved on this phone. Check your connection and retry." Never "Something went wrong" on its own.
-- **Destructive copy names the object and the consequence:** "Delete this shift? Fri 16 Oct, 06:30–14:30 will be removed and Amara Okafor will be notified."
-- **Empty states:** title (what's missing) + one helpful line + at most 2 actions. "No shifts this week. Add a shift or copy last week's rota."
+- **Destructive copy names the object and the consequence:** "Delete this shift? Friday, 16 October 2026 will be permanently removed."
+- **Empty states:** title (what's missing) + one helpful line + at most 2 actions. "No shifts scheduled. Add a shift for this day to get your team started."
 - **Loading:** present participle with an ellipsis, only when the wait is over about 1s: "Saving…", "Sending link…".
-- **Notifications:** lead with the person or event, then the detail. "Liam wants to swap Fri 16 Oct". "New shift: Fri 16 Oct, 06:30–14:30".
+- **Notifications:** lead with the person or event, then the detail. "Liam wants to swap Fri, 16 Oct". "New shift: Fri, 16 Oct, 06:30 - 14:30".
 - **Billing:** always show the amount, the reason and the date. "You'll pay $1.92 today for the rest of this cycle." Amounts are USD. Never show card numbers or masks; payment happens on the hosted checkout page.
 - **Offline:** reassure first, then explain. "You're offline. Showing your schedule from 08:42. Changes will sync when you reconnect."
-- **No emoji.** Use the middle dot `·` to separate metadata. Use the en dash `–` in time and date ranges with no spaces (06:30–14:30).
-- **Localisation:** dates and currency go through `Intl` (`toLocaleDateString`, `NumberFormat`). Weeks always start on Monday, and times are always 24-hour (06:30–14:30), whatever the locale. Neither is a user setting. The TimePicker uses 24-hour mode only.
+- **No emoji.** Use the middle dot `·` to separate metadata. Use the ASCII hyphen with spaces (`09:00 - 17:00`) in shift time ranges.
+- **Localisation:** dates and currency go through `Intl` (`toLocaleDateString`, `NumberFormat`). When a weekday comes before a date, a comma follows the weekday (for example "Mon, 7 Dec 2026", "Monday, 7 December", "Monday, 7 December 2026"). Weeks always start on Monday, and times are always 24-hour (06:30 - 14:30), whatever the locale. Neither is a user setting. The TimePicker uses 24-hour mode only.
 
 ## Visual foundations
 - **Overall feel:** clean, light and calm. A cool slate neutral base (`#F7FBFC` background, white surfaces) with cyan as the identity colour, used sparingly on primary actions, selected states and today's markers. Secondary violet appears through `secondary-container` on tonal buttons, selected chips and segments. Navigation active indicators (bar, rail, drawer) use `primary-container` with `on-primary-container`.

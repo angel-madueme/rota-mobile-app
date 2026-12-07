@@ -12,7 +12,7 @@ export function WeekSelector({ weekStart, selected, onSelect, onPrev, onNext, to
   const days = Array.from({ length: 7 }, (_, i) => new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i));
   const end = days[6];
   const key = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  const range = weekStart.toLocaleDateString(locale, { day: 'numeric', month: 'short' }) + ' – ' + end.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+  const range = weekStart.toLocaleDateString(locale, { day: 'numeric', month: 'short' }) + ' - ' + end.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
   return (
     <div style={{ background: 'var(--md-sys-color-surface)', paddingBottom: 8 }}>
       <div style={{ display: 'flex', alignItems: 'center', padding: '0 4px 0 16px', height: 48 }}>
@@ -29,7 +29,7 @@ export function WeekSelector({ weekStart, selected, onSelect, onPrev, onNext, to
           const n = counts[key(d)] || 0;
           return (
             <button key={key(d)} role="tab" aria-selected={!!sel} type="button" onClick={() => onSelect && onSelect(d)}
-              aria-label={d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }) + (n ? ', ' + n + ' shifts' : ', no shifts') + (isT ? ', today' : '')}
+              aria-label={d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^([A-Za-z]+)\s/, '$1, ') + (n ? ', ' + n + ' shifts' : ', no shifts') + (isT ? ', today' : '')}
               style={{ height: 68, minWidth: 0, border: 'none', borderRadius: 16, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
                 background: sel ? 'var(--rota-button-filled-bg-accessible)' : isT ? 'var(--md-sys-color-primary-container)' : 'transparent',
                 color: sel ? 'var(--md-sys-color-on-primary)' : isT ? 'var(--md-sys-color-on-primary-container)' : 'var(--md-sys-color-on-surface)' }}>
@@ -54,7 +54,7 @@ export function TimeRange({ start, end, locale = 'en-GB', hour12 = false, showDu
   const fs = size === 'large' ? '600 22px/28px' : size === 'small' ? '600 14px/20px' : '600 16px/24px';
   return (
     <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8, fontVariantNumeric: 'tabular-nums' }}>
-      <span style={{ font: fs + ' var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface)' }}>{f(start)}–{f(end)}</span>
+      <span style={{ font: fs + ' var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface)' }}>{f(start)} - {f(end)}</span>
       {showDuration && <span style={{ font: '400 12px/16px var(--md-ref-typeface-brand)', letterSpacing: '0.4px', color: 'var(--md-sys-color-on-surface-variant)' }}>{dur}</span>}
     </span>
   );
