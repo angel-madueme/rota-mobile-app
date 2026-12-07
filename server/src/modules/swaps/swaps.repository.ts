@@ -49,6 +49,8 @@ export type CreateSwapRepoResult =
   | { kind: 'SHIFT_NOT_FOUND' }
   | { kind: 'NOT_ASSIGNEE' }
   | { kind: 'PAST_SHIFT' }
+  | { kind: 'SELF_TARGET' }
+  | { kind: 'NON_MEMBER_TARGET' }
   | { kind: 'DUPLICATE_PENDING' }
   | { kind: 'TARGET_OVERLAP' }
   | { kind: 'OK'; swap: SwapRecord; shift: SwapShiftSummaryRecord };
@@ -225,14 +227,14 @@ export class SwapsRepository {
     requesterId: string;
     targetUserId: string;
     requesterEmail: string;
-    targetEmail: string;
+    targetEmail: string | null;
     now: Date;
   }): Promise<CreateSwapRepoResult> {
     const shard: ShardPrismaClient = getShardClient(params.scope.shardIndex, 'write');
 
     try {
       return await shard.$transaction(async (tx) => {
-        // (1) Shift row lock
+        // (1) Shift row lock first so team-scoped existence (404) and assignee permission (403) run before target checks
         const lockedShift = await this.shiftsRepo.lockShiftForUpdate(
           tx,
           params.scope.teamId,
@@ -247,6 +249,13 @@ export class SwapsRepository {
         if (lockedShift.startsAt.getTime() <= params.now.getTime()) {
           return { kind: 'PAST_SHIFT' };
         }
+        if (params.targetUserId === params.requesterId) {
+          return { kind: 'SELF_TARGET' };
+        }
+        if (!params.targetEmail) {
+          return { kind: 'NON_MEMBER_TARGET' };
+        }
+        const targetEmail = params.targetEmail;
 
         // (2) Target assignee advisory lock
         await this.shiftsRepo.acquireAssigneeShiftLock(tx, params.scope.teamId, params.targetUserId);
@@ -295,7 +304,7 @@ export class SwapsRepository {
           shiftStartsAt: lockedShift.startsAt.toISOString(),
           shiftEndsAt: lockedShift.endsAt.toISOString(),
           requesterEmail: params.requesterEmail,
-          targetEmail: params.targetEmail,
+          targetEmail,
           actorEmail: params.requesterEmail,
         };
 

@@ -95,10 +95,6 @@ export class SwapsService {
     actorUserId: string,
     input: CreateSwapInput,
   ): Promise<SwapDto> {
-    if (input.targetUserId === actorUserId) {
-      throw new AppError('VALIDATION_ERROR', 400, SELF_SWAP_TARGET_MESSAGE);
-    }
-
     const memberEmails = await this.shiftsRepo.findTeamMemberEmailMap(scope.teamId);
     const actorEmail =
       memberEmails.get(actorUserId) ?? (await this.shiftsRepo.findUserEmailById(actorUserId));
@@ -106,10 +102,7 @@ export class SwapsService {
       throw new AppError('UNAUTHENTICATED', 401, 'User not found');
     }
 
-    const targetEmail = memberEmails.get(input.targetUserId);
-    if (!targetEmail) {
-      throw new AppError('VALIDATION_ERROR', 400, NON_MEMBER_SWAP_TARGET_MESSAGE);
-    }
+    const targetEmail = memberEmails.get(input.targetUserId) ?? null;
 
     const now = this.clock.now();
     const result = await this.repo.createSwapWithActivity({
@@ -132,6 +125,12 @@ export class SwapsService {
     }
     if (result.kind === 'PAST_SHIFT') {
       throw new AppError('VALIDATION_ERROR', 400, PAST_SHIFT_SWAP_MESSAGE);
+    }
+    if (result.kind === 'SELF_TARGET') {
+      throw new AppError('VALIDATION_ERROR', 400, SELF_SWAP_TARGET_MESSAGE);
+    }
+    if (result.kind === 'NON_MEMBER_TARGET') {
+      throw new AppError('VALIDATION_ERROR', 400, NON_MEMBER_SWAP_TARGET_MESSAGE);
     }
     if (result.kind === 'DUPLICATE_PENDING') {
       throw new AppError('VALIDATION_ERROR', 400, DUPLICATE_PENDING_SWAP_MESSAGE);
