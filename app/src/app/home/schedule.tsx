@@ -151,6 +151,7 @@ function ScheduleScreenContent({
   setActiveTeamId,
 }: ScheduleScreenContentProps): React.ReactElement {
   const { theme } = useTheme();
+  const router = ExpoRouter.useRouter();
   const currentUser = useAuthStore((s) => s.user);
   const currentUserId = currentUser?.id;
   const currentUserEmail = currentUser?.email;
@@ -361,6 +362,11 @@ function ScheduleScreenContent({
           title={activeMembership.team.name}
           subtitle="Schedule"
           actions={[
+            {
+              icon: 'swap_horiz',
+              label: 'Swaps',
+              onPress: () => router.push('/swaps' as ExpoRouter.Href),
+            },
             {
               icon: 'chevron-down',
               label: 'Switch team',
