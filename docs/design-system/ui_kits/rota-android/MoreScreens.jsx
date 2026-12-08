@@ -13,11 +13,11 @@ function ActivityFeed({ back, go, role, offline, demo }) {
   React.useEffect(() => { setFailed(demo === 'error'); setLoading(true); if (demo === 'loading') return; const t = setTimeout(() => setLoading(false), 800); return () => clearTimeout(t); }, [demo]);
   // Shift, swap and member events only. Every role sees the same feed.
   const all = [
-    { i: 'swap_horiz', h: 'Liam wants to swap Fri 16 Oct', s: 'With Sofia Martins · Hospital appointment', t: '09:12', unread: true, to: role !== 'staff' ? () => go('swaps') : null },
-    { i: 'check_circle', h: 'Swap approved: Sat 10 Oct', s: 'Liam Chen takes Tom Byrne’s shift', t: '08:40', unread: true },
-    { i: 'event', h: 'New shift: Fri 16 Oct, 06:30–14:30', s: 'Barista · Harbour Street', t: 'Mon' },
-    { i: 'event_busy', h: 'Shift deleted: Wed 14 Oct, 12:00–20:00', s: 'Kitchen · Quay Road', t: 'Mon', to: () => go('gone', 'shift') },
-    { i: 'undo', h: 'Grace cancelled her swap request', s: 'Fri 16 Oct, 12:00–20:00', t: 'Sun', to: () => go('gone', 'swap') },
+    { i: 'swap_horiz', h: 'Liam wants to swap Fri 16 Oct', s: 'With sofia.martins@harbourcafe.com', t: '09:12', unread: true, to: () => go('swaps') },
+    { i: 'check_circle', h: 'Swap approved: Sat 10 Oct', s: 'liam.chen@harbourcafe.com takes tom.byrne@harbourcafe.com’s shift', t: '08:40', unread: true, to: () => go('swaps') },
+    { i: 'event', h: 'New shift: Fri 16 Oct, 06:30 - 14:30', s: 'Barista · Harbour Street', t: 'Mon' },
+    { i: 'event_busy', h: 'Shift deleted: Wed 14 Oct, 12:00 - 20:00', s: 'Kitchen · Quay Road', t: 'Mon', to: () => go('gone', 'shift') },
+    { i: 'undo', h: 'Grace cancelled her swap request', s: 'Fri 16 Oct, 12:00 - 20:00', t: 'Sun', to: () => go('gone', 'swap') },
     { i: 'person_add', h: 'Priya Shah was invited', s: 'Staff · invite sent by Amara', t: 'Sat' },
     { i: 'group', h: 'Sofia Martins is now a Manager', s: 'Changed by Amara', t: 'Fri' },
   ];
@@ -182,14 +182,14 @@ function BillingHistory({ back }) {
   );
 }
 
-function NoLongerAvailable({ back, go, kind, role }) {
+function NoLongerAvailable({ back, go, kind }) {
   const swap = kind === 'swap';
   return (
     <>
       <R.TopAppBar title="" onNav={back} />
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '0 16px 96px' }}>
         <R.EmptyState icon={swap ? 'swap_horiz' : 'event_busy'} title={swap ? 'This swap is no longer available' : 'This shift is no longer available'}
-          actions={<R.Button variant="outlined" onClick={() => (swap && role !== 'staff' ? go('swaps') : go('schedule'))}>{swap && role !== 'staff' ? 'Go to swaps' : 'Go to schedule'}</R.Button>}>
+          actions={<R.Button variant="outlined" onClick={() => (swap ? go('swaps') : go('schedule'))}>{swap ? 'Go to swaps' : 'Go to schedule'}</R.Button>}>
           It was deleted, or you no longer have access to it.
         </R.EmptyState>
       </div>

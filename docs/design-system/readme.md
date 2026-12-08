@@ -32,8 +32,8 @@ Material Design 3 system for **Rota**, an Android shift-scheduling app for small
   - `navigation/`: TopAppBar, NavigationBar (also NavigationRail), Tabs, NavigationDrawer
   - `overlays/`: Dialog (also BottomSheet), Menu (also Tooltip), DatePicker (also TimePicker)
   - `feedback/`: Alert (also Banner), Snackbar, Badge, LinearProgress (also CircularProgress), Skeleton (also EmptyState)
-  - `rota/scheduling/`: StatusBadge (`STATUS` map), WeekSelector (also TimeRange), ShiftCard (also ShiftBlock; StatCard is out of scope)
-  - `rota/people/`: SwapRequestCard (also EmployeeRow and TeamInviteCard)
+  - `rota/scheduling/`: StatusBadge (`STATUS` map), WeekSelector (also TimeRange), ShiftCard (also ShiftBlock; StatCard is out of scope), ScheduleScreen, SwapsScreen, ShiftDetailSheet, ShiftFormModal, RequestSwapSheet
+  - `rota/people/`: SwapRequestCard (also EmployeeRow and TeamInviteCard), TeamSwitcherSheet, ManageMemberSheet, RemovedFromTeamDialog
   - `rota/billing/`: PlanCard (also SeatUsage, SeatStepper and ProrationSummary)
   - `rota/sync/`: SyncStatus (also LastUpdated)
   - `_preview.js`: renders cards and kits from source when the compiled bundle isn't present
@@ -60,9 +60,10 @@ Neutrals: text `#0F172A`, secondary text `#64748B`, border `#E2E8F0`, background
 
 ## Content fundamentals
 - **Voice:** clear, friendly, direct, human. Write like a capable shift supervisor: no jargon and no cheerleading.
-- **Person:** address the user as "you". Rota never says "I". Refer to people by first name once context is clear ("Liam wants to swap").
+- **Person:** address the user as "you". Rota never says "I". People show as their email with an initial `Avatar` (for example `"From: liam.chen@harbourcafe.com"`). When a member has left the team or cannot be resolved, show `"Former team member"`.
 - **Casing:** sentence case everywhere, including buttons, titles, tabs and menu items. No ALL CAPS except overline labels set in Label Small.
-- **Buttons are verb + object:** "Add shift", "Approve swap", "Decline request", "Retry sync", "Send invites". Never "Submit", "OK" (except in pickers), "Yes" or "Confirm".
+- **Selected options:** selection uses the container fill only, with no check tick (ticks stay only for success and verified badges).
+- **Buttons and swap actions:** buttons are verb + object where context needs it ("Add shift", "Request swap", "Send request", "Delete shift"). On the Swaps screen, card actions are `"Approve"`, `"Reject"`, and `"Cancel"`, and run directly on tap with no confirmation dialog. Never "Submit", "OK" (except in pickers), "Yes" or "Confirm".
 - **Errors say what happened and what to do next:** "Enter an end time after 06:30". "Couldn't sync 2 changes. Your edits are saved on this phone. Check your connection and retry." Never "Something went wrong" on its own.
 - **Destructive copy names the object and the consequence:** "Delete this shift? Friday, 16 October 2026 will be permanently removed."
 - **Empty states:** title (what's missing) + one helpful line + at most 2 actions. "No shifts scheduled. Add a shift for this day to get your team started."

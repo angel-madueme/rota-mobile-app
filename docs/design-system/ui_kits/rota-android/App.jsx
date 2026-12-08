@@ -30,7 +30,7 @@ function App({ role, dark, offline, signedIn = true, onSignIn, onSignOut, onThem
     if (top.screen === 'shift') screen = <ShiftDetails shift={top.arg} {...props} />;
     else if (top.screen === 'create') screen = <CreateShift {...props} />;
     else if (top.screen === 'edit') screen = <CreateShift shift={top.arg} {...props} />;
-    else if (top.screen === 'swaps' && role !== 'staff') screen = <SwapApprovals {...props} />;
+    else if (top.screen === 'swaps') screen = <SwapsScreen {...props} />;
     else if (top.screen === 'billing' && role === 'owner') screen = <Billing {...props} />;
     else if (top.screen === 'plans' && role === 'owner') screen = <ChoosePlan {...props} />;
     else if (top.screen === 'checkout' && role === 'owner') screen = <CheckoutResult {...props} />;
