@@ -687,15 +687,15 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
       const { teamId, shardIndex, owner, manager, staffA, staffB } = await createTeamFixture(0);
       const shardDb = getShardClient(shardIndex, 'read');
 
-      // 1. Create shift assigned to staffA with note
+      // 1. Create a past shift assigned to staffA with note (past so Phase 23 future-shift cleanup keeps staffB until delete)
       const createRes = await request(app)
         .post(`/api/v1/teams/${teamId}/shifts`)
         .set('Authorization', `Bearer ${manager.token}`)
         .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
         .send({
           title: 'Espresso Bar',
-          startsAt: '2026-12-23T07:00:00.000Z',
-          endsAt: '2026-12-23T15:00:00.000Z',
+          startsAt: '2026-11-23T07:00:00.000Z',
+          endsAt: '2026-11-23T15:00:00.000Z',
           assigneeUserId: staffA.userId,
           note: 'Open shutters',
         });
@@ -709,7 +709,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
         .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
         .send({
           title: 'Pastry Counter',
-          startsAt: '2026-12-23T07:00:00.000Z', // unchanged value must not appear in changes
+          startsAt: '2026-11-23T07:00:00.000Z', // unchanged value must not appear in changes
           assigneeUserId: staffB.userId,
         });
       expect(patchRes.status).toBe(200);
@@ -745,8 +745,8 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
         actorEmail: manager.email,
         assigneeEmail: staffA.email,
         title: 'Espresso Bar',
-        startsAt: '2026-12-23T07:00:00.000Z',
-        endsAt: '2026-12-23T15:00:00.000Z',
+        startsAt: '2026-11-23T07:00:00.000Z',
+        endsAt: '2026-11-23T15:00:00.000Z',
         assigneeUserId: staffA.userId,
         note: 'Open shutters',
       });
@@ -769,8 +769,8 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
         actorEmail: manager.email,
         assigneeEmail: staffB.email,
         title: 'Pastry Counter',
-        startsAt: '2026-12-23T07:00:00.000Z',
-        endsAt: '2026-12-23T15:00:00.000Z',
+        startsAt: '2026-11-23T07:00:00.000Z',
+        endsAt: '2026-11-23T15:00:00.000Z',
         assigneeUserId: staffB.userId,
       });
 
