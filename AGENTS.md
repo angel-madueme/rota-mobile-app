@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.23 (audited against PRD v1.4) |
+| Version | 2.24 (audited against PRD v1.4) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.24 | 2026-12-08 | Recorded Phase 23 member removal shard cleanup, in-process retry runner, `SWAP_CANCELLED` cause `MEMBER_REMOVED`, and versioned roster cache refinement (`rosterver:<teamId>`, `roster:<teamId>:v<version>`) in decision record 0049. |
 | 2.23 | 2026-12-07 | Added Phase 21 shard lock order and contended transaction `maxWait`/`timeout` rules to `.agents/rules/database-and-sharding.md` section 4 and pointed to them from `.agents/rules/backend-architecture.md` section 4.1 (decision record 0048). |
 | 2.22 | 2026-12-05 | Updated `.agents/rules/database-and-sharding.md` section 3 to explicitly allow parameterized tagged-template `$queryRaw` for row locks (`FOR UPDATE`) and transaction-scoped advisory locks (`pg_advisory_xact_lock`) alongside cursor comparisons, reflecting Phase 19 Shifts API concurrency locking (decision records 0046 and 0047). |
 | 2.21 | 2026-12-02 | Added Milestone 2 member management routes (`PATCH` and `DELETE /api/v1/teams/:teamId/members/:userId`) with target membership `FOR UPDATE` locking, deferred `FR-TEAM-04` shift, swap, and activity cleanup to Milestone 3 (decision record 0042), and documented endpoints in `docs/API-CONTRACT.md` and `docs/PRD.md`. |

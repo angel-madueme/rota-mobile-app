@@ -1058,7 +1058,7 @@ Changes an active non-owner member's role to `MANAGER` or `STAFF` in a single pr
   - `429 RATE_LIMITED` (too many requests): Exceeded `300/min` per IP or `600/min` per user limit (includes `Retry-After` header).
 
 #### 12. `DELETE /api/v1/teams/:teamId/members/:userId`
-Removes an active non-owner member from the team in a single primary global-database transaction with a `SELECT ... FOR UPDATE` lock on the target `memberships` row, deleting only the `memberships` row and freeing one seat immediately (Decision 0042). Pending invites, other team memberships, and the `users` row are untouched. Shift, swap, and activity cleanup (`FR-TEAM-04`) is deferred to Milestone 3.
+Removes an active non-owner member from the team (`OWNER` only). Executes first in `rota_global` inside one transaction locking the target `memberships` row (`SELECT ... FOR UPDATE`), freeing one seat immediately and bumping `rosterver:<teamId>` post-commit. An in-process retry runner then cleans up the team's shard (`SHARD_TRANSACTION_OPTIONS` under lock order `(1) shifts FOR UPDATE -> (2) assignee advisory lock -> (3) swap_requests FOR UPDATE`): unassigns future shifts (`startsAt > now`, recording `SHIFT_UPDATED`), cancels `PENDING` swaps where the removed user is requester or target (`status: "CANCELLED"`, `SWAP_CANCELLED` with `cause: "MEMBER_REMOVED"`), leaves past shifts and resolved swap history intact, and bumps `calver:<teamId>` post-commit (Decisions `0042`, `0049`). Pending invites, other team memberships, and the `users` row are untouched.
 - **Minimum Role**: `OWNER` only.
 - **Rate Limits**: Standard authenticated limits: `300` per minute per IP (`generalIpRateLimit`) and `600` per minute per user (`perUserRateLimit`), both fail-open.
 - **Request Headers**: `Authorization: Bearer <accessToken>`
@@ -1308,7 +1308,7 @@ Rejects a `PENDING` swap (`OWNER` or `MANAGER`), sets `status: "REJECTED"` with 
 - **Errors**: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN` (`STAFF`), `404 NOT_FOUND`, `409 ALREADY_RESOLVED`, `429 RATE_LIMITED`.
 
 #### 5. `POST /api/v1/teams/:teamId/swaps/:swapId/cancel`
-Cancels a `PENDING` swap by its requester, sets `status: "CANCELLED"`, and writes `SWAP_CANCELLED` (`cause: "REQUESTER"`). Pending swaps are also auto-cancelled (`cause: "SHIFT_CHANGED"` or `"SHIFT_DELETED"`) inside shift `PATCH` when `startsAt`, `endsAt`, or `assigneeUserId` changes (never on `title` or `note` only edits) and inside shift `DELETE`.
+Cancels a `PENDING` swap by its requester, sets `status: "CANCELLED"`, and writes `SWAP_CANCELLED` (`cause: "REQUESTER"`). Pending swaps are also auto-cancelled inside shift `PATCH` (`cause: "SHIFT_CHANGED"` when `startsAt`, `endsAt`, or `assigneeUserId` changes, never on `title` or `note` only edits), inside shift `DELETE` (`cause: "SHIFT_DELETED"`), and inside member `DELETE` cleanup (`cause: "MEMBER_REMOVED"`, Decision `0049`).
 - **Minimum Role**: Any team member; only the requester can succeed (`OWNER`, `MANAGER`, or target `STAFF` who can see the swap get `403 FORBIDDEN`; `STAFF` who are neither requester nor target get `404 NOT_FOUND`).
 - **Response** (`200 OK`): Returns `{ "data": <SwapObject> }`.
 - **Errors**: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 ALREADY_RESOLVED`, `429 RATE_LIMITED`.
