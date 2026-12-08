@@ -98,7 +98,7 @@ export function NavigationBar({
                   collapsable={false}
                   pointerEvents="none"
                   style={[
-                    StyleSheet.absoluteFillObject,
+                    StyleSheet.absoluteFill,
                     {
                       borderRadius: theme.shape.full,
                       backgroundColor: theme.colors.primaryContainer,
