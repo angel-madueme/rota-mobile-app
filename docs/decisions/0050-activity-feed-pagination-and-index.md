@@ -32,6 +32,10 @@ The server validates canonical encoding, signature, strict position shape, real 
 
 The timestamp parameter is UTC ISO text cast explicitly to timestamp(3). Passing a JavaScript Date directly through that cast shifted the comparison under the local PostgreSQL session time zone during the first focused test run. Binding UTC text avoids that conversion. Timestamp-tie tests cover the Prisma insert/raw-query boundary. Id order follows the database collation; test fixtures use unambiguous tied ids.
 
+activity_events.created_at is timestamp(3) without time zone (milliseconds), declared in server/prisma/shard/schema.prisma:59 and server/prisma/shard/migrations/20261205152500_m3_swap_requests_activity_events_and_shift_check/migration.sql:31; normal server event writes supply the injected clock value explicitly, while CURRENT_TIMESTAMP is only the fallback when omitted, so JavaScript Date, the three-digit UTC ISO cursor and the timestamp(3) query preserve the full stored precision.
+
+After the signing secret changes, an already issued cursor returns 400 VALIDATION_ERROR (the request was invalid); the app must discard that cursor and start again from page one without a cursor.
+
 These cursor encoding, response field names, validation details and secret-rotation behavior fill gaps in the PRD under the Phase 24 task defaults. Page size, order, all-role visibility and M6 cache timing are already settled by the documents.
 
 ### Index and migration
