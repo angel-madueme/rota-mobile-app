@@ -60,7 +60,12 @@ export type AcceptInviteResult =
   | { kind: 'EMAIL_NOT_VERIFIED' }
   | { kind: 'TOKEN_USED' }
   | { kind: 'WRONG_EMAIL' }
-  | { kind: 'OK'; membership: AcceptedMembershipRecord; team: AcceptedTeamSummary };
+  | {
+      kind: 'OK';
+      membership: AcceptedMembershipRecord;
+      team: AcceptedTeamSummary;
+      membershipCreated: boolean;
+    };
 
 const INVITE_SELECT = {
   id: true,
@@ -362,6 +367,7 @@ export class InvitesRepository {
           kind: 'OK',
           membership: existingMembership,
           team,
+          membershipCreated: false,
         };
       }
 
@@ -391,6 +397,7 @@ export class InvitesRepository {
         kind: 'OK',
         membership,
         team,
+        membershipCreated: true,
       };
     });
   }

@@ -2,6 +2,11 @@ import { nanoid } from 'nanoid';
 import { AppError } from '../../lib/errors.js';
 import { newSecretToken, hashToken } from '../../lib/tokens.js';
 import { Clock, systemClock } from '../../lib/clock.js';
+import {
+  type CacheOptions,
+  buildRosterVersionKey,
+  bumpCacheVersion,
+} from '../../lib/cache.js';
 import { EmailQueue, defaultEmailQueue } from '../../lib/email/queue.js';
 import { logger } from '../../lib/logger.js';
 import { INVITE_EXPIRY_MS, TEAM_ENTRY_PLAN_SEAT_LIMIT } from './invites.constants.js';
@@ -34,6 +39,7 @@ export class InvitesService {
     private readonly repo: InvitesRepository = new InvitesRepository(),
     private readonly emailQueue: EmailQueue = defaultEmailQueue,
     private readonly clock: Clock = systemClock,
+    private readonly cacheOptions: CacheOptions = {},
   ) {}
 
   /**
@@ -154,8 +160,8 @@ export class InvitesService {
   }
 
   /**
-   * Accepts an invite for the verified signed-in user in a single locked transaction.
-   * No roster cache or read-your-own-writes Redis helpers exist in the server yet.
+   * Accepts an invite for the verified signed-in user in a single locked transaction,
+   * and bumps the team's roster cache version strictly after commit when a membership is created.
    */
   async acceptInvite(userId: string, input: InviteTokenInput): Promise<AcceptInviteOutcome> {
     const now = this.clock.now();
@@ -187,6 +193,10 @@ export class InvitesService {
         403,
         'This invite was sent to a different email address.',
       );
+    }
+
+    if (result.membershipCreated) {
+      await bumpCacheVersion(buildRosterVersionKey(result.team.id), this.cacheOptions);
     }
 
     return {
