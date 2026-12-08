@@ -47,7 +47,8 @@ export function Chip({
 }: ChipProps): React.ReactElement {
   const { theme } = useTheme();
   const handlePress = onPress ?? onClick;
-  const isSelected = (type === 'filter' || type === 'input') && selected;
+  const isFilter = type === 'filter';
+  const isSelected = (isFilter || type === 'input') && selected;
 
   const fgColor = disabled
     ? theme.colors.onSurfaceVariant
@@ -64,7 +65,16 @@ export function Chip({
       : theme.colors.surface;
 
   const borderWidth = isSelected || elevated ? 0 : 1;
-  const borderColor = theme.colors.outline;
+  const borderColor = isFilter
+    ? isSelected
+      ? theme.colors.secondaryContainer
+      : theme.colors.outlineVariant
+    : theme.colors.outline;
+  const chipBorderRadius = isFilter
+    ? theme.shape.full
+    : avatar
+      ? theme.shape.large
+      : theme.components.chipRadius;
   const iconColor = disabled
     ? fgColor
     : type === 'assist'
@@ -89,7 +99,7 @@ export function Chip({
             styles.chip,
             {
               minHeight: theme.components.chipHeight,
-              borderRadius: avatar ? theme.shape.large : theme.components.chipRadius,
+              borderRadius: chipBorderRadius,
               backgroundColor: bgColor,
               borderWidth,
               borderColor,
