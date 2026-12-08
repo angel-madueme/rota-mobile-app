@@ -11,6 +11,7 @@ export interface ShiftCardProps {
   assignee?: string;
   /** Shifts have no status. Omit for an assigned shift (no badge). */
   status?: 'unassigned'|'mine'|'swap-pending';
+  pendingSwapState?: 'optimistic'|'pending'|null;
   note?: string;
   recurring?: boolean;
   onClick?: () => void;
