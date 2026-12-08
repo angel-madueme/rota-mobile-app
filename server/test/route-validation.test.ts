@@ -127,6 +127,7 @@ export const KNOWN_VALIDATED_ROUTES = new Set([
   'DELETE /api/v1/teams/:teamId/shifts/:shiftId',
   'POST /api/v1/teams/:teamId/swaps',
   'GET /api/v1/teams/:teamId/swaps',
+  'GET /api/v1/teams/:teamId/activity',
   'POST /api/v1/teams/:teamId/swaps/:swapId/approve',
   'POST /api/v1/teams/:teamId/swaps/:swapId/reject',
   'POST /api/v1/teams/:teamId/swaps/:swapId/cancel',
