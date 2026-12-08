@@ -11,8 +11,15 @@ export interface ShiftDetailItem {
   updatedAt: string;
 }
 
+export interface ShiftDetailPendingSwap {
+  id: string;
+  targetUserId: string;
+  isOptimistic?: boolean;
+}
+
 /**
- * Rota bottom sheet showing read-only shift details, with Delete / Edit shift for Owner and Manager only.
+ * Rota bottom sheet showing read-only shift details, optional pending swap summary,
+ * "Request swap" action for the current assignee on future shifts, and Delete / Edit shift for Owner and Manager.
  */
 export interface ShiftDetailSheetProps {
   shift: ShiftDetailItem | null;
@@ -22,8 +29,11 @@ export interface ShiftDetailSheetProps {
   currentUserId?: string;
   assigneeEmail: string | null;
   canManage: boolean;
+  pendingSwap?: ShiftDetailPendingSwap | null;
+  swapTargetEmail?: string | null;
   onClose: () => void;
   onEdit: (shift: ShiftDetailItem) => void;
+  onRequestSwap?: (shift: ShiftDetailItem) => void;
   onDeleted: (shiftId: string) => void;
   onNotFound: (message: string) => Promise<void>;
 }

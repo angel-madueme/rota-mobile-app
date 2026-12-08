@@ -31,6 +31,7 @@ export interface ShiftFormModalProps {
   teamTimeZone: string;
   todayDateKey: string;
   members: readonly ShiftFormMember[];
+  hasPendingSwap?: boolean;
   onClose: () => void;
   onSaved: (mode: 'create' | 'edit', saved: ShiftFormTarget) => void;
   onDeleted: (shiftId: string) => void;
