@@ -39,7 +39,11 @@ export function createMembersRouter(service: MembersService = new MembersService
     requireRole('OWNER'),
     async (req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {
-        const result = await service.removeMember(req.params.teamId, req.params.userId);
+        const result = await service.removeMember(
+          req.params.teamId,
+          req.params.userId,
+          req.auth!.userId,
+        );
         res.status(200).json({ data: result });
       } catch (err) {
         next(err);
