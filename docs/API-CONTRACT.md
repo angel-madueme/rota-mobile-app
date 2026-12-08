@@ -1314,3 +1314,56 @@ Cancels a `PENDING` swap by its requester, sets `status: "CANCELLED"`, and write
 - **Errors**: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 ALREADY_RESOLVED`, `429 RATE_LIMITED`.
 
 
+
+---
+
+## 12. Milestone 3: Activity Feed
+
+### 12.1 GET /api/v1/teams/:teamId/activity
+
+Returns the team's activity newest first using keyset pagination on created_at DESC, id DESC (Decision 0050, FR-FEED-01 to FR-FEED-03).
+
+- **Permissions:** Signed-in team member. Owner, Manager and Staff see the same complete team feed. Authentication and the existing per-user limiter run first; requireTeamContext checks fresh primary membership before any events query. No Staff filter applies.
+- **Rate limits:** Existing 300 requests/minute per IP and 600 requests/minute per user, with Retry-After on rejection.
+- **Query:** Strict object. Optional limit is a decimal whole-number string from 1 to 50, default 20. Optional cursor is an opaque, signed position string of at most 512 characters. Empty, malformed, altered, repeated or unknown query parameters are rejected.
+- **Pagination:** Fetches limit + 1, returns limit, and sets nextCursor from the last returned item only if an extra row exists. Empty and final pages have nextCursor null. Newer events inserted after page one do not shift the following page.
+- **Cursor scope:** Carries only timestamp and id with an integrity signature, never a team id or event payload. An intact cursor from another team is valid as a position on the requested team's URL. Membership and team scoping still apply. Secret rotation invalidates existing cursors.
+- **Payloads:** Returns stored JSON unchanged with its email snapshots. Does not look up users or resolve names. Removed people keep the emails stored at event time.
+- **Event types:** SHIFT_CREATED, SHIFT_UPDATED, SHIFT_DELETED, SWAP_REQUESTED, SWAP_APPROVED, SWAP_REJECTED, SWAP_CANCELLED. No new event type.
+- **Storage and cache:** Reads only the verified team's shard primary in M3, using activity_events_team_id_created_at_id_idx. No feed cache. First-page caching and read routing remain in M6 (Decision 0046).
+- **Success:** 200 OK (the request succeeded), with X-Request-Id and the existing data envelope:
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "id": "event_id",
+        "type": "SHIFT_CREATED",
+        "occurredAt": "2026-12-08T09:00:00.123Z",
+        "payload": {
+          "actorEmail": "manager@example.com",
+          "assigneeEmail": "staff@example.com",
+          "title": "Kitchen",
+          "startsAt": "2026-12-09T09:00:00.000Z",
+          "endsAt": "2026-12-09T17:00:00.000Z",
+          "assigneeUserId": "staff_id"
+        }
+      }
+    ],
+    "nextCursor": "opaque_position"
+  }
+}
+```
+
+An empty response is data containing items as an empty array and nextCursor as null. Each item has exactly id, type, occurredAt and payload.
+
+**Errors**, using the existing error envelope and X-Request-Id:
+
+- 400 VALIDATION_ERROR (the request was invalid): Bad path or query, limit outside 1 to 50, unknown query fields, invalid or altered cursor. Cursor errors say "Cursor is not valid" without parser or database details.
+- 401 UNAUTHENTICATED (not signed in): Missing, invalid, expired or revoked access token.
+- 404 NOT_FOUND (the team does not exist or you cannot see it): Unknown team or no current membership. No events query runs.
+- 429 RATE_LIMITED (too many requests): Per-IP or per-user bucket exceeded; Retry-After gives the wait in seconds.
+- 500 INTERNAL (unexpected server error): Generic message without SQL, stack or stored payload.
+
+Evidence: server/test/activity.test.ts covers pagination, timestamp ties, defaults and bounds, tampering, cross-team positions, membership before events access, role visibility on both shards, stored snapshots, empty feed, rate limits and safe errors. Decision 0050 contains the local seed commands and raw before/after plans.
