@@ -5,7 +5,7 @@
 
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Text, TextInput, ScrollView, StyleSheet } from 'react-native';
+import { Text, TextInput, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import {
   Icon,
@@ -14,13 +14,14 @@ import {
   TextField,
   SelectField,
   TopAppBar,
+  Chip,
   Alert,
   EmptyState,
   CircularProgress,
   Screen,
   KeyboardAwareScreen,
 } from '../src/components';
-import { ThemeProvider } from '../src/theme';
+import { ThemeProvider, componentTokens, shape } from '../src/theme';
 import { lightColors } from '../src/theme/colors';
 
 describe('Base Components Render Tests', () => {
@@ -782,6 +783,54 @@ describe('Base Components Render Tests', () => {
       expect(flattened.backgroundColor).toBe(lightColors.secondaryContainer);
       expect(flattened.minHeight).toBeGreaterThanOrEqual(48);
       expect(flattened.height).toBeUndefined();
+
+      await act(async () => {
+        component?.unmount();
+      });
+    });
+  });
+
+  describe('Chip Component', () => {
+    it('renders filter chips as full pills with light input stroke when unselected, fill-only when selected, no ticks, leaving assist chips unchanged', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        component = renderer.create(
+          <ThemeProvider>
+            <Chip testID="filter-unselected" type="filter" label="Pending" selected={false} onPress={jest.fn()} />
+            <Chip testID="filter-selected" type="filter" label="Approved" selected onPress={jest.fn()} />
+            <Chip testID="assist-chip" type="assist" label="Helper" onPress={jest.fn()} />
+          </ThemeProvider>
+        );
+      });
+
+      const findChipVisual = (testID: string) => {
+        const pressable = component!.root.findByProps({ testID });
+        return pressable
+          .findAllByType(View)
+          .find((v) => StyleSheet.flatten(v.props.style)?.minHeight === componentTokens.chipHeight)!;
+      };
+
+      const unselectedPill = findChipVisual('filter-unselected');
+      const unselectedStyle = StyleSheet.flatten(unselectedPill.props.style);
+      expect(unselectedStyle.borderRadius).toBe(shape.full);
+      expect(unselectedStyle.borderWidth).toBe(1);
+      expect(unselectedStyle.borderColor).toBe(lightColors.outlineVariant);
+
+      const selectedPill = findChipVisual('filter-selected');
+      const selectedStyle = StyleSheet.flatten(selectedPill.props.style);
+      expect(selectedStyle.borderRadius).toBe(shape.full);
+      expect(selectedStyle.backgroundColor).toBe(lightColors.secondaryContainer);
+      expect(selectedStyle.borderWidth).toBe(0);
+      expect(selectedStyle.borderColor).toBe(lightColors.secondaryContainer);
+
+      const assistPill = findChipVisual('assist-chip');
+      const assistStyle = StyleSheet.flatten(assistPill.props.style);
+      expect(assistStyle.borderRadius).toBe(componentTokens.chipRadius);
+      expect(assistStyle.borderColor).toBe(lightColors.outline);
+
+      expect(
+        component!.root.findAllByType(Icon).filter((icon) => icon.props.name === 'check'),
+      ).toHaveLength(0);
 
       await act(async () => {
         component?.unmount();
