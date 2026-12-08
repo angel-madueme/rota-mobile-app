@@ -19,6 +19,7 @@ import { getRedis } from '../src/lib/redis.js';
 import { assignShardIndex } from '../src/lib/shard-routing.js';
 import { signAccessToken } from '../src/lib/tokens.js';
 import { ACTIVITY_EVENT_TYPES } from '../src/modules/activity/activity.types.js';
+import { logger } from '../src/lib/logger.js';
 import { MembersRepository } from '../src/modules/members/members.repository.js';
 import { MembersService } from '../src/modules/members/members.service.js';
 import { getTeamMembers } from '../src/modules/teams/teams.service.js';
@@ -550,15 +551,10 @@ describe('Phase 23: Member Removal Cleanup & Roster Cache', () => {
       expect(peerAccessRes.status).toBe(404);
       expect(peerAccessRes.body.error.code).toBe('NOT_FOUND');
 
-      // Second HTTP DELETE for already-removed member returns 404 (matching never-member)
-      const secondHttpDelete = await request(app)
-        .delete(`/api/v1/teams/${teamId}/members/${peerA.userId}`)
-        .set('Authorization', `Bearer ${owner.token}`)
-        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
-      expect(secondHttpDelete.status).toBe(404);
-      expect(secondHttpDelete.body.error.code).toBe('NOT_FOUND');
-
-      // Finish cleanup cleanly via retry runner
+      // Finish cleanup cleanly via retry runner while shiftBId still belongs to peerA
+      expect((await shardDb.shift.findUnique({ where: { id: shiftBId } }))?.assigneeUserId).toBe(
+        peerA.userId,
+      );
       vi.restoreAllMocks();
       const svcRecover = new MembersService();
       const recovery = await svcRecover.cleanupRemovedMemberWithRetry(
@@ -568,6 +564,14 @@ describe('Phase 23: Member Removal Cleanup & Roster Cache', () => {
       );
       expect(recovery.unassignedShiftCount).toBe(1);
       expect((await shardDb.shift.findUnique({ where: { id: shiftBId } }))?.assigneeUserId).toBeNull();
+
+      // Second HTTP DELETE for already-removed member returns 404 (matching never-member)
+      const secondHttpDelete = await request(app)
+        .delete(`/api/v1/teams/${teamId}/members/${peerA.userId}`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(secondHttpDelete.status).toBe(404);
+      expect(secondHttpDelete.body.error.code).toBe('NOT_FOUND');
     });
 
     it('returns 500 INTERNAL with zero leaked internals on a shard transaction timeout, and returns 404 on repeat/unknown DELETE', async () => {
@@ -581,12 +585,15 @@ describe('Phase 23: Member Removal Cleanup & Roster Cache', () => {
       expect(ghostRes.status).toBe(404);
       expect(ghostRes.body.error.code).toBe('NOT_FOUND');
 
-      // Simulate persistent shard timeout (e.g., Prisma P2028 transaction API timeout)
+      // Simulate persistent shard timeout (e.g., Prisma P2028 transaction API timeout) on all 3 tries
       const timeoutErr = Object.assign(
         new Error('Transaction API error: Transaction already closed (prisma SELECT FOR UPDATE timeout)'),
         { code: 'P2028' },
       );
-      vi.spyOn(MembersRepository.prototype, 'cleanupRemovedMemberOnShard').mockRejectedValue(timeoutErr);
+      const cleanupSpy = vi
+        .spyOn(MembersRepository.prototype, 'cleanupRemovedMemberOnShard')
+        .mockRejectedValue(timeoutErr);
+      const logErrorSpy = vi.spyOn(logger, 'error');
 
       const errRes = await request(app)
         .delete(`/api/v1/teams/${teamId}/members/${targetUser.userId}`)
@@ -595,17 +602,177 @@ describe('Phase 23: Member Removal Cleanup & Roster Cache', () => {
       expect(errRes.status).toBe(500);
       expect(errRes.body.error.code).toBe('INTERNAL');
       expect(PRD_SECTION_11_CODES.has(errRes.body.error.code)).toBe(true);
+      expect(cleanupSpy).toHaveBeenCalledTimes(3);
       const serialized = JSON.stringify(errRes.body);
       expect(serialized).not.toMatch(/P2028|SELECT|prisma|closed/i);
 
-      // Repeat DELETE after removal -> still 404 NOT_FOUND
+      // Verify exhaustion log records teamId and userId only (no emails)
+      const exhaustionLog = logErrorSpy.mock.calls.find(
+        (c) => c[1] === 'Member removal shard cleanup failed after retries',
+      );
+      expect(exhaustionLog).toBeDefined();
+      expect(exhaustionLog![0]).toEqual({ teamId, userId: targetUser.userId });
+      expect(JSON.stringify(exhaustionLog![0])).not.toContain('@');
+
+      // Repeat DELETE after removal -> still 404 NOT_FOUND and does not bump calver when nothing changed
       vi.restoreAllMocks();
+      const verBeforeRepeat = (await getCacheVersion(buildCalendarVersionKey(teamId))) ?? '0';
       const repeatRes = await request(app)
         .delete(`/api/v1/teams/${teamId}/members/${targetUser.userId}`)
         .set('Authorization', `Bearer ${owner.token}`)
         .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
       expect(repeatRes.status).toBe(404);
       expect(repeatRes.body.error.code).toBe('NOT_FOUND');
+      expect((await getCacheVersion(buildCalendarVersionKey(teamId))) ?? '0').toBe(verBeforeRepeat);
+    });
+
+    it('finishes shard cleanup on repeat DELETE after 3-try 500 failure, keeps 3rd DELETE at 404 with no new events or calver bump, blocks non-owner repeat cleanup, handles concurrent repeat DELETEs safely, and leaves never-member untouched', async () => {
+      const { teamId, shardIndex, owner, manager, targetUser, peerA, outsider } =
+        await createTeamFixture(0);
+      const shardDb = getShardClient(shardIndex, 'read');
+
+      // Future shift + pending swap tied to targetUser
+      const shiftId = await createShiftApi(teamId, manager.token, {
+        title: 'Recovery Window',
+        ...offsetHoursWindow(24, 4),
+        assigneeUserId: targetUser.userId,
+      });
+      const swapId = await createSwapApi(teamId, targetUser.token, shiftId, peerA.userId);
+      const calVerStart = (await getCacheVersion(buildCalendarVersionKey(teamId))) ?? '0';
+
+      // Never-member userId -> 404, 0 events written, 0 rows changed, calver untouched
+      const neverMemberRes = await request(app)
+        .delete(`/api/v1/teams/${teamId}/members/${outsider.userId}`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(neverMemberRes.status).toBe(404);
+      expect(neverMemberRes.body.error.code).toBe('NOT_FOUND');
+      expect((await shardDb.shift.findUnique({ where: { id: shiftId } }))?.assigneeUserId).toBe(
+        targetUser.userId,
+      );
+      expect((await shardDb.swapRequest.findUnique({ where: { id: swapId } }))?.status).toBe('PENDING');
+      expect((await getCacheVersion(buildCalendarVersionKey(teamId))) ?? '0').toBe(calVerStart);
+
+      // Fail all 3 shard cleanup attempts on the first DELETE -> 500 INTERNAL, no leaked internals
+      const cleanupFailSpy = vi
+        .spyOn(MembersRepository.prototype, 'cleanupRemovedMemberOnShard')
+        .mockRejectedValue(new Error('Simulated SQL transient error on primary shard'));
+
+      const firstDeleteRes = await request(app)
+        .delete(`/api/v1/teams/${teamId}/members/${targetUser.userId}`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(firstDeleteRes.status).toBe(500);
+      expect(firstDeleteRes.body.error.code).toBe('INTERNAL');
+      expect(JSON.stringify(firstDeleteRes.body)).not.toMatch(/SQL|shard|transient/i);
+      expect(cleanupFailSpy).toHaveBeenCalledTimes(3);
+
+      // Membership deleted, but shift and pending swap remain uncleaned
+      expect(
+        await db.membership.findUnique({
+          where: { teamId_userId: { teamId, userId: targetUser.userId } },
+        }),
+      ).toBeNull();
+      expect((await shardDb.shift.findUnique({ where: { id: shiftId } }))?.assigneeUserId).toBe(
+        targetUser.userId,
+      );
+      expect((await shardDb.swapRequest.findUnique({ where: { id: swapId } }))?.status).toBe('PENDING');
+
+      // Manager and Staff (peerA) repeating DELETE get 403 FORBIDDEN and trigger ZERO cleanup calls
+      vi.restoreAllMocks();
+      const nonOwnerCleanupSpy = vi.spyOn(
+        MembersRepository.prototype,
+        'cleanupRemovedMemberOnShard',
+      );
+      const mgrRepeat = await request(app)
+        .delete(`/api/v1/teams/${teamId}/members/${targetUser.userId}`)
+        .set('Authorization', `Bearer ${manager.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(mgrRepeat.status).toBe(403);
+      expect(mgrRepeat.body.error.code).toBe('FORBIDDEN');
+
+      const staffRepeat = await request(app)
+        .delete(`/api/v1/teams/${teamId}/members/${targetUser.userId}`)
+        .set('Authorization', `Bearer ${peerA.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(staffRepeat.status).toBe(403);
+      expect(staffRepeat.body.error.code).toBe('FORBIDDEN');
+      expect(nonOwnerCleanupSpy).not.toHaveBeenCalled();
+
+      // Repeat DELETE by Owner returns 404, finishes cleanup, writes events once, and bumps calver
+      vi.restoreAllMocks();
+      const repeatDeleteRes = await request(app)
+        .delete(`/api/v1/teams/${teamId}/members/${targetUser.userId}`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(repeatDeleteRes.status).toBe(404);
+      expect(repeatDeleteRes.body.error.code).toBe('NOT_FOUND');
+
+      expect((await shardDb.shift.findUnique({ where: { id: shiftId } }))?.assigneeUserId).toBeNull();
+      expect((await shardDb.swapRequest.findUnique({ where: { id: swapId } }))?.status).toBe(
+        'CANCELLED',
+      );
+      const calVerAfterRepeatCleanup = Number(
+        (await getCacheVersion(buildCalendarVersionKey(teamId))) ?? '0',
+      );
+      expect(calVerAfterRepeatCleanup).toBeGreaterThan(Number(calVerStart));
+
+      const eventsAfterSecond = await shardDb.activityEvent.findMany({
+        where: { teamId, type: { in: [ACTIVITY_EVENT_TYPES.SHIFT_UPDATED, ACTIVITY_EVENT_TYPES.SWAP_CANCELLED] } },
+      });
+      expect(eventsAfterSecond).toHaveLength(2);
+
+      // Third DELETE returns 404, writes no new events, and does not bump calver
+      const thirdDeleteRes = await request(app)
+        .delete(`/api/v1/teams/${teamId}/members/${targetUser.userId}`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(thirdDeleteRes.status).toBe(404);
+      expect(thirdDeleteRes.body.error.code).toBe('NOT_FOUND');
+
+      const eventsAfterThird = await shardDb.activityEvent.count({
+        where: { teamId, type: { in: [ACTIVITY_EVENT_TYPES.SHIFT_UPDATED, ACTIVITY_EVENT_TYPES.SWAP_CANCELLED] } },
+      });
+      expect(eventsAfterThird).toBe(2);
+      expect(
+        Number((await getCacheVersion(buildCalendarVersionKey(teamId))) ?? '0'),
+      ).toBe(calVerAfterRepeatCleanup);
+
+      // Concurrent repeat DELETEs after another interrupted removal leave zero duplicate events
+      const shift2Id = await createShiftApi(teamId, manager.token, {
+        title: 'Concurrent Repeat Recovery',
+        ...offsetHoursWindow(48, 4),
+        assigneeUserId: peerA.userId,
+      });
+      const failSpy2 = vi
+        .spyOn(MembersRepository.prototype, 'cleanupRemovedMemberOnShard')
+        .mockRejectedValue(new Error('Simulated shard failure before repeat race'));
+      await request(app)
+        .delete(`/api/v1/teams/${teamId}/members/${peerA.userId}`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .expect(500);
+      expect(failSpy2).toHaveBeenCalledTimes(3);
+      vi.restoreAllMocks();
+
+      const [repeatRaceA, repeatRaceB] = await Promise.all([
+        request(app)
+          .delete(`/api/v1/teams/${teamId}/members/${peerA.userId}`)
+          .set('Authorization', `Bearer ${owner.token}`)
+          .set('X-Forwarded-For', forwardedHeader(nextTestIp())),
+        request(app)
+          .delete(`/api/v1/teams/${teamId}/members/${peerA.userId}`)
+          .set('Authorization', `Bearer ${owner.token}`)
+          .set('X-Forwarded-For', forwardedHeader(nextTestIp())),
+      ]);
+      expect(repeatRaceA.status).toBe(404);
+      expect(repeatRaceB.status).toBe(404);
+      expect((await shardDb.shift.findUnique({ where: { id: shift2Id } }))?.assigneeUserId).toBeNull();
+
+      const shift2Events = await shardDb.activityEvent.findMany({
+        where: { teamId, subjectId: shift2Id, type: ACTIVITY_EVENT_TYPES.SHIFT_UPDATED },
+      });
+      expect(shift2Events).toHaveLength(1);
     });
   });
 
