@@ -79,18 +79,33 @@ export function NavigationBar({
             ]}
           >
             <View
+              testID={`nav-indicator-container-${item.value}`}
+              collapsable={false}
               style={[
                 styles.indicator,
                 {
                   width: theme.components.navIndicatorWidth,
-                  minHeight: theme.components.navIndicatorHeight,
+                  height: theme.components.navIndicatorHeight,
                   borderRadius: theme.shape.full,
-                  backgroundColor: active
-                    ? theme.colors.primaryContainer
-                    : 'transparent',
+                  overflow: 'hidden',
                 },
               ]}
             >
+              {active ? (
+                <View
+                  key={`indicator-fill-${item.value}`}
+                  testID={`nav-indicator-${item.value}`}
+                  collapsable={false}
+                  pointerEvents="none"
+                  style={[
+                    StyleSheet.absoluteFill,
+                    {
+                      borderRadius: theme.shape.full,
+                      backgroundColor: theme.colors.primaryContainer,
+                    },
+                  ]}
+                />
+              ) : null}
               <Icon name={item.icon} size={24} fill={active} color={iconColor} />
             </View>
             <Text

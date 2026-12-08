@@ -24,6 +24,7 @@ import {
   RemovedNoticeHostContext,
 } from '../../components/rota/people/RemovedFromTeamDialog';
 import { TeamSwitcherSheet } from '../../components/rota/people/TeamSwitcherSheet';
+import { RequestSwapSheet } from '../../components/rota/scheduling/RequestSwapSheet';
 import { ShiftCard } from '../../components/rota/scheduling/ShiftCard';
 import { ShiftDetailSheet } from '../../components/rota/scheduling/ShiftDetailSheet';
 import { ShiftFormModal } from '../../components/rota/scheduling/ShiftFormModal';
@@ -45,6 +46,13 @@ import {
   shiftToFormValues,
 } from '../../lib/shiftTime';
 import { shiftQueryKeys, useTeamShiftsQuery, type Shift } from '../../lib/shifts';
+import { mapSwapMutationError } from '../../lib/swapErrors';
+import {
+  findPendingSwapForShift,
+  swapQueryKeys,
+  useCreateSwapMutation,
+  usePendingSwapsQuery,
+} from '../../lib/swaps';
 import { handleTeam404RemovalCheck } from '../../lib/teamRemoval';
 import { useTeamMembersQuery, type TeamMember, type TeamMembership } from '../../lib/teams';
 import { useTeamRouteSync } from '../../lib/useTeamRouteSync';
@@ -66,6 +74,7 @@ export default function ScheduleScreen(): React.ReactElement | null {
   const { isPending, isFetching, isError, meData, activeMembership, hasNoTeams, refetch } =
     useTeamRouteSync();
   const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
+  const teamSwitchEpoch = useAuthStore((s) => s.teamSwitchEpoch);
   const hasNoticeHost = useContext(RemovedNoticeHostContext);
 
   if (hasNoTeams) {
@@ -118,7 +127,7 @@ export default function ScheduleScreen(): React.ReactElement | null {
   return (
     <>
       <ScheduleScreenContent
-        key={activeMembership.teamId}
+        key={`${activeMembership.teamId}-${teamSwitchEpoch}`}
         activeMembership={activeMembership}
         memberships={meData.memberships}
         meLoading={isFetching}
@@ -151,6 +160,7 @@ function ScheduleScreenContent({
   setActiveTeamId,
 }: ScheduleScreenContentProps): React.ReactElement {
   const { theme } = useTheme();
+  const router = ExpoRouter.useRouter();
   const currentUser = useAuthStore((s) => s.user);
   const currentUserId = currentUser?.id;
   const currentUserEmail = currentUser?.email;
@@ -172,6 +182,7 @@ function ScheduleScreenContent({
   const [myShiftsOnly, setMyShiftsOnly] = useState(false);
 
   const [selectedShiftId, setSelectedShiftId] = useState<string | null>(null);
+  const [requestSwapShiftId, setRequestSwapShiftId] = useState<string | null>(null);
   const [formState, setFormState] = useState<FormModalState>({ open: false });
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
@@ -189,30 +200,42 @@ function ScheduleScreenContent({
 
   const shiftsQuery = useTeamShiftsQuery(teamId, fromUtcIso, toUtcIso);
   const membersQuery = useTeamMembersQuery(teamId);
+  const pendingSwapsQuery = usePendingSwapsQuery(teamId);
+  const createSwapMutation = useCreateSwapMutation(teamId, currentUserId);
 
   const handled404ErrorRef = useRef<unknown>(null);
+  const requestSwapInFlightRef = useRef(false);
 
   const refetchRef = useRef({
     refetchShifts: shiftsQuery.refetch,
     refetchMembers: membersQuery.refetch,
+    refetchPendingSwaps: pendingSwapsQuery.refetch,
   });
 
   useEffect(() => {
     refetchRef.current = {
       refetchShifts: shiftsQuery.refetch,
       refetchMembers: membersQuery.refetch,
+      refetchPendingSwaps: pendingSwapsQuery.refetch,
     };
-  }, [shiftsQuery.refetch, membersQuery.refetch]);
+  }, [shiftsQuery.refetch, membersQuery.refetch, pendingSwapsQuery.refetch]);
 
   useScheduleFocusEffect(
     useCallback(() => {
       void refetchRef.current.refetchShifts();
       void refetchRef.current.refetchMembers();
+      void refetchRef.current.refetchPendingSwaps();
     }, []),
   );
 
   useEffect(() => {
-    const err = shiftsQuery.isError ? shiftsQuery.error : membersQuery.isError ? membersQuery.error : null;
+    const err = shiftsQuery.isError
+      ? shiftsQuery.error
+      : membersQuery.isError
+        ? membersQuery.error
+        : pendingSwapsQuery.isError
+          ? pendingSwapsQuery.error
+          : null;
     if (!err || handled404ErrorRef.current === err) {
       return;
     }
@@ -225,6 +248,8 @@ function ScheduleScreenContent({
     shiftsQuery.error,
     membersQuery.isError,
     membersQuery.error,
+    pendingSwapsQuery.isError,
+    pendingSwapsQuery.error,
     teamId,
     activeMembership.team.name,
     setActiveTeamId,
@@ -268,6 +293,11 @@ function ScheduleScreenContent({
     [allShifts, selectedShiftId],
   );
 
+  const requestSwapShift = useMemo(
+    () => (requestSwapShiftId ? (allShifts.find((s) => s.id === requestSwapShiftId) ?? null) : null),
+    [allShifts, requestSwapShiftId],
+  );
+
   const resolveAssigneeEmail = useCallback(
     (assigneeUserId: string | null): string | null => {
       if (!assigneeUserId) {
@@ -275,6 +305,11 @@ function ScheduleScreenContent({
       }
       return memberEmailByUserId.get(assigneeUserId) ?? 'Team member';
     },
+    [memberEmailByUserId],
+  );
+
+  const resolveSwapTargetEmail = useCallback(
+    (userId: string): string => memberEmailByUserId.get(userId) ?? 'Former team member',
     [memberEmailByUserId],
   );
 
@@ -288,7 +323,11 @@ function ScheduleScreenContent({
   const handleRefresh = async () => {
     setManualRefreshing(true);
     try {
-      await Promise.all([shiftsQuery.refetch(), membersQuery.refetch()]);
+      await Promise.all([
+        shiftsQuery.refetch(),
+        membersQuery.refetch(),
+        pendingSwapsQuery.refetch(),
+      ]);
     } finally {
       setManualRefreshing(false);
     }
@@ -301,6 +340,7 @@ function ScheduleScreenContent({
   const handleShiftNotFound = useCallback(
     async (goneMessage: string) => {
       setSelectedShiftId(null);
+      setRequestSwapShiftId(null);
       setFormState({ open: false });
       const check = await handleTeam404RemovalCheck(
         teamId,
@@ -310,10 +350,41 @@ function ScheduleScreenContent({
       if (check.removed) {
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: shiftQueryKeys.teamAll(teamId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: shiftQueryKeys.teamAll(teamId) }),
+        queryClient.invalidateQueries({ queryKey: swapQueryKeys.teamAll(teamId) }),
+      ]);
       setSnackbarMessage(goneMessage);
     },
     [teamId, activeMembership.team.name, setActiveTeamId],
+  );
+
+  const handleConfirmRequestSwap = useCallback(
+    async (targetUserId: string) => {
+      if (!requestSwapShift || requestSwapInFlightRef.current) {
+        return;
+      }
+      requestSwapInFlightRef.current = true;
+      const targetShift = requestSwapShift;
+      setRequestSwapShiftId(null);
+
+      try {
+        await createSwapMutation.mutateAsync({ shift: targetShift, targetUserId });
+      } catch (err: unknown) {
+        const outcome = mapSwapMutationError(err, 'create');
+        if (outcome.kind === 'quiet') {
+          return;
+        }
+        if (outcome.kind === 'not_found') {
+          await handleShiftNotFound(outcome.message);
+          return;
+        }
+        setSnackbarMessage(outcome.message);
+      } finally {
+        requestSwapInFlightRef.current = false;
+      }
+    },
+    [requestSwapShift, createSwapMutation, handleShiftNotFound],
   );
 
   const handleSavedShift = useCallback(
@@ -361,6 +432,11 @@ function ScheduleScreenContent({
           title={activeMembership.team.name}
           subtitle="Schedule"
           actions={[
+            {
+              icon: 'swap_horiz',
+              label: 'Swaps',
+              onPress: () => router.push('/swaps' as ExpoRouter.Href),
+            },
             {
               icon: 'chevron-down',
               label: 'Switch team',
@@ -515,6 +591,12 @@ function ScheduleScreenContent({
               {dayShifts.map((shift) => {
                 const isMine = Boolean(currentUserId && shift.assigneeUserId === currentUserId);
                 const isUnassigned = shift.assigneeUserId === null;
+                const pendingSwap = findPendingSwapForShift(pendingSwapsQuery.data, shift.id);
+                const pendingSwapState = pendingSwap
+                  ? pendingSwap.isOptimistic
+                    ? 'optimistic'
+                    : 'pending'
+                  : null;
                 return (
                   <ShiftCard
                     key={shift.id}
@@ -528,6 +610,7 @@ function ScheduleScreenContent({
                     note={shift.note}
                     isMine={isMine}
                     isUnassigned={isUnassigned}
+                    pendingSwapState={pendingSwapState}
                     onPress={() => setSelectedShiftId(shift.id)}
                   />
                 );
@@ -548,20 +631,45 @@ function ScheduleScreenContent({
         ) : null}
 
         <ShiftDetailSheet
-          shift={selectedShift}
+          shift={requestSwapShift ? null : selectedShift}
           teamId={teamId}
           teamTimeZone={teamTimeZone}
           contextDayKey={selectedDateKey}
           currentUserId={currentUserId}
           assigneeEmail={selectedShift ? resolveAssigneeEmail(selectedShift.assigneeUserId) : null}
           canManage={canManage}
+          pendingSwap={
+            selectedShift ? (findPendingSwapForShift(pendingSwapsQuery.data, selectedShift.id) ?? null) : null
+          }
+          swapTargetEmail={
+            selectedShift
+              ? (() => {
+                  const found = findPendingSwapForShift(pendingSwapsQuery.data, selectedShift.id);
+                  return found ? resolveSwapTargetEmail(found.targetUserId) : null;
+                })()
+              : null
+          }
           onClose={() => setSelectedShiftId(null)}
           onEdit={(shift) => {
             setSelectedShiftId(null);
             setFormState({ open: true, mode: 'edit', initialShift: shift });
           }}
+          onRequestSwap={(shift) => setRequestSwapShiftId(shift.id)}
           onDeleted={handleDeletedShift}
           onNotFound={handleShiftNotFound}
+        />
+
+        <RequestSwapSheet
+          open={Boolean(requestSwapShift)}
+          shift={requestSwapShift}
+          teamTimeZone={teamTimeZone}
+          currentUserId={currentUserId}
+          members={membersQuery.data ?? EMPTY_MEMBERS}
+          submitting={createSwapMutation.isPending}
+          onClose={() => setRequestSwapShiftId(null)}
+          onConfirm={(targetUserId) => {
+            void handleConfirmRequestSwap(targetUserId);
+          }}
         />
 
         {canManage ? (
@@ -574,6 +682,11 @@ function ScheduleScreenContent({
             teamTimeZone={teamTimeZone}
             todayDateKey={todayDateKey}
             members={membersQuery.data ?? EMPTY_MEMBERS}
+            hasPendingSwap={
+              formState.open && formState.mode === 'edit' && formState.initialShift
+                ? Boolean(findPendingSwapForShift(pendingSwapsQuery.data, formState.initialShift.id))
+                : false
+            }
             onClose={handleCloseForm}
             onSaved={handleSavedShift}
             onDeleted={handleDeletedShift}

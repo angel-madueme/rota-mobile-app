@@ -13,6 +13,7 @@ import {
   type MeData,
 } from './teams';
 import { shiftQueryKeys } from './shifts';
+import { swapQueryKeys } from './swaps';
 import {
   showRemovedFromTeamNotice,
   useRemovedNoticeStore,
@@ -53,6 +54,7 @@ export async function handleTeam404RemovalCheck(
     queryClient.removeQueries({ queryKey: teamQueryKeys.members(teamId) });
     queryClient.removeQueries({ queryKey: teamQueryKeys.invites(teamId) });
     queryClient.removeQueries({ queryKey: shiftQueryKeys.teamAll(teamId) });
+    queryClient.removeQueries({ queryKey: swapQueryKeys.teamAll(teamId) });
 
     setActiveTeamId(null);
     const nextMembership = resolveActiveMembership(freshMe, null);

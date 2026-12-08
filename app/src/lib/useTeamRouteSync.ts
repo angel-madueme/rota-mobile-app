@@ -18,6 +18,7 @@ import {
 } from './removedNoticeStore';
 import { resolveActiveMembership, teamQueryKeys, useMeQuery } from './teams';
 import { shiftQueryKeys } from './shifts';
+import { swapQueryKeys } from './swaps';
 
 export function useTeamRouteSync() {
   const router = useRouter();
@@ -92,6 +93,9 @@ export function useTeamRouteSync() {
         });
         queryClient.removeQueries({
           queryKey: shiftQueryKeys.teamAll(removedTeamId),
+        });
+        queryClient.removeQueries({
+          queryKey: swapQueryKeys.teamAll(removedTeamId),
         });
         const nextMembership = resolveActiveMembership(meData, null);
         setActiveTeamId(nextMembership?.teamId ?? null);

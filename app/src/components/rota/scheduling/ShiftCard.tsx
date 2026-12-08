@@ -30,6 +30,7 @@ export interface ShiftCardProps {
   note?: string | null;
   isMine?: boolean;
   isUnassigned?: boolean;
+  pendingSwapState?: 'optimistic' | 'pending' | null;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -45,6 +46,7 @@ export function ShiftCard({
   note,
   isMine = false,
   isUnassigned = false,
+  pendingSwapState = null,
   onPress,
   style,
   testID,
@@ -98,7 +100,20 @@ export function ShiftCard({
               contextDayKey={contextDayKey}
             />
           </View>
-          {badgeStatus ? <StatusBadge status={badgeStatus} /> : null}
+          {badgeStatus || pendingSwapState ? (
+            <View style={styles.badgeStack}>
+              {badgeStatus ? <StatusBadge status={badgeStatus} /> : null}
+              {pendingSwapState === 'optimistic' ? (
+                <StatusBadge
+                  testID="shift-card-swap-badge"
+                  status="swap-pending"
+                  label="Swap requested"
+                />
+              ) : pendingSwapState === 'pending' ? (
+                <StatusBadge testID="shift-card-swap-badge" status="swap-pending" />
+              ) : null}
+            </View>
+          ) : null}
         </View>
 
         <Text
@@ -206,6 +221,11 @@ const styles = StyleSheet.create({
   timeFlex: {
     flex: 1,
     minWidth: 0,
+  },
+  badgeStack: {
+    alignItems: 'flex-end',
+    gap: 4,
+    flexShrink: 0,
   },
   assigneeRow: {
     flexDirection: 'row',

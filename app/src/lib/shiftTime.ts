@@ -344,6 +344,39 @@ export function formatShiftFullDate(isoString: string, teamTimeZone: string): st
 }
 
 /**
+ * Formats a swap shift date and 24-hour range in `teamTimeZone`,
+ * e.g. "Wed, 9 Dec 2026 · 09:00 - 17:00".
+ */
+export function formatSwapShiftWhen(
+  startsAtIso: string,
+  endsAtIso: string,
+  teamTimeZone: string,
+): string {
+  const { timeZone } = resolveTeamTimeZone(teamTimeZone);
+  const startDt = DateTime.fromISO(startsAtIso, { zone: 'utc' }).setZone(timeZone);
+  if (!startDt.isValid) {
+    return startsAtIso;
+  }
+  const dateLabel = formatWeekdayDate(startDt, 'shortWithYear');
+  const range = formatShiftRangeInZone(startsAtIso, endsAtIso, timeZone);
+  const nextDaySuffix = range.endsNextDay ? ' (ends next day)' : '';
+  return `${dateLabel} · ${range.rangeText}${nextDaySuffix}`;
+}
+
+/**
+ * Formats a swap request creation timestamp in `teamTimeZone`,
+ * e.g. "Requested Wed, 9 Dec 2026 · 12:30".
+ */
+export function formatSwapRequestedAt(createdAtIso: string, teamTimeZone: string): string {
+  const { timeZone } = resolveTeamTimeZone(teamTimeZone);
+  const dt = DateTime.fromISO(createdAtIso, { zone: 'utc' }).setZone(timeZone);
+  if (!dt.isValid) {
+    return 'Requested recently';
+  }
+  return `Requested ${formatWeekdayDate(dt, 'shortWithYear')} · ${dt.toFormat('HH:mm')}`;
+}
+
+/**
  * Converts a YYYY-MM-DD + HH:mm pair into a DateTime in `teamTimeZone`.
  * Safely handles DST gaps and fall-back repeated hours via Luxon without throwing.
  */

@@ -40,6 +40,7 @@ import {
   useUpdateShiftMutation,
   type Shift,
 } from '../../../lib/shifts';
+import { findPendingSwapForShift, usePendingSwapsQuery } from '../../../lib/swaps';
 import type { TeamMember } from '../../../lib/teams';
 
 const MAX_TITLE_LENGTH = 120;
@@ -54,6 +55,7 @@ export interface ShiftFormModalProps {
   teamTimeZone: string;
   todayDateKey: string;
   members: readonly TeamMember[];
+  hasPendingSwap?: boolean;
   onClose: () => void;
   onSaved: (mode: 'create' | 'edit', saved: Shift) => void;
   onDeleted: (shiftId: string) => void;
@@ -212,6 +214,7 @@ export function ShiftFormModal(props: ShiftFormModalProps): React.ReactElement |
     teamTimeZone,
     todayDateKey,
     members,
+    hasPendingSwap,
     onClose,
     onSaved,
     onDeleted,
@@ -235,6 +238,7 @@ export function ShiftFormModal(props: ShiftFormModalProps): React.ReactElement |
       teamTimeZone,
       todayDateKey,
       members,
+      hasPendingSwap,
       onClose,
       onSaved,
       onDeleted,
@@ -250,6 +254,7 @@ export function ShiftFormModal(props: ShiftFormModalProps): React.ReactElement |
     teamTimeZone,
     todayDateKey,
     members,
+    hasPendingSwap,
     onClose,
     onSaved,
     onDeleted,
@@ -273,6 +278,7 @@ export function ShiftFormModal(props: ShiftFormModalProps): React.ReactElement |
 }
 
 function ShiftFormModalBody({
+  open,
   mode,
   initialShift,
   defaultDateKey,
@@ -280,6 +286,7 @@ function ShiftFormModalBody({
   teamTimeZone,
   todayDateKey,
   members,
+  hasPendingSwap,
   onClose,
   onSaved,
   onDeleted,
@@ -291,6 +298,12 @@ function ShiftFormModalBody({
   const createMutation = useCreateShiftMutation(teamId);
   const updateMutation = useUpdateShiftMutation(teamId);
   const deleteMutation = useDeleteShiftMutation(teamId);
+  const pendingSwapsQuery = usePendingSwapsQuery(
+    open && mode === 'edit' && hasPendingSwap === undefined ? teamId : null,
+  );
+  const effectiveHasPendingSwap =
+    hasPendingSwap ??
+    Boolean(initialShift && findPendingSwapForShift(pendingSwapsQuery.data, initialShift.id));
 
   const initialTimes = useMemo(() => {
     if (mode === 'edit' && initialShift) {
@@ -560,6 +573,12 @@ function ShiftFormModalBody({
               </Alert>
             ) : null}
 
+            {mode === 'edit' && effectiveHasPendingSwap ? (
+              <Alert testID="shift-form-pending-swap-hint" tone="warning">
+                Changing the time or the person cancels the pending swap request.
+              </Alert>
+            ) : null}
+
             <TextField
               testID="shift-form-title-input"
               label="Shift title"
@@ -803,7 +822,11 @@ function ShiftFormModalBody({
           onClose={() => setConfirmDeleteOpen(false)}
         >
           {initialShift
-            ? `${initialShift.title} on ${startDateDisplayValue} will be permanently removed.`
+            ? `${initialShift.title} on ${startDateDisplayValue} will be permanently removed.${
+                effectiveHasPendingSwap
+                  ? ' Any pending swap request for this shift will be cancelled.'
+                  : ''
+              }`
             : ''}
         </Dialog>
     </>
