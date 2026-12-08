@@ -73,12 +73,13 @@ export class MembersService {
 
   /**
    * Runs one idempotent shard cleanup pass for an already-removed team member and bumps calver
-   * strictly after commit.
+   * strictly after commit (optionally only when rows actually changed).
    */
   async cleanupRemovedMemberOnce(
     scope: TeamScope,
     actorId: string,
     removedUserId: string,
+    options: { bumpCalverOnlyIfChanged?: boolean } = {},
   ): Promise<ShardCleanupResult> {
     const swapParticipantIds = await this.repo.findPendingSwapParticipantIds(scope, removedUserId);
     const knownEmails = await this.repo.findUserEmailsByIds([
@@ -99,7 +100,10 @@ export class MembersService {
       nextEventId: () => nanoid(),
     });
 
-    await bumpCacheVersion(buildCalendarVersionKey(scope.teamId), this.cacheOptions);
+    const changed = cleanupResult.unassignedShiftCount > 0 || cleanupResult.cancelledSwapCount > 0;
+    if (!options.bumpCalverOnlyIfChanged || changed) {
+      await bumpCacheVersion(buildCalendarVersionKey(scope.teamId), this.cacheOptions);
+    }
 
     return cleanupResult;
   }
@@ -112,6 +116,7 @@ export class MembersService {
     scope: TeamScope,
     actorId: string,
     removedUserId: string,
+    options: { bumpCalverOnlyIfChanged?: boolean } = {},
   ): Promise<ShardCleanupResult> {
     const maxAttempts = Math.max(1, this.retryOptions.maxAttempts ?? DEFAULT_MAX_CLEANUP_ATTEMPTS);
     const retryDelayMs = this.retryOptions.retryDelayMs ?? DEFAULT_CLEANUP_RETRY_DELAY_MS;
@@ -119,17 +124,13 @@ export class MembersService {
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
-        return await this.cleanupRemovedMemberOnce(scope, actorId, removedUserId);
+        return await this.cleanupRemovedMemberOnce(scope, actorId, removedUserId, options);
       } catch (err: unknown) {
         lastError = err;
         logger.warn(
           {
-            event: 'member_removal_shard_cleanup_retry',
             teamId: scope.teamId,
-            shardIndex: scope.shardIndex,
-            removedUserId,
-            attempt,
-            maxAttempts,
+            userId: removedUserId,
           },
           'Member removal shard cleanup attempt failed',
         );
@@ -141,12 +142,10 @@ export class MembersService {
 
     logger.error(
       {
-        event: 'member_removal_shard_cleanup_failed',
         teamId: scope.teamId,
-        shardIndex: scope.shardIndex,
-        removedUserId,
+        userId: removedUserId,
       },
-      'Member removal shard cleanup exhausted retries',
+      'Member removal shard cleanup failed after retries',
     );
     throw lastError;
   }
@@ -154,7 +153,9 @@ export class MembersService {
   /**
    * Removes a non-owner member:
    * 1. Global DB: lock and delete membership (access revoked immediately, seat freed immediately).
-   * 2. Post-commit: bump rosterver:<teamId>.
+   *    If the target is not currently a member (repeat or never-member), run idempotent shard
+   *    cleanup first (bumping calver only if rows changed) and still respond with 404 NOT_FOUND.
+   * 2. Post-commit (on removal): bump rosterver:<teamId>.
    * 3. Shard DB (with in-process retry runner): unassign future shifts + write SHIFT_UPDATED,
    *    cancel PENDING swaps + write SWAP_CANCELLED (MEMBER_REMOVED), then bump calver:<teamId>.
    */
@@ -166,6 +167,14 @@ export class MembersService {
     const result = await this.repo.removeMember(teamId, userId);
 
     if (result.kind === 'NOT_FOUND') {
+      if (result.team) {
+        await this.cleanupRemovedMemberWithRetry(
+          { teamId, shardIndex: result.team.shardIndex },
+          actorUserId ?? result.team.ownerId,
+          userId,
+          { bumpCalverOnlyIfChanged: true },
+        );
+      }
       throw new AppError('NOT_FOUND', 404, 'Member not found');
     }
 

@@ -24,8 +24,14 @@ export type UpdateMemberRoleResult =
   | { kind: 'OWNER_PROTECTED' }
   | { kind: 'OK'; membership: MemberRecord; changed: boolean };
 
+export interface RemovedMemberTeamInfo {
+  id: string;
+  ownerId: string;
+  shardIndex: number;
+}
+
 export type RemoveMemberResult =
-  | { kind: 'NOT_FOUND' }
+  | { kind: 'NOT_FOUND'; team?: RemovedMemberTeamInfo }
   | { kind: 'OWNER_PROTECTED' }
   | { kind: 'OK'; id: string; userId: string; ownerId: string; shardIndex: number };
 
@@ -138,9 +144,6 @@ export class MembersRepository {
         FOR UPDATE
       `;
       const targetMembership = lockedMemberships[0];
-      if (!targetMembership) {
-        return { kind: 'NOT_FOUND' };
-      }
 
       const team = await tx.team.findUnique({
         where: { id: teamId },
@@ -148,6 +151,17 @@ export class MembersRepository {
       });
       if (!team) {
         return { kind: 'NOT_FOUND' };
+      }
+
+      if (!targetMembership) {
+        return {
+          kind: 'NOT_FOUND',
+          team: {
+            id: team.id,
+            ownerId: team.ownerId,
+            shardIndex: team.shardIndex,
+          },
+        };
       }
 
       // Re-check Owner protections after locking so the Owner can never be removed.
