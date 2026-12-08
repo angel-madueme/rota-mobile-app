@@ -1,22 +1,33 @@
 import * as React from 'react';
 
+export type SwapCardStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+
+export interface SwapCardShiftSummary {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+}
+
 /**
- * Rota shift-swap request card plus EmployeeRow and TeamInviteCard.
- * @startingPoint section="Team" subtitle="Swaps, staff rows, invites" viewport="700x620"
+ * Rota shift swap request card (`SwapCard` in the app) plus EmployeeRow and TeamInviteCard.
  */
 export interface SwapRequestCardProps {
-  from: string;
-  to: string;
-  fromShift: { start: Date; end: Date; role: string };
-  toShift?: { start: Date; end: Date; role: string };
-  reason?: string;
-  status?: 'swap-pending'|'swap-approved'|'swap-rejected'|'swap-cancelled';
-  direction?: 'incoming'|'outgoing';
-  onApprove?: () => void;
-  onDecline?: () => void;
-  onCancel?: () => void;
-  locale?: string;
-  history?: boolean;
+  id: string;
+  status: SwapCardStatus;
+  shift: SwapCardShiftSummary | null;
+  requesterUserId: string;
+  targetUserId: string;
+  requesterEmail: string;
+  targetEmail: string;
+  createdAt: string;
+  teamTimeZone: string;
+  currentUserId: string | null;
+  canManage: boolean;
+  activeAction?: 'approve' | 'reject' | 'cancel' | null;
+  onApprove?: (swapId: string) => void;
+  onReject?: (swapId: string) => void;
+  onCancel?: (swapId: string) => void;
 }
 
 export declare function SwapRequestCard(props: SwapRequestCardProps): React.ReactElement | null;

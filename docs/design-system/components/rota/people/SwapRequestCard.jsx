@@ -1,49 +1,116 @@
 import React from 'react';
-import { Icon } from '../../core/Icon.jsx';
 import { Avatar } from '../../containment/Avatar.jsx';
 import { Button } from '../../actions/Button.jsx';
 import { StatusBadge } from '../scheduling/StatusBadge.jsx';
 
-const fmtShift = (s, locale) => s.start.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + s.start.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) + '–' + s.end.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+const STATUS_BADGE_MAP = {
+  PENDING: 'swap-pending',
+  APPROVED: 'swap-approved',
+  REJECTED: 'swap-rejected',
+  CANCELLED: 'swap-cancelled',
+};
+
+function fmtTime(d) {
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+function fmtShortDate(d, locale) {
+  return d
+    .toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+    .replace(/^([A-Za-z]+)\s/, '$1, ');
+}
+
+function fmtSwapShift(shift, locale) {
+  const s = new Date(shift.startsAt);
+  const e = new Date(shift.endsAt);
+  const sameDay = s.getFullYear() === e.getFullYear() && s.getMonth() === e.getMonth() && s.getDate() === e.getDate();
+  return fmtShortDate(s, locale) + ' · ' + fmtTime(s) + ' - ' + fmtTime(e) + (sameDay ? '' : ' (ends next day)');
+}
+
+function fmtRequested(createdAt, locale) {
+  const d = new Date(createdAt);
+  if (Number.isNaN(d.getTime())) return 'Requested recently';
+  return 'Requested ' + fmtShortDate(d, locale) + ' · ' + fmtTime(d);
+}
 
 /**
- * Rota shift swap request. direction: incoming (manager/colleague acts) · outgoing (requester tracks).
- * status: swap-pending · swap-approved · swap-rejected · swap-cancelled (by the requester).
+ * Rota single-shift swap request card (`SwapCard` in app).
+ * Shows status badge (+ optional "Offered to you"), shift or "Shift no longer exists",
+ * From/To 24dp Avatars with emails ("Former team member" fallback), requested time, and direct actions.
  */
-export function SwapRequestCard({ from, to, fromShift, toShift, reason, status = 'swap-pending', direction = 'incoming', onApprove, onDecline, onCancel, locale = 'en-GB', history = false }) {
-  const pending = status === 'swap-pending';
+export function SwapRequestCard({
+  id,
+  status = 'PENDING',
+  shift = null,
+  requesterUserId,
+  targetUserId,
+  requesterEmail = 'Former team member',
+  targetEmail = 'Former team member',
+  createdAt,
+  currentUserId = null,
+  canManage = false,
+  activeAction = null,
+  onApprove,
+  onReject,
+  onCancel,
+  locale = 'en-GB',
+}) {
+  const pending = status === 'PENDING';
+  const offeredToMe = Boolean(currentUserId && currentUserId === targetUserId);
+  const showManagerActions = canManage && pending;
+  const showRequesterCancel = Boolean(currentUserId && currentUserId === requesterUserId && pending);
+  const showActions = showManagerActions || showRequesterCancel;
+  const busy = activeAction != null;
+  const badgeStatus = STATUS_BADGE_MAP[status] || 'swap-pending';
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: history ? 8 : 12, padding: 16, borderRadius: 16, background: 'var(--rota-card-surface)', border: '1px solid var(--md-sys-color-outline-variant)', color: 'var(--md-sys-color-on-surface)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <span style={{ display: 'flex' }}><Avatar name={from} size={32} /><Avatar name={to} size={32} style={{ marginLeft: -8, boxShadow: '0 0 0 2px var(--rota-card-surface)', borderRadius: 16 }} /></span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ font: '600 16px/24px var(--md-ref-typeface-brand)', letterSpacing: '0.15px' }}>{direction === 'incoming' ? from + ' wants to swap' : 'Swap with ' + to}</div>
-        </div>
-        <StatusBadge status={status} />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 16, borderRadius: 16, background: 'var(--rota-card-surface)', border: '1px solid var(--md-sys-color-outline-variant)', color: 'var(--md-sys-color-on-surface)' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        <StatusBadge status={badgeStatus} size="small" />
+        {offeredToMe && <StatusBadge status="mine" label="Offered to you" size="small" />}
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 8, padding: 12, borderRadius: 8, background: 'var(--md-sys-color-surface-container-low)' }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', letterSpacing: '0.5px', color: 'var(--md-sys-color-on-surface-variant)', textTransform: 'uppercase' }}>{from}</div>
-          <div style={{ font: '400 14px/20px var(--md-ref-typeface-brand)', fontVariantNumeric: 'tabular-nums' }}>{fmtShift(fromShift, locale)}</div>
-          <div style={{ font: '400 12px/16px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}>{fromShift.role}</div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {shift ? (
+          <>
+            <div style={{ font: '600 16px/24px var(--md-ref-typeface-brand)', letterSpacing: '0.15px', color: 'var(--md-sys-color-on-surface)' }}>{shift.title}</div>
+            <div style={{ font: '400 14px/20px var(--md-ref-typeface-brand)', fontVariantNumeric: 'tabular-nums', color: 'var(--md-sys-color-on-surface-variant)' }}>{fmtSwapShift(shift, locale)}</div>
+          </>
+        ) : (
+          <div style={{ font: '600 16px/24px var(--md-ref-typeface-brand)', letterSpacing: '0.15px', color: 'var(--md-sys-color-on-surface-variant)' }}>Shift no longer exists</div>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, borderRadius: 12, background: 'var(--md-sys-color-surface-container-low)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <span style={{ font: '600 12px/16px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}>From:</span>
+          <Avatar name={requesterEmail} size={24} />
+          <span style={{ flex: 1, minWidth: 0, font: '400 14px/20px var(--md-ref-typeface-brand)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{requesterEmail}</span>
         </div>
-        <Icon name="swap_horiz" color="var(--md-sys-color-on-surface-variant)" label="swaps with" />
-        <div style={{ minWidth: 0 }}>
-          <div style={{ font: '600 11px/16px var(--md-ref-typeface-brand)', letterSpacing: '0.5px', color: 'var(--md-sys-color-on-surface-variant)', textTransform: 'uppercase' }}>{to}</div>
-          {toShift ? <>
-            <div style={{ font: '400 14px/20px var(--md-ref-typeface-brand)', fontVariantNumeric: 'tabular-nums' }}>{fmtShift(toShift, locale)}</div>
-            <div style={{ font: '400 12px/16px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}>{toShift.role}</div>
-          </> : <div style={{ font: '400 14px/20px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}>Takes the shift</div>}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <span style={{ font: '600 12px/16px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}>To:</span>
+          <Avatar name={targetEmail} size={24} />
+          <span style={{ flex: 1, minWidth: 0, font: '400 14px/20px var(--md-ref-typeface-brand)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{targetEmail}</span>
         </div>
       </div>
-      {reason && !history && <div style={{ font: '400 14px/20px var(--md-ref-typeface-brand)', color: 'var(--md-sys-color-on-surface-variant)' }}>“{reason}”</div>}
-      {pending && !history && direction === 'incoming' && (onApprove || onDecline) && (
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <Button variant="outlined" onClick={onDecline}>Decline request</Button>
-          <Button variant="filled" leadingIcon="check" onClick={onApprove}>Approve swap</Button>
+
+      <div style={{ font: '400 12px/16px var(--md-ref-typeface-brand)', fontVariantNumeric: 'tabular-nums', color: 'var(--md-sys-color-on-surface-variant)' }}>
+        {fmtRequested(createdAt, locale)}
+      </div>
+
+      {showActions && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingTop: 4 }}>
+          {showManagerActions && (
+            <>
+              <div style={{ flex: 1 }}><Button variant="outlined" destructive size="medium" fullWidth loading={activeAction === 'reject'} disabled={busy} onClick={() => onReject && onReject(id)}>Reject</Button></div>
+              <div style={{ flex: 1 }}><Button variant="filled" size="medium" fullWidth loading={activeAction === 'approve'} disabled={busy} onClick={() => onApprove && onApprove(id)}>Approve</Button></div>
+            </>
+          )}
+          {showRequesterCancel && (
+            <div style={{ flex: 1 }}><Button variant="outlined" destructive size="medium" fullWidth loading={activeAction === 'cancel'} disabled={busy} onClick={() => onCancel && onCancel(id)}>Cancel</Button></div>
+          )}
         </div>
       )}
-      {pending && !history && direction === 'outgoing' && onCancel && <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Button variant="text" onClick={onCancel}>Cancel request</Button></div>}
     </div>
   );
 }
