@@ -142,7 +142,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
   });
 
   describe('Shard Migration A schema, indexes, and DB CHECK constraint (Ruling 5)', () => {
-    it('created swap_requests, activity_events (without feed index), and shifts CHECK constraint on both shards', async () => {
+    it('created swap_requests, activity_events with the Phase 24 feed index, and shifts CHECK constraint on both shards', async () => {
       for (const shardIndex of [0, 1]) {
         const shardDb = getShardClient(shardIndex, 'write');
 
@@ -179,7 +179,9 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
         const activityIndexes = indexes
           .filter((i) => i.tablename === 'activity_events')
           .map((i) => i.indexname);
-        expect(activityIndexes).toEqual(['activity_events_pkey']);
+        expect(activityIndexes.sort()).toEqual(['activity_events_pkey', 'activity_events_team_id_created_at_id_idx']);
+        const feedIndex = indexes.find((index) => index.indexname === 'activity_events_team_id_created_at_id_idx');
+        expect(feedIndex?.indexdef).toContain('(team_id, created_at DESC, id DESC)');
 
         // Direct DB CHECK constraint rejects ends_at <= starts_at and > 24h on both shards
         const badEqualId = `shf_bad_eq_${nanoid(8)}`;
