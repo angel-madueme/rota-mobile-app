@@ -19,7 +19,7 @@ export type SwapActivityEventType =
   | typeof ACTIVITY_EVENT_TYPES.SWAP_REJECTED
   | typeof ACTIVITY_EVENT_TYPES.SWAP_CANCELLED;
 
-export type SwapCancelCause = 'REQUESTER' | 'SHIFT_CHANGED' | 'SHIFT_DELETED';
+export type SwapCancelCause = 'REQUESTER' | 'SHIFT_CHANGED' | 'SHIFT_DELETED' | 'MEMBER_REMOVED';
 
 export interface ShiftCreatedPayload {
   actorEmail: string;

@@ -3,6 +3,15 @@ import { config } from '../../config/env.js';
 import { assignShardIndex } from '../../lib/shard-routing.js';
 import { AppError } from '../../lib/errors.js';
 import {
+  ROSTER_CACHE_TTL_SECONDS,
+  type CacheOptions,
+  buildRosterCacheKey,
+  buildRosterVersionKey,
+  getCacheVersion,
+  getCachedJson,
+  setCachedJson,
+} from '../../lib/cache.js';
+import {
   createTeamWithMembership,
   findTeamById,
   updateTeam as repoUpdateTeam,
@@ -12,6 +21,17 @@ import {
 } from './teams.repository.js';
 import { TEAM_INITIAL_STATUS } from './teams.constants.js';
 import type { CreateTeamInput, UpdateTeamInput } from './teams.schema.js';
+
+export interface TeamMemberDto {
+  id: string;
+  userId: string;
+  role: string;
+  createdAt: string;
+  user: {
+    id: string;
+    email: string;
+  };
+}
 
 export async function createTeam(userId: string, input: CreateTeamInput) {
   const user = await findUserById(userId);
@@ -73,18 +93,43 @@ export async function updateTeam(teamId: string, input: UpdateTeamInput) {
   };
 }
 
-export async function getTeamMembers(teamId: string) {
+/**
+ * Returns the team's active roster, backed by the per-team versioned Redis cache
+ * (rosterver:<teamId> + roster:<teamId>:v<version>, 5-minute TTL).
+ * Membership verification (404 for non-members) runs in middleware before reaching here.
+ */
+export async function getTeamMembers(
+  teamId: string,
+  cacheOptions: CacheOptions = {},
+): Promise<TeamMemberDto[]> {
+  const versionKey = buildRosterVersionKey(teamId);
+  const version = await getCacheVersion(versionKey, cacheOptions);
+  const cacheKey = version !== null ? buildRosterCacheKey(teamId, version) : null;
+
+  if (cacheKey !== null) {
+    const cached = await getCachedJson<TeamMemberDto[]>(cacheKey, cacheOptions);
+    if (cached !== null) {
+      return cached;
+    }
+  }
+
   const members = await findTeamMembers(teamId);
-  return members.map((m) => ({
+  const dtos: TeamMemberDto[] = members.map((m) => ({
     id: m.id,
     userId: m.userId,
     role: m.role,
-    createdAt: m.createdAt,
+    createdAt: m.createdAt.toISOString(),
     user: {
       id: m.user.id,
       email: m.user.email,
     },
   }));
+
+  if (cacheKey !== null) {
+    await setCachedJson(cacheKey, dtos, ROSTER_CACHE_TTL_SECONDS, cacheOptions);
+  }
+
+  return dtos;
 }
 
 export async function getMyProfileAndTeams(userId: string) {

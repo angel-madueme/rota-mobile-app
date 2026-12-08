@@ -5,6 +5,7 @@ import { logger } from './logger.js';
 
 export const CALENDAR_CACHE_TTL_SECONDS = 60;
 export const MAX_CALENDAR_CACHE_KEY_LENGTH = 200;
+export const ROSTER_CACHE_TTL_SECONDS = 300;
 
 export interface CacheLogger {
   warn: (obj: object, msg: string) => void;
@@ -21,6 +22,20 @@ export interface CacheOptions {
  */
 export function buildCalendarVersionKey(teamId: string): string {
   return `calver:${teamId}`;
+}
+
+/**
+ * Builds the Redis version-counter key for a team's roster cache.
+ */
+export function buildRosterVersionKey(teamId: string): string {
+  return `rosterver:${teamId}`;
+}
+
+/**
+ * Builds the versioned roster cache key for a single team.
+ */
+export function buildRosterCacheKey(teamId: string, version: string): string {
+  return `roster:${teamId}:v${version}`;
 }
 
 /**
