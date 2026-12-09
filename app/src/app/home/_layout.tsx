@@ -1,6 +1,6 @@
 /**
  * ROTA - Signed-In Home Tab Container (Phase 20, Decision 0038)
- * Renders Schedule, Activity, Team, and Settings as each feature ships.
+ * Renders Schedule, Team, Activity, and Settings as each feature ships.
  * Enforces empty-membership redirect to /create-team and keeps activeTeamId synced.
  */
 
@@ -26,8 +26,8 @@ export interface HomeTabBarProps {
 
 export const HOME_TABS = [
   { value: 'schedule', label: 'Schedule', icon: 'calendar' },
-  { value: 'activity', label: 'Activity', icon: 'file-text' },
   { value: 'team', label: 'Team', icon: 'users' },
+  { value: 'activity', label: 'Activity', icon: 'file-text' },
   { value: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
@@ -87,13 +87,12 @@ export default function HomeTabsLayout(): React.ReactElement {
           }}
         />
         <Tabs.Screen
-          name="activity" options={{ title: 'Activity' }} />
-        <Tabs.Screen
           name="team"
           options={{
             title: 'Team',
           }}
         />
+        <Tabs.Screen name="activity" options={{ title: 'Activity' }} />
         <Tabs.Screen
           name="settings"
           options={{

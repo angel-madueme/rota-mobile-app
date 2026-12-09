@@ -2,7 +2,8 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { FlashList } from '@shopify/flash-list';
-import { ThemeProvider } from '../src/theme';
+import { ThemeProvider, lightColors } from '../src/theme';
+import { Divider } from '../src/components/containment/ListItem';
 import { Icon } from '../src/components/core/Icon';
 import ActivityScreen from '../src/app/home/activity';
 import { HomeTabBar, HOME_TABS } from '../src/app/home/_layout';
@@ -35,9 +36,12 @@ jest.mock('@shopify/flash-list', () => {
   return { FlashList: (props: {
     data: ActivityEvent[]; renderItem: (info: { item: ActivityEvent }) => React.ReactNode;
     ListFooterComponent: React.ReactNode; ListEmptyComponent: React.ReactNode;
+    ItemSeparatorComponent?: React.ComponentType;
   }) => React.createElement(View, { testID: 'mock-flash-list' },
-    props.data.length ? props.data.map((item) =>
-      React.createElement(React.Fragment, { key: item.id }, props.renderItem({ item })))
+    props.data.length ? props.data.map((item, index) =>
+      React.createElement(React.Fragment, { key: item.id },
+        index > 0 && props.ItemSeparatorComponent ? React.createElement(props.ItemSeparatorComponent) : null,
+        props.renderItem({ item })))
       : props.ListEmptyComponent, props.ListFooterComponent) };
 });
 jest.mock('expo-secure-store', () => ({
@@ -128,11 +132,11 @@ describe('Activity tab', () => {
     me = buildMe(role);
     await render();
     expect(root().findAllByProps({ testID: 'activity-screen' }).length).toBeGreaterThan(0);
-    expect(HOME_TABS.map((tab) => tab.value)).toEqual(['schedule', 'activity', 'team', 'settings']);
+    expect(HOME_TABS.map((tab) => tab.value)).toEqual(['schedule', 'team', 'activity', 'settings']);
     expect(ids()).toEqual(['A']);
   });
   it('selects Activity with the fixed fill pill and no tick', async () => {
-    await render(<HomeTabBar state={{ index: 1, routes: [{ name: 'schedule' }, { name: 'activity' }] }} />);
+    await render(<HomeTabBar state={{ index: 2, routes: HOME_TABS.map((tab) => ({ name: tab.value })) }} />);
     const tab = root().findByProps({ testID: 'nav-tab-activity' });
     expect(tab.props.accessibilityState.selected).toBe(true);
     const pill = root().findByProps({ testID: 'nav-indicator-container-activity' });
@@ -157,6 +161,7 @@ describe('Activity tab', () => {
     await act(async () => { pending.resolve({ items: [event('two')], nextCursor: null }); });
     await settle();
     expect(ids()).toEqual(['one', 'two']);
+    expect(root().findAllByType(Divider)).toHaveLength(1);
     await act(async () => { list().props.onEndReached(); });
     expect(feedCalls()).toHaveLength(2);
     expect(root().findAllByProps({ testID: 'activity-end' }).length).toBeGreaterThan(0);
@@ -310,6 +315,98 @@ describe('Activity tab', () => {
     me = { ...me, memberships: [me.memberships[1]] };
     await handleTeam404RemovalCheck('teamA', 'teamA', useAuthStore.getState().setActiveTeamId);
     expect(queryClient.getQueryData(activityQueryKeys.teamAll('teamA'))).toBeUndefined();
+  });
+
+
+  it('places dividers only between activity rows, with none at either edge', async () => {
+    const original = get.getMockImplementation();
+    get.mockImplementation((url, options) => url.endsWith('/activity')
+      ? Promise.resolve({ items: [event('one'), event('two'), event('three')], nextCursor: null })
+      : original!(url, options));
+    await render();
+    expect(list().props.ItemSeparatorComponent).toBeDefined();
+    expect(root().findAllByType(Divider)).toHaveLength(2);
+    const contents = root().findAllByProps({ testID: 'mock-flash-list' }).at(-1)!.children;
+    expect(contents.map((node) => typeof node === 'string' ? node
+      : node.type === ActivityRow ? node.props.event.id
+        : node.findAllByType(Divider).length ? 'divider' : 'footer'))
+      .toEqual(['one', 'divider', 'two', 'divider', 'three', 'footer']);
+  });
+  it('renders no divider for a single activity row', async () => {
+    await render();
+    expect(ids()).toEqual(['A']);
+    expect(root().findAllByType(Divider)).toHaveLength(0);
+  });
+  it('renders no divider for an empty activity feed', async () => {
+    const original = get.getMockImplementation();
+    get.mockImplementation((url, options) => url.endsWith('/activity')
+      ? Promise.resolve({ items: [], nextCursor: null }) : original!(url, options));
+    await render();
+    expect(root().findAllByType(Divider)).toHaveLength(0);
+  });
+  it('hides the thin activity divider from screen readers without font-sized content', async () => {
+    const original = get.getMockImplementation();
+    get.mockImplementation((url, options) => url.endsWith('/activity')
+      ? Promise.resolve({ items: [event('one'), event('two')], nextCursor: null })
+      : original!(url, options));
+    await render();
+    const separator = root().findByProps({ testID: 'activity-divider' });
+    expect(separator.props.accessible).toBe(false);
+    expect(separator.props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(separator.props.accessibilityElementsHidden).toBe(true);
+    const divider = separator.findByType(Divider).findAll((node) => String(node.type) === 'View').at(-1)!;
+    expect(StyleSheet.flatten(divider.props.style)).toMatchObject({
+      height: 1, width: '100%', marginLeft: 0, marginRight: 0,
+      backgroundColor: lightColors.outlineVariant,
+    });
+    expect(divider.children).toHaveLength(0);
+    expect(list().props.contentContainerStyle.paddingHorizontal).toBe(16);
+  });
+  it('keeps the fixed fill pill without ticks through every tab switch in both directions', async () => {
+    const routes = HOME_TABS.map((tab) => ({ name: tab.value }));
+    await render(<HomeTabBar state={{ index: 0, routes }} />);
+    const checkSelected = (value: string) => {
+      for (const tab of HOME_TABS) {
+        const selected = tab.value === value;
+        const node = root().findByProps({ testID: `nav-tab-${tab.value}` });
+        expect(node.props.accessibilityState.selected).toBe(selected);
+        expect(node.findByType(Icon).props.fill).toBe(selected);
+        expect(root().findAllByProps({ testID: `nav-indicator-${tab.value}` }).length > 0)
+          .toBe(selected);
+        const pill = root().findByProps({ testID: `nav-indicator-container-${tab.value}` });
+        expect(StyleSheet.flatten(pill.props.style)).toMatchObject({ width: 64, height: 32 });
+      }
+      const fill = root().findByProps({ testID: `nav-indicator-${value}` });
+      expect(StyleSheet.flatten(fill.props.style).backgroundColor).toBe(lightColors.primaryContainer);
+      expect(root().findAllByType(Icon).some((icon) => /check|tick/.test(icon.props.name))).toBe(false);
+    };
+    const visit = async (value: string) => {
+      mockRouter.replace.mockClear();
+      await act(async () => {
+        root().findByProps({ testID: `nav-tab-${value}` }).props.onPress();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith(`/home/${value}`);
+      await act(async () => {
+        component!.update(<ThemeProvider><HomeTabBar
+          state={{ index: routes.findIndex((route) => route.name === value), routes }} />
+        </ThemeProvider>);
+      });
+      checkSelected(value);
+    };
+    checkSelected('schedule');
+    // Walk forwards and back, then cover every remaining ordered pair.
+    for (const value of ['team', 'activity', 'settings', 'activity', 'team', 'schedule']) {
+      await visit(value);
+    }
+    for (const source of routes) {
+      const current = root().findAll((node) =>
+        node.props.accessibilityRole === 'tab' && node.props.accessibilityState?.selected)[0];
+      if (current.props.testID !== `nav-tab-${source.name}`) await visit(source.name);
+      for (const target of routes.filter((route) => route.name !== source.name)) {
+        await visit(target.name);
+        await visit(source.name);
+      }
+    }
   });
 
   const shift: Shift = { id: 'shift', teamId: 'teamA', title: 'Morning', startsAt: '2026-12-10T10:00:00.000Z',

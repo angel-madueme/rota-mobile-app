@@ -9,6 +9,7 @@ import { Skeleton } from '../../components/feedback/Skeleton';
 import { EmptyState } from '../../components/feedback/EmptyState';
 import { Alert } from '../../components/feedback/Alert';
 import { Button } from '../../components/actions/Button';
+import { Divider } from '../../components/containment/ListItem';
 import { ActivityRow } from '../../components/rota/scheduling/ActivityRow';
 import { TeamSwitcherSheet } from '../../components/rota/people/TeamSwitcherSheet';
 import { RemovedFromTeamDialog, RemovedNoticeHostContext } from '../../components/rota/people/RemovedFromTeamDialog';
@@ -22,6 +23,13 @@ import { resolveTeamTimeZone } from '../../lib/shiftTime';
 
 const noopFocusEffect: typeof ExpoRouter.useFocusEffect = () => {};
 const useActivityFocusEffect = ExpoRouter.useFocusEffect ?? noopFocusEffect;
+
+function ActivitySeparator(): React.ReactElement {
+  return <View testID="activity-divider" accessible={false}
+    importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+    <Divider />
+  </View>;
+}
 
 function ActivityLoading(): React.ReactElement {
   const { theme } = useTheme();
@@ -131,6 +139,7 @@ function ActivityContent({ membership, memberships, meLoading, meHasError, retry
           data={feed.items} keyExtractor={(item) => item.id} getItemType={(item) => item.type}
           renderItem={({ item }) => <ActivityRow event={item}
             rosterEmails={rosterEmails} timeZone={resolved.timeZone} />}
+          ItemSeparatorComponent={ActivitySeparator}
           onEndReached={() => {
             if (!feed.isFetchNextPageError) void feed.loadNext();
           }}

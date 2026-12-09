@@ -47,7 +47,7 @@ jest.mock('expo-router', () => {
     tabBar?: (props: { state: { index: number; routes: { name: string }[] } }) => React.ReactNode;
     children?: React.ReactNode;
   }) => {
-    const state = { index: 0, routes: [{ name: 'schedule' }, { name: 'team' }, { name: 'settings' }] };
+    const state = { index: 0, routes: [{ name: 'schedule' }, { name: 'team' }, { name: 'activity' }, { name: 'settings' }] };
     return mockReact.createElement(
       mockReact.Fragment,
       null,
@@ -255,8 +255,8 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
   });
 
   describe('1. Tabs, Redirects, and Post-Auth Landing', () => {
-    it('shows shipped Schedule, Activity, Team and Settings tabs (Decision 0038)', async () => {
-      expect(HOME_TABS.map((t) => t.label)).toEqual(['Schedule', 'Activity', 'Team', 'Settings']);
+    it('shows shipped Schedule, Team, Activity and Settings tabs (Decision 0052)', async () => {
+      expect(HOME_TABS.map((t) => t.label)).toEqual(['Schedule', 'Team', 'Activity', 'Settings']);
 
       const mockNavigate = jest.fn();
       await renderWithTheme(
@@ -277,6 +277,17 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
         settingsTab.props.onPress();
       });
       expect(mockNavigate).toHaveBeenCalledWith('settings');
+    });
+
+    it('declares home routes in Schedule, Team, Activity, Settings order', async () => {
+      jest.spyOn(apiClient, 'get').mockResolvedValue(
+        buildMe('u_owner_1', 'olivia.owner@example.com', 'team_harbour', 'Harbour Bistro', 'OWNER'),
+      );
+      await renderWithTheme(<HomeTabsLayout />);
+      const screens = activeComponent!.root.findAll((node) => String(node.type) === 'TabsScreen');
+      expect(screens.map((node) => node.props.name)).toEqual([
+        'index', 'schedule', 'team', 'activity', 'settings',
+      ]);
     });
 
     it('redirects /home index immediately to the Team tab (/home/team)', async () => {
