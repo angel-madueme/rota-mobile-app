@@ -255,8 +255,8 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
   });
 
   describe('1. Tabs, Redirects, and Post-Auth Landing', () => {
-    it('shows exactly Team and Settings tabs in the tab bar (Decision 0038)', async () => {
-      expect(HOME_TABS.map((t) => t.label)).toEqual(['Schedule', 'Team', 'Settings']);
+    it('shows shipped Schedule, Activity, Team and Settings tabs (Decision 0038)', async () => {
+      expect(HOME_TABS.map((t) => t.label)).toEqual(['Schedule', 'Activity', 'Team', 'Settings']);
 
       const mockNavigate = jest.fn();
       await renderWithTheme(
@@ -270,7 +270,7 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
       expect(json).toContain('Team');
       expect(json).toContain('Settings');
       expect(json).toContain('Schedule');
-      expect(json).not.toContain('Activity');
+      expect(json).toContain('Activity');
 
       const settingsTab = activeComponent!.root.findByProps({ testID: 'nav-tab-settings' });
       await act(async () => {
