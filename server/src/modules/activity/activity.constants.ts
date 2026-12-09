@@ -1,0 +1,3 @@
+export const DEFAULT_ACTIVITY_LIMIT = 20;
+export const MAX_ACTIVITY_LIMIT = 50;
+export const MAX_ACTIVITY_CURSOR_LENGTH = 512;

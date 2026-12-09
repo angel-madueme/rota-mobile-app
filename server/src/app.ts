@@ -13,6 +13,7 @@ import { membersRouter } from './modules/members/members.routes.js';
 import { invitesRouter, inviteActionsRouter } from './modules/invites/invites.routes.js';
 import { shiftsRouter } from './modules/shifts/shifts.routes.js';
 import { swapsRouter } from './modules/swaps/swaps.routes.js';
+import { activityRouter } from './modules/activity/activity.routes.js';
 import { meRouter } from './routes/me.js';
 import { generalIpRateLimit } from './middleware/rateLimit.js';
 
@@ -75,6 +76,7 @@ export function createApp(): Express {
   app.use('/api/v1/teams', invitesRouter);
   app.use('/api/v1/teams', shiftsRouter);
   app.use('/api/v1/teams', swapsRouter);
+  app.use('/api/v1/teams', activityRouter);
   app.use('/api/v1/invites', inviteActionsRouter);
   app.use('/api/v1/invites', inviteActionsRouter);
   app.use('/api/v1/me', meRouter);

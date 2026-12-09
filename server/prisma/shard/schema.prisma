@@ -58,5 +58,6 @@ model ActivityEvent {
   payload   Json
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(3)
 
+  @@index([teamId, createdAt(sort: Desc), id(sort: Desc)], map: "activity_events_team_id_created_at_id_idx")
   @@map("activity_events")
 }
