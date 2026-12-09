@@ -4,6 +4,7 @@
  * from membership removal (404 because the team is no longer accessible).
  */
 
+import { activityQueryKeys } from './activityKeys';
 import { queryClient } from './queryClient';
 import {
   fetchMe,
@@ -55,6 +56,7 @@ export async function handleTeam404RemovalCheck(
     queryClient.removeQueries({ queryKey: teamQueryKeys.invites(teamId) });
     queryClient.removeQueries({ queryKey: shiftQueryKeys.teamAll(teamId) });
     queryClient.removeQueries({ queryKey: swapQueryKeys.teamAll(teamId) });
+    queryClient.removeQueries({ queryKey: activityQueryKeys.teamAll(teamId) });
 
     setActiveTeamId(null);
     const nextMembership = resolveActiveMembership(freshMe, null);

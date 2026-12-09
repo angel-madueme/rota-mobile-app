@@ -4,6 +4,7 @@
  * and keeps Zustand activeTeamId aligned with GET /api/v1/me memberships.
  */
 
+import { activityQueryKeys } from './activityKeys';
 import { useEffect } from 'react';
 import { useRouter, type Href } from 'expo-router';
 import { useAuthStore } from './authStore';
@@ -97,6 +98,7 @@ export function useTeamRouteSync() {
         queryClient.removeQueries({
           queryKey: swapQueryKeys.teamAll(removedTeamId),
         });
+        queryClient.removeQueries({ queryKey: activityQueryKeys.teamAll(removedTeamId) });
         const nextMembership = resolveActiveMembership(meData, null);
         setActiveTeamId(nextMembership?.teamId ?? null);
         showRemovedFromTeamNotice({

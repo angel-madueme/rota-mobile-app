@@ -1,6 +1,6 @@
 /**
  * ROTA - Signed-In Home Tab Container (Phase 20, Decision 0038)
- * Renders three tabs in Milestone 3: Schedule, Team, and Settings.
+ * Renders Schedule, Team, Activity, and Settings as each feature ships.
  * Enforces empty-membership redirect to /create-team and keeps activeTeamId synced.
  */
 
@@ -27,18 +27,14 @@ export interface HomeTabBarProps {
 export const HOME_TABS = [
   { value: 'schedule', label: 'Schedule', icon: 'calendar' },
   { value: 'team', label: 'Team', icon: 'users' },
+  { value: 'activity', label: 'Activity', icon: 'file-text' },
   { value: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
 export function HomeTabBar({ state, navigation }: HomeTabBarProps): React.ReactElement {
   const router = useRouter();
   const currentRoute = state.routes[state.index]?.name;
-  const activeValue =
-    currentRoute === 'team'
-      ? 'team'
-      : currentRoute === 'settings'
-        ? 'settings'
-        : 'schedule';
+  const activeValue = HOME_TABS.find((tab) => tab.value === currentRoute)?.value ?? 'schedule';
 
   return (
     <NavigationBar
@@ -50,12 +46,7 @@ export function HomeTabBar({ state, navigation }: HomeTabBarProps): React.ReactE
         if (navigation) {
           navigation.navigate(nextTab);
         } else {
-          const target =
-            nextTab === 'team'
-              ? '/home/team'
-              : nextTab === 'settings'
-                ? '/home/settings'
-                : '/home/schedule';
+          const target = `/home/${nextTab}`;
           router.replace(target as Href);
         }
       }}
@@ -101,6 +92,7 @@ export default function HomeTabsLayout(): React.ReactElement {
             title: 'Team',
           }}
         />
+        <Tabs.Screen name="activity" options={{ title: 'Activity' }} />
         <Tabs.Screen
           name="settings"
           options={{

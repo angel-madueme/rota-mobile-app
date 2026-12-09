@@ -7,6 +7,7 @@
  * - Calendar cache invalidation when a swap is approved.
  */
 
+import { activityQueryKeys } from './activityKeys';
 import { useMutation, useQuery, type QueryKey } from '@tanstack/react-query';
 import { apiClient } from './apiClient';
 import { useAuthStore } from './authStore';
@@ -174,7 +175,10 @@ export function useCreateSwapMutation(
           previousQueries,
         };
       },
-      onSuccess: (createdSwap, _vars, context) => {
+      onSuccess: async (createdSwap, _vars, context) => {
+        if (teamId) {
+          await queryClient.invalidateQueries({ queryKey: activityQueryKeys.teamAll(teamId) });
+        }
         if (!context) {
           return;
         }
@@ -246,6 +250,7 @@ export function useApproveSwapMutation(teamId: string | null | undefined) {
           await Promise.all([
             queryClient.invalidateQueries({ queryKey: swapQueryKeys.teamAll(teamId) }),
             queryClient.invalidateQueries({ queryKey: shiftQueryKeys.teamAll(teamId) }),
+            queryClient.invalidateQueries({ queryKey: activityQueryKeys.teamAll(teamId) }),
           ]);
         }
       },
@@ -268,7 +273,10 @@ export function useRejectSwapMutation(teamId: string | null | undefined) {
       },
       onSuccess: async () => {
         if (teamId) {
-          await queryClient.invalidateQueries({ queryKey: swapQueryKeys.teamAll(teamId) });
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: swapQueryKeys.teamAll(teamId) }),
+            queryClient.invalidateQueries({ queryKey: activityQueryKeys.teamAll(teamId) }),
+          ]);
         }
       },
     },
@@ -290,7 +298,10 @@ export function useCancelSwapMutation(teamId: string | null | undefined) {
       },
       onSuccess: async () => {
         if (teamId) {
-          await queryClient.invalidateQueries({ queryKey: swapQueryKeys.teamAll(teamId) });
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: swapQueryKeys.teamAll(teamId) }),
+            queryClient.invalidateQueries({ queryKey: activityQueryKeys.teamAll(teamId) }),
+          ]);
         }
       },
     },

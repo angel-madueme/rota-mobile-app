@@ -14,6 +14,7 @@ import {
   StyleProp,
   ViewStyle,
   GestureResponderEvent,
+  type TextProps,
 } from 'react-native';
 import { Icon } from '../core/Icon';
 import { CircularProgress } from '../feedback/CircularProgress';
@@ -35,6 +36,9 @@ export interface ButtonProps {
   ariaLabel?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  /** Let constrained action labels wrap and grow instead of truncating. */
+  wrapLabel?: boolean;
+  onLabelTextLayout?: TextProps['onTextLayout'];
 }
 
 export function Button({
@@ -52,6 +56,8 @@ export function Button({
   ariaLabel,
   style,
   testID,
+  wrapLabel = false,
+  onLabelTextLayout,
 }: ButtonProps): React.ReactElement | null {
   const { theme } = useTheme();
   const handlePress = onPress ?? onClick;
@@ -135,7 +141,9 @@ export function Button({
       style={({ pressed }) => [
         styles.base,
         {
-          height,
+          height: wrapLabel ? undefined : height,
+          minHeight: wrapLabel ? height : undefined,
+          paddingVertical: wrapLabel ? theme.spacing.space8 : undefined,
           paddingHorizontal,
           borderRadius: theme.components.buttonRadius,
           backgroundColor:
@@ -151,7 +159,7 @@ export function Button({
         style,
       ]}
     >
-      <View style={styles.contentRow}>
+      <View style={[styles.contentRow, wrapLabel && { flexShrink: 1 }]}>
         {loading ? (
           <CircularProgress size={18} stroke={2.5} color={contentColor} />
         ) : (
@@ -167,6 +175,7 @@ export function Button({
             <Text
               style={[
                 styles.label,
+                wrapLabel && { flexShrink: 1 },
                 {
                   fontFamily: textStyle.fontFamily,
                   fontSize: textStyle.fontSize,
@@ -175,7 +184,8 @@ export function Button({
                   color: contentColor,
                 },
               ]}
-              numberOfLines={1}
+              numberOfLines={wrapLabel ? undefined : 1}
+              onTextLayout={onLabelTextLayout}
             >
               {children}
             </Text>

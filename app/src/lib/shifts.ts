@@ -6,6 +6,7 @@
  * - Immediate cache invalidation on create, edit, and delete (no optimistic updates).
  */
 
+import { activityQueryKeys } from './activityKeys';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import { apiClient } from './apiClient';
@@ -120,9 +121,10 @@ export function useCreateShiftMutation(teamId: string | null | undefined) {
       },
       onSuccess: async () => {
         if (teamId) {
-          await queryClient.invalidateQueries({
-            queryKey: shiftQueryKeys.teamAll(teamId),
-          });
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: shiftQueryKeys.teamAll(teamId) }),
+            queryClient.invalidateQueries({ queryKey: activityQueryKeys.teamAll(teamId) }),
+          ]);
         }
       },
     },
@@ -137,6 +139,7 @@ async function invalidateShiftAndSwapCaches(teamId: string | null | undefined): 
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: shiftQueryKeys.teamAll(teamId) }),
     queryClient.invalidateQueries({ queryKey: swapQueryKeys.teamAll(teamId) }),
+    queryClient.invalidateQueries({ queryKey: activityQueryKeys.teamAll(teamId) }),
   ]);
 }
 

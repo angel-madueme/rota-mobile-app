@@ -5,6 +5,7 @@
  * and Cancel (requester) actions, loading/empty/error states, and team-isolation handling.
  */
 
+import { resolveMemberLabel } from '../lib/memberLabel';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import * as ExpoRouter from 'expo-router';
@@ -250,7 +251,7 @@ function SwapsScreenContent({
   }, [membersQuery.data, currentUserId, currentUserEmail]);
 
   const resolveMemberEmail = useCallback(
-    (userId: string): string => memberEmailByUserId.get(userId) ?? 'Former team member',
+    (userId: string): string => resolveMemberLabel(userId, memberEmailByUserId),
     [memberEmailByUserId],
   );
 

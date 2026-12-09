@@ -304,9 +304,10 @@ export function formatWeekRangeLabel(weekStartKey: string, teamTimeZone: string)
   return `${startDt.setLocale('en-GB').toFormat('d MMM')} - ${endDt.setLocale('en-GB').toFormat('d MMM')}`;
 }
 
-export type WeekdayDateStyle = 'shortWithYear' | 'fullNoYear' | 'fullWithYear';
+export type WeekdayDateStyle = 'shortNoYear' | 'shortWithYear' | 'fullNoYear' | 'fullWithYear';
 
 const WEEKDAY_DATE_PATTERNS: Record<WeekdayDateStyle, string> = {
+  shortNoYear: 'ccc, d MMM',
   shortWithYear: 'ccc, d MMM yyyy',
   fullNoYear: 'cccc, d MMMM',
   fullWithYear: 'cccc, d MMMM yyyy',
@@ -557,4 +558,13 @@ export function shiftToFormValues(
     endDateKey: endDt.isValid ? (endDt.toISODate() ?? fallbackToday) : fallbackToday,
     endTimeHm: endDt.isValid ? endDt.toFormat('HH:mm') : '17:00',
   };
+}
+
+/** Uses the same zone resolution and date formatter as Schedule. */
+export function formatActivityOccurredAt(iso: string, teamTimeZone: string): string {
+  const { timeZone } = resolveTeamTimeZone(teamTimeZone);
+  const dt = DateTime.fromISO(iso, { zone: 'utc' }).setZone(timeZone);
+  return dt.isValid
+    ? `${formatWeekdayDate(dt, 'shortNoYear')}, ${formatTime24h(iso, timeZone)}`
+    : 'Time unavailable';
 }

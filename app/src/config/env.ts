@@ -7,13 +7,10 @@
 
 /**
  * Returns true if spike / diagnostic links and test routing should be enabled.
- * Active in local development (__DEV__ === true) or when EXPO_PUBLIC_ENABLE_SPIKES === 'true'.
+ * Active only in local development (__DEV__ === true).
  */
 export function isSpikesEnabled(): boolean {
-  if (typeof __DEV__ !== 'undefined' && __DEV__) {
-    return true;
-  }
-  return process.env.EXPO_PUBLIC_ENABLE_SPIKES === 'true';
+  return typeof __DEV__ !== 'undefined' && __DEV__;
 }
 
 /**

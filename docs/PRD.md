@@ -899,7 +899,7 @@ Each data screen has: loading (skeleton), empty (designed), error with retry, an
 
 ### 14.3 Navigation and links
 
-- Expo Router. Tabs: Schedule, Activity, Team, Settings (Billing sits inside Team for the Owner). Tabs appear as their features ship. In Milestone 2 the tab bar shows Team and Settings. Schedule and Activity are added in Milestone 3 (decision 0038).
+- Expo Router. Tabs: Schedule, Team, Activity, Settings (Billing sits inside Team for the Owner). Tabs appear as their features ship. In Milestone 2 the tab bar shows Team and Settings. Schedule and Activity are added in Milestone 3 (decision 0038).
 - URL scheme `rota://`. Deep link routes: `invite`, `magic`, `reset`, `pay-return`, `shift/:id`, `swap/:id`, `billing`.
 - **Dev build, not Expo Go.** Push notifications need a development build made with EAS Build.
 - **SPIKE S2:** Android push needs Firebase Cloud Messaging credentials set up for the EAS build. Prove a real push reaches Angel's phone before building the notification features.

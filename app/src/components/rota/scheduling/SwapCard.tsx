@@ -5,10 +5,10 @@
  * and role-gated Approve / Reject / Cancel actions without confirmation dialogs.
  */
 
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useTheme } from '../../../theme';
-import { Button } from '../../actions/Button';
+import { Button, type ButtonProps } from '../../actions/Button';
 import { Avatar } from '../../containment/Avatar';
 import { formatSwapRequestedAt, formatSwapShiftWhen } from '../../../lib/shiftTime';
 import type { SwapRequest, SwapStatus } from '../../../lib/swaps';
@@ -188,54 +188,66 @@ export function SwapCard({
       </Text>
 
       {showActionRow ? (
-        <View style={styles.actionsRow}>
-          {showManagerActions ? (
-            <>
-              <Button
-                testID={`swap-reject-${swap.id}`}
-                variant="outlined"
-                destructive
-                size="medium"
-                loading={activeAction === 'reject'}
-                disabled={isCardBusy}
-                onPress={() => onReject?.(swap.id)}
-                style={styles.actionBtn}
-              >
-                Reject
-              </Button>
-              <Button
-                testID={`swap-approve-${swap.id}`}
-                variant="filled"
-                size="medium"
-                loading={activeAction === 'approve'}
-                disabled={isCardBusy}
-                onPress={() => onApprove?.(swap.id)}
-                style={styles.actionBtn}
-              >
-                Approve
-              </Button>
-            </>
-          ) : null}
-
-          {showRequesterCancel ? (
-            <Button
-              testID={`swap-cancel-${swap.id}`}
-              variant="outlined"
-              destructive
-              size="medium"
-              loading={activeAction === 'cancel'}
-              disabled={isCardBusy}
-              onPress={() => onCancel?.(swap.id)}
-              style={styles.actionBtn}
-            >
-              Cancel
-            </Button>
-          ) : null}
-        </View>
+        <SwapCardActions swapId={swap.id} canApprove={showManagerActions}
+          secondaryAction={showRequesterCancel ? 'cancel' : 'reject'}
+          activeAction={activeAction} disabled={isCardBusy}
+          onApprove={onApprove} onSecondary={showRequesterCancel ? onCancel : onReject} />
       ) : null}
     </View>
   );
 }
+
+
+interface SwapCardActionsProps {
+  swapId: string;
+  canApprove: boolean;
+  secondaryAction: 'reject' | 'cancel';
+  activeAction: SwapCardAction | null;
+  disabled: boolean;
+  onApprove?: (swapId: string) => void;
+  onSecondary?: (swapId: string) => void;
+}
+
+function SwapCardActions({
+  swapId, canApprove, secondaryAction, activeAction, disabled, onApprove, onSecondary,
+}: SwapCardActionsProps): React.ReactElement {
+  const { fontScale } = useWindowDimensions();
+  const width = useRef(0);
+  const [wrappedAtScale, setWrappedAtScale] = useState<number | null>(null);
+  // Match the form's large-text layout rule, and also react to actual label wrapping.
+  const stacked = fontScale >= 1.3 || wrappedAtScale === fontScale;
+  const buttonStyle = stacked ? undefined : styles.actionBtn;
+  const labelLayout: NonNullable<ButtonProps['onLabelTextLayout']> = (event) => {
+    if (canApprove && !stacked && event.nativeEvent.lines.length > 1) {
+      setWrappedAtScale(fontScale);
+    }
+  };
+  const secondary = <Button key="secondary" testID={`swap-${secondaryAction}-${swapId}`}
+    variant="outlined" destructive size="medium" wrapLabel onLabelTextLayout={labelLayout}
+    loading={activeAction === secondaryAction} disabled={disabled}
+    onPress={() => onSecondary?.(swapId)} style={buttonStyle} fullWidth={stacked}>
+    {secondaryAction === 'cancel' ? 'Cancel' : 'Reject'}
+  </Button>;
+  const approve = canApprove ? <Button key="approve" testID={`swap-approve-${swapId}`}
+    variant="filled" size="medium" wrapLabel onLabelTextLayout={labelLayout}
+    loading={activeAction === 'approve'} disabled={disabled}
+    onPress={() => onApprove?.(swapId)} style={buttonStyle} fullWidth={stacked}>
+    Approve
+  </Button> : null;
+
+  return <View testID={`swap-actions-${swapId}`}
+    onLayout={(event) => {
+      const nextWidth = event.nativeEvent.layout.width;
+      if (width.current > 0 && nextWidth !== width.current) {
+        setWrappedAtScale(null);
+      }
+      width.current = nextWidth;
+    }}
+    style={[styles.actionsRow, { flexDirection: stacked ? 'column' : 'row', alignItems: 'stretch' }]}>
+    {stacked ? [approve, secondary] : [secondary, approve]}
+  </View>;
+}
+
 
 const styles = StyleSheet.create({
   card: {
