@@ -16,8 +16,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://rota-api-g0ec.onrender.com",
-        "EXPO_PUBLIC_ENABLE_SPIKES": "true"
+        "EXPO_PUBLIC_API_URL": "https://rota-api-g0ec.onrender.com"
       }
     },
     "production": {
