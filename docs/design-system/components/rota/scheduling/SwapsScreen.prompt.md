@@ -11,7 +11,7 @@ Layout from top to bottom:
    - `"Approved"`
    - `"Declined"`
    - `"Cancelled"`
-3. Scrollable list (`16 dp` padding, `12 dp` vertical gap) with pull-to-refresh (`RefreshControl`) rendering `SwapRequestCard` (`SwapCard`) items for the selected status. Actions (`"Reject"`, `"Approve"`, `"Cancel"`) run directly on tap with no confirmation dialogs; missing or removed members display as `"Former team member"`.
+3. Scrollable list (`16 dp` padding, `12 dp` vertical gap) with pull-to-refresh (`RefreshControl`) rendering `SwapRequestCard` (`SwapCard`) items for the selected status. At most two actions run directly on tap with no confirmation dialogs. Owner/Manager: Reject and Approve on another person's request, Cancel and Approve on their own. Staff requesters: Cancel only; other Staff: none. Owner/Manager targets follow the role rule. Resolved cards show none. Two actions share equal width with Approve right, then stack full width with Approve first on label wrap or font scale >= 1.3 (see [SwapRequestCard](../people/SwapRequestCard.prompt.md)); missing or removed members display as `"Former team member"`.
 
 States and copy:
 - Loading: two `132 dp` full-width `Skeleton` cards (`12 dp` gap).
