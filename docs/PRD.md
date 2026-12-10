@@ -1285,6 +1285,4 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.17 | 2026-12-01 | Document pending invite storage in `expo-secure-store` (never `AsyncStorage`), 7-day local retention, and Zustand invite flow state in Section 14.4 (decision record 0040). |
 | 1.18 | 2026-12-02 | Update FR-AUTH-01 and FR-AUTH-07 for unverified sign-up replacement: an existing unverified account replaces its password, invalidates prior verification and magic-link tokens, revokes sessions, and sends a fresh verification email, while existing verified accounts still receive only the notice email with identical API responses (decision record 0041). |
 | 1.19 | 2026-12-02 | Clarify FR-TEAM-04 Milestone 2 scope: member removal deletes only the membership row and frees the seat immediately, while unassigning future shifts, cancelling pending swaps, and writing activity events defer to Milestone 3 (decision record 0042). |
-
-
 | 1.20 | 2026-12-10 | Add target consent, response routes, acceptance idempotency and SWAP_NOT_ACCEPTED (decision 0053). |

@@ -1329,7 +1329,7 @@ Decline returns the same success shape with REJECTED, resolvedAt and resolvedByU
 
 Errors: 400 VALIDATION_ERROR (invalid request), 401 UNAUTHENTICATED (not signed in), 403 FORBIDDEN (member is not the target), 404 NOT_FOUND (team/swap does not exist in this team or caller is not a member), 409 ALREADY_RESOLVED (already decided), 409 SHIFT_OVERLAP on first Accept (already booked), 429 RATE_LIMITED (too many requests). Unlike requester cancellation, unrelated Staff receive 403 FORBIDDEN (signed in but not allowed) on these response routes.
 
-Lock order is shift rows, target advisory lock when needed, then swap row and conditional version update. Manager Reject and requester Cancel remain allowed on PENDING before and after acceptance. Declined history includes manager rejection and target decline; the card says "Declined by <email>" using resolvedByUserId and the existing roster fallback.
+Lock order is shift rows, target advisory lock when needed, then swap row and conditional version update. Manager Reject and requester Cancel remain allowed on PENDING before and after acceptance. Declined history includes manager rejection and target decline; the card says `"Declined by <email>"` using resolvedByUserId and the existing roster fallback.
 
 SWAP_ACCEPTED and SWAP_DECLINED reuse SwapActivityPayload: swapId, shiftId, shiftTitle, shiftStartsAt, shiftEndsAt, requesterEmail, targetEmail and actorEmail. Actor is the target. Snapshots stay unchanged by later roster edits.
 

@@ -16,6 +16,7 @@ Layout from top to bottom:
 ## Consent and actions (decision 0053)
 
 For PENDING cards, target identity takes precedence until acceptance:
+
 - Target in any role, not yet accepted: Decline and Accept.
 - Owner/Manager target after acceptance: Reject and Approve.
 - Uninvolved Owner/Manager: Reject before acceptance, Reject and Approve after.
@@ -23,7 +24,7 @@ For PENDING cards, target identity takes precedence until acceptance:
 - Staff requester: Cancel only. Other Staff, including an accepted target: no actions.
 - Resolved swaps: no actions.
 
-Show "Waiting for <email> to accept" before acceptance and "<email> accepted, waiting for approval" after. REJECTED cards show "Declined by <email>", using resolvedByUserId and the roster's Former team member fallback.
+Show `"Waiting for <email> to accept"` before acceptance and `"<email> accepted, waiting for approval"` after. REJECTED cards show `"Declined by <email>"`, using resolvedByUserId and the roster's Former team member fallback.
 
 Never show three buttons. Two buttons share equal width. Accept or Approve is filled/right; Decline, Reject or Cancel is outlined with existing destructive text. Stack full width with the main action first on label wrap or font scale >= 1.3. Keep the wrap-aware Button mode and busy guard. Actions run directly with no confirmation dialog. A manager says Reject; a target says Decline.
 
@@ -35,4 +36,4 @@ States and copy:
   - `Approved` (`tone="neutral"`): title `"No approved swaps"`, body `"Approved swap requests will appear here."`
   - `Declined` (`tone="neutral"`): title `"No declined swaps"`, body `"Declined swap requests will appear here."`
   - `Cancelled` (`tone="neutral"`): title `"No cancelled swaps"`, body `"Cancelled swap requests will appear here."`
-- Outcome `Snackbar` toasts (`"Swap approved."`, `"Swap declined."`, `"Swap cancelled."`) and all swap error messages live in `components/feedback/Snackbar.prompt.md`.
+- Outcome `Snackbar` toasts (`"Swap accepted."`, `"Swap approved."`, `"Swap declined."`, `"Swap cancelled."`) and all swap error messages live in `components/feedback/Snackbar.prompt.md`.

@@ -1,7 +1,7 @@
 Rota single-shift swap request card (`SwapCard` in `app/`) plus `EmployeeRow` and `TeamInviteCard`.
 
 ```jsx
-<SwapRequestCard id={swap.id} status={swap.status} shift={swap.shift} requesterUserId={swap.requesterUserId} targetUserId={swap.targetUserId} requesterEmail={requesterEmail} targetEmail={targetEmail} createdAt={swap.createdAt} teamTimeZone="America/New_York" currentUserId={currentUserId} canManage={canManage} activeAction={activeAction} onApprove={approveSwap} onReject={rejectSwap} onCancel={cancelSwap} />
+<SwapCard swap={swap} teamTimeZone="America/New_York" currentUserId={currentUserId} resolveMemberEmail={resolveMemberEmail} canManage={canManage} activeAction={activeAction} onAccept={acceptSwap} onDecline={declineSwap} onApprove={approveSwap} onReject={rejectSwap} onCancel={cancelSwap} />
 ```
 
 Outlined card (`cardSurface`, `1 dp` `outlineVariant`, `cardRadius` `16 dp`, `16 dp` padding, `10 dp` vertical gap). Content from top to bottom:
@@ -13,6 +13,7 @@ Outlined card (`cardSurface`, `1 dp` `outlineVariant`, `cardRadius` `16 dp`, `16
 ## Consent and actions (decision 0053)
 
 For PENDING cards, target identity takes precedence until acceptance:
+
 - Target in any role, not yet accepted: Decline and Accept.
 - Owner/Manager target after acceptance: Reject and Approve.
 - Uninvolved Owner/Manager: Reject before acceptance, Reject and Approve after.
@@ -20,7 +21,7 @@ For PENDING cards, target identity takes precedence until acceptance:
 - Staff requester: Cancel only. Other Staff, including an accepted target: no actions.
 - Resolved swaps: no actions.
 
-Show "Waiting for <email> to accept" before acceptance and "<email> accepted, waiting for approval" after. REJECTED cards show "Declined by <email>", using resolvedByUserId and the roster's Former team member fallback.
+Show `"Waiting for <email> to accept"` before acceptance and `"<email> accepted, waiting for approval"` after. REJECTED cards show `"Declined by <email>"`, using resolvedByUserId and the roster's Former team member fallback.
 
 Never show three buttons. Two buttons share equal width. Accept or Approve is filled/right; Decline, Reject or Cancel is outlined with existing destructive text. Stack full width with the main action first on label wrap or font scale >= 1.3. Keep the wrap-aware Button mode and busy guard. Actions run directly with no confirmation dialog. A manager says Reject; a target says Decline.
 
