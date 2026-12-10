@@ -33,3 +33,5 @@ export const listSwapsQuerySchema = z
 export type SwapParamsInput = z.infer<typeof swapParamsSchema>;
 export type CreateSwapInput = z.infer<typeof createSwapSchema>;
 export type ListSwapsQueryInput = z.infer<typeof listSwapsQuerySchema>;
+
+export const swapResponseInputSchema = z.object({}).strict();

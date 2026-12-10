@@ -148,6 +148,16 @@ describe('Phase 21: Swaps API, Concurrency Locking, Auto-Cancel & Activity Event
     };
   }
 
+
+  async function acceptFixture(teamId: string, swapId: string) {
+    const team = createdTeamIds.find((t) => t.id === teamId)!;
+    const swap = await getShardClient(team.shardIndex).swapRequest.findFirstOrThrow({ where: { id: swapId, teamId } });
+    const session = await db.authSession.findFirstOrThrow({ where: { userId: swap.targetUserId } });
+    await request(app).post('/api/v1/teams/' + teamId + '/swaps/' + swapId + '/accept')
+      .set('Authorization', 'Bearer ' + signAccessToken({ sub: swap.targetUserId, sid: session.id }, secret))
+      .set('X-Forwarded-For', forwardedHeader(nextTestIp())).expect(200);
+  }
+
   beforeAll(async () => {
     if (redis.status === 'wait') {
       await redis.connect();
@@ -215,6 +225,7 @@ describe('Phase 21: Swaps API, Concurrency Locking, Auto-Cancel & Activity Event
         status: 'PENDING',
         requesterUserId: staffA.userId,
         targetUserId: staffB.userId,
+        targetAcceptedAt: null,
         createdAt: expect.any(String),
         resolvedAt: null,
         resolvedByUserId: null,
@@ -487,6 +498,7 @@ describe('Phase 21: Swaps API, Concurrency Locking, Auto-Cancel & Activity Event
           .send({ shiftId: shift.id, targetUserId: staffB.userId });
         expect(swapRes.status).toBe(201);
         const swapId = swapRes.body.data.id as string;
+      await acceptFixture(teamId, swapId);
 
         const [resA, resB] = await Promise.all([
           request(app)
@@ -510,7 +522,7 @@ describe('Phase 21: Swaps API, Concurrency Locking, Auto-Cancel & Activity Event
 
         const updatedSwap = await shardDb.swapRequest.findUnique({ where: { id: swapId } });
         expect(updatedSwap?.status).toBe('APPROVED');
-        expect(updatedSwap?.version).toBe(2);
+        expect(updatedSwap?.version).toBe(3);
 
         const approveEvents = await shardDb.activityEvent.findMany({
           where: { teamId, subjectId: swapId, type: ACTIVITY_EVENT_TYPES.SWAP_APPROVED },
@@ -545,6 +557,7 @@ describe('Phase 21: Swaps API, Concurrency Locking, Auto-Cancel & Activity Event
         .send({ shiftId: shift.id, targetUserId: staffB.userId });
       expect(swapRes.status).toBe(201);
       const swapId = swapRes.body.data.id as string;
+      await acceptFixture(teamId, swapId);
 
       // Simulated activity insert failure rolls back BOTH swap and shift and leaves calver untouched
       const vBeforeFail = Number((await redis.get(verKey)) ?? '0');
@@ -562,7 +575,7 @@ describe('Phase 21: Swaps API, Concurrency Locking, Auto-Cancel & Activity Event
       const afterFailSwap = await shardDb.swapRequest.findUnique({ where: { id: swapId } });
       const afterFailShift = await shardDb.shift.findUnique({ where: { id: shift.id } });
       expect(afterFailSwap?.status).toBe('PENDING');
-      expect(afterFailSwap?.version).toBe(1);
+      expect(afterFailSwap?.version).toBe(2);
       expect(afterFailShift?.assigneeUserId).toBe(staffA.userId);
       expect(Number((await redis.get(verKey)) ?? '0')).toBe(vBeforeFail);
 
@@ -592,6 +605,8 @@ describe('Phase 21: Swaps API, Concurrency Locking, Auto-Cancel & Activity Event
         .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
         .send({ shiftId: mgrShift.id, targetUserId: staffC.userId });
       expect(selfReqSwap.status).toBe(201);
+
+      await acceptFixture(teamId, selfReqSwap.body.data.id);
 
       // Remove staffC before approve -> 400 VALIDATION_ERROR and swap stays PENDING
       await db.membership.delete({
@@ -629,6 +644,7 @@ describe('Phase 21: Swaps API, Concurrency Locking, Auto-Cancel & Activity Event
         .send({ shiftId: tgtShift.id, targetUserId: manager.userId });
       expect(tgtSwapRes.status).toBe(201);
 
+      await acceptFixture(teamId, tgtSwapRes.body.data.id);
       const selfTargetApproveRes = await request(app)
         .post(`/api/v1/teams/${teamId}/swaps/${tgtSwapRes.body.data.id}/approve`)
         .set('Authorization', `Bearer ${manager.token}`)
@@ -658,6 +674,7 @@ describe('Phase 21: Swaps API, Concurrency Locking, Auto-Cancel & Activity Event
         .send({ shiftId: shift.id, targetUserId: staffB.userId });
       expect(swapRes.status).toBe(201);
       const swapId = swapRes.body.data.id as string;
+      await acceptFixture(teamId, swapId);
 
       // Manager assigns staffB to a conflicting shift before approving the swap
       const conflictingShift = await createShiftViaApi({
@@ -1043,6 +1060,7 @@ describe('Phase 21: Swaps API, Concurrency Locking, Auto-Cancel & Activity Event
           .send({ shiftId: shift.id, targetUserId: staffB.userId });
         expect(swapRes.status).toBe(201);
         const swapId = swapRes.body.data.id as string;
+      await acceptFixture(teamId, swapId);
 
         const [approveRes, patchRes] = await Promise.all([
           request(app)
@@ -1093,6 +1111,8 @@ describe('Phase 21: Swaps API, Concurrency Locking, Auto-Cancel & Activity Event
         .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
         .send({ shiftId: shift.id, targetUserId: staffB.userId });
       expect(swapRes.status).toBe(201);
+
+      await acceptFixture(teamId, swapRes.body.data.id);
 
       // Warm cache before approve
       config.CACHE_ENABLED = true;

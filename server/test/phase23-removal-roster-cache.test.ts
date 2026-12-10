@@ -288,6 +288,8 @@ describe('Phase 23: Member Removal Cleanup & Roster Cache', () => {
         fut3Id,
         targetUser.userId,
       );
+      await request(app).post(`/api/v1/teams/${teamId}/swaps/${approvedHistorySwapId}/accept`)
+        .set('Authorization', `Bearer ${targetUser.token}`).expect(200);
       await request(app)
         .post(`/api/v1/teams/${teamId}/swaps/${approvedHistorySwapId}/approve`)
         .set('Authorization', `Bearer ${manager.token}`)
@@ -953,6 +955,8 @@ describe('Phase 23: Member Removal Cleanup & Roster Cache', () => {
           removeAsTarget ? targetUser.userId : peerA.userId,
         );
 
+        await request(app).post(`/api/v1/teams/${teamId}/swaps/${swapId}/accept`)
+          .set('Authorization', `Bearer ${removeAsTarget ? targetUser.token : peerA.token}`).expect(200);
         const [removeRes, approveRes] = await Promise.all([
           request(app)
             .delete(`/api/v1/teams/${teamId}/members/${targetUser.userId}`)

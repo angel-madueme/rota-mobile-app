@@ -26,6 +26,7 @@ export interface SwapRecord {
   shiftId: string;
   requesterId: string;
   targetUserId: string;
+  targetAcceptedAt: Date | null;
   status: SwapStatus;
   version: number;
   createdAt: Date;
@@ -57,6 +58,7 @@ export type CreateSwapRepoResult =
   | { kind: 'OK'; swap: SwapRecord; shift: SwapShiftSummaryRecord };
 
 export type ApproveSwapRepoResult =
+  | { kind: 'NOT_ACCEPTED' }
   | { kind: 'NOT_FOUND' }
   | { kind: 'ALREADY_RESOLVED' }
   | { kind: 'TARGET_NOT_MEMBER' }
@@ -76,6 +78,7 @@ function toSwapRecord(row: SwapRequest): SwapRecord {
     shiftId: row.shiftId,
     requesterId: row.requesterId,
     targetUserId: row.targetUserId,
+    targetAcceptedAt: row.targetAcceptedAt,
     status: row.status,
     version: row.version,
     createdAt: row.createdAt,
@@ -131,6 +134,7 @@ export class SwapsRepository {
         shift_id AS "shiftId",
         requester_id AS "requesterId",
         target_user_id AS "targetUserId",
+        target_accepted_at AS "targetAcceptedAt",
         status,
         version,
         created_at AS "createdAt",
@@ -381,6 +385,9 @@ export class SwapsRepository {
       if (lockedSwap.status !== 'PENDING') {
         return { kind: 'ALREADY_RESOLVED' };
       }
+      if (!lockedSwap.targetAcceptedAt) {
+        return { kind: 'NOT_ACCEPTED' };
+      }
       if (!params.knownMemberIds.has(lockedSwap.targetUserId)) {
         return { kind: 'TARGET_NOT_MEMBER' };
       }
@@ -579,6 +586,65 @@ export class SwapsRepository {
         swap: updatedSwap,
         shift: toShiftSummary(lockedShift),
       };
+    }, SHARD_TRANSACTION_OPTIONS);
+  }
+
+  /**
+   * Consent follows the same shift -> assignee -> swap order as approval (decision 0053).
+   * The accepted marker, version and snapshot event commit together.
+   */
+  async respondToSwapWithActivity(params: {
+    scope: TeamScope; swapId: string; shiftId: string; targetUserId: string;
+    actorId: string; actorEmail: string; requesterEmail: string; targetEmail: string;
+    eventId: string; action: 'accept' | 'decline'; now: Date;
+  }): Promise<
+    | { kind: 'NOT_FOUND' | 'NOT_TARGET' | 'ALREADY_RESOLVED' | 'OVERLAP' }
+    | { kind: 'OK'; swap: SwapRecord; shift: SwapShiftSummaryRecord | null }
+  > {
+    const shard = getShardClient(params.scope.shardIndex, 'write');
+    return shard.$transaction(async (tx) => {
+      const shift = await this.shiftsRepo.lockShiftForUpdate(tx, params.scope.teamId, params.shiftId);
+      if (shift) {
+        await this.shiftsRepo.acquireAssigneeShiftLock(tx, params.scope.teamId, params.targetUserId);
+      }
+      const swap = await this.lockSwapForUpdate(tx, params.scope.teamId, params.swapId);
+      if (!swap) return { kind: 'NOT_FOUND' };
+      if (swap.targetUserId !== params.actorId) return { kind: 'NOT_TARGET' };
+      if (swap.status !== 'PENDING') return { kind: 'ALREADY_RESOLVED' };
+      // Idempotency precedes overlap: a retry must not re-decide an accepted request.
+      if (swap.targetAcceptedAt) {
+        return params.action === 'accept'
+          ? { kind: 'OK', swap, shift: shift ? toShiftSummary(shift) : null }
+          : { kind: 'ALREADY_RESOLVED' };
+      }
+      if (!shift) return { kind: 'NOT_FOUND' };
+      if (params.action === 'accept' && await this.shiftsRepo.hasOverlappingAssigneeShift(
+        tx, params.scope.teamId, swap.targetUserId, shift.startsAt, shift.endsAt, shift.id,
+      )) return { kind: 'OVERLAP' };
+      const data = params.action === 'accept'
+        ? { targetAcceptedAt: params.now, version: { increment: 1 } }
+        : { status: 'REJECTED' as const, resolvedAt: params.now, resolvedBy: params.actorId,
+          version: { increment: 1 } };
+      const changed = await tx.swapRequest.updateMany({
+        where: { id: swap.id, teamId: params.scope.teamId, status: 'PENDING',
+          version: swap.version, targetAcceptedAt: null }, data,
+      });
+      if (changed.count !== 1) return { kind: 'ALREADY_RESOLVED' };
+      const updated = await tx.swapRequest.findFirstOrThrow({
+        where: { id: swap.id, teamId: params.scope.teamId },
+      });
+      const payload: SwapActivityPayload = {
+        swapId: swap.id, shiftId: shift.id, shiftTitle: shift.title,
+        shiftStartsAt: shift.startsAt.toISOString(), shiftEndsAt: shift.endsAt.toISOString(),
+        requesterEmail: params.requesterEmail, targetEmail: params.targetEmail,
+        actorEmail: params.actorEmail,
+      };
+      await this.shiftsRepo.insertActivityEvent(tx, {
+        id: params.eventId, teamId: params.scope.teamId,
+        type: params.action === 'accept' ? ACTIVITY_EVENT_TYPES.SWAP_ACCEPTED : ACTIVITY_EVENT_TYPES.SWAP_DECLINED,
+        actorId: params.actorId, subjectId: swap.id, payload, createdAt: params.now,
+      });
+      return { kind: 'OK', swap: toSwapRecord(updated), shift: toShiftSummary(shift) };
     }, SHARD_TRANSACTION_OPTIONS);
   }
 }
