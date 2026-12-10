@@ -5,6 +5,7 @@ import { validateBody, validateParams, validateQuery } from '../../middleware/va
 import { teamIdParamSchema } from '../teams/teams.schema.js';
 import {
   createSwapSchema,
+  swapResponseInputSchema,
   listSwapsQuerySchema,
   swapParamsSchema,
   type ListSwapsQueryInput,
@@ -120,6 +121,26 @@ export function createSwapsRouter(service: SwapsService = new SwapsService()): R
       }
     },
   );
+
+
+  for (const action of ['accept', 'decline'] as const) {
+    router.post(
+      '/:teamId/swaps/:swapId/' + action,
+      ...requireAuthChain(),
+      validateParams(swapParamsSchema),
+      requireTeamContext(),
+      validateBody(swapResponseInputSchema),
+      validateQuery(swapResponseInputSchema),
+      async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+        try {
+          const swap = await service.respondToSwap(
+            req.teamContext!.scope, req.auth!.userId, req.params.swapId, action,
+          );
+          res.status(200).json({ data: swap });
+        } catch (err) { next(err); }
+      },
+    );
+  }
 
   return router;
 }

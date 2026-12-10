@@ -7,7 +7,7 @@
 import { ApiError } from './apiClient';
 import { formatRetryAfter } from './formatRetryAfter';
 
-export type SwapMutationAction = 'create' | 'approve' | 'reject' | 'cancel';
+export type SwapMutationAction = 'create' | 'approve' | 'reject' | 'cancel' | 'accept' | 'decline';
 
 export type SwapErrorOutcome =
   | { kind: 'quiet' }
@@ -32,6 +32,7 @@ function isSafeMessage(message: string | undefined): message is string {
 }
 
 function getForbiddenMessage(action: SwapMutationAction): string {
+  if (action === 'accept' || action === 'decline') return 'Only the offered team member can respond to this swap.';
   if (action === 'create') {
     return 'You can only request a swap for your own shift.';
   }
@@ -42,6 +43,8 @@ function getForbiddenMessage(action: SwapMutationAction): string {
 }
 
 function getFallbackMessage(action: SwapMutationAction): string {
+  if (action === 'accept') return 'Could not accept swap. Try again.';
+  if (action === 'decline') return 'Could not decline swap. Try again.';
   if (action === 'create') {
     return 'Could not send swap request. Try again.';
   }
@@ -66,10 +69,15 @@ export function mapSwapMutationError(
       return { kind: 'quiet' };
     }
 
+    if (err.code === 'SWAP_NOT_ACCEPTED') {
+      return { kind: 'conflict', message: 'The offered team member has not accepted this swap yet.' };
+    }
     if (err.code === 'ALREADY_RESOLVED') {
       return {
         kind: 'already_resolved',
-        message: 'This swap request has already been resolved.',
+        message: action === 'decline'
+          ? 'This swap was already decided. If you accepted it, ask the requester to cancel.'
+          : 'This swap request has already been resolved.',
       };
     }
 

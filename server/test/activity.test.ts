@@ -199,7 +199,7 @@ describe('Phase 24 activity feed', () => {
     ['Owner', 0], ['Manager', 1], ['Staff', 2],
   ] as const)('shows the same complete team feed to %s on both shards', async (_role, userIndex) => {
     for (const teamIndex of [0, 1]) {
-      const rows = await seed(7, teamIndex);
+      const rows = await seed(Object.values(ACTIVITY_EVENT_TYPES).length, teamIndex);
       const response = await get(teamIndex, userIndex);
       expect(response.status).toBe(200);
       expect(response.body.data.items.map((item: { id: string }) => item.id)).toEqual(rows.map((row) => row.id));

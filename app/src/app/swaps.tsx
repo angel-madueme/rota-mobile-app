@@ -27,6 +27,8 @@ import { useAuthStore } from '../lib/authStore';
 import { resolveTeamTimeZone } from '../lib/shiftTime';
 import { mapSwapLoadError, mapSwapMutationError } from '../lib/swapErrors';
 import {
+  useAcceptSwapMutation,
+  useDeclineSwapMutation,
   useApproveSwapMutation,
   useCancelSwapMutation,
   useRejectSwapMutation,
@@ -183,6 +185,8 @@ function SwapsScreenContent({
 
   const swapsQuery = useTeamSwapsQuery(teamId, statusFilter);
   const membersQuery = useTeamMembersQuery(teamId);
+  const acceptMutation = useAcceptSwapMutation(teamId);
+  const declineMutation = useDeclineSwapMutation(teamId);
   const approveMutation = useApproveSwapMutation(teamId);
   const rejectMutation = useRejectSwapMutation(teamId);
   const cancelMutation = useCancelSwapMutation(teamId);
@@ -283,7 +287,13 @@ function SwapsScreenContent({
       inFlightRef.current = true;
       setInFlight({ swapId, action });
       try {
-        if (action === 'approve') {
+        if (action === 'accept') {
+          await acceptMutation.mutateAsync(swapId);
+          setSnackbarMessage('Swap accepted.');
+        } else if (action === 'decline') {
+          await declineMutation.mutateAsync(swapId);
+          setSnackbarMessage('Swap declined.');
+        } else if (action === 'approve') {
           await approveMutation.mutateAsync(swapId);
           setSnackbarMessage('Swap approved.');
         } else if (action === 'reject') {
@@ -320,6 +330,8 @@ function SwapsScreenContent({
       }
     },
     [
+      acceptMutation,
+      declineMutation,
       approveMutation,
       rejectMutation,
       cancelMutation,
@@ -436,6 +448,8 @@ function SwapsScreenContent({
                   canManage={canManage}
                   activeAction={inFlight?.swapId === swap.id ? inFlight.action : null}
                   actionsDisabled={Boolean(inFlight && inFlight.swapId !== swap.id)}
+                  onAccept={(id) => { void runAction(id, 'accept'); }}
+                  onDecline={(id) => { void runAction(id, 'decline'); }}
                   onApprove={(id) => {
                     void runAction(id, 'approve');
                   }}

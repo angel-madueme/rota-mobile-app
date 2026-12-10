@@ -16,7 +16,7 @@ The sentence uses bodyLarge and onSurface, wraps up to three lines, and shows st
 
 People use the same roster helper as SwapCard. Only a successful roster result may replace a missing email with "Former team member". While the roster is loading or failed, keep the stored email. The Avatar follows the resolved actor label. The row's accessibility label is the full sentence and time. It has no tap action.
 
-The seven event types describe shift creation, update, deletion and swap request, approval, rejection and cancellation. Cancellation copy distinguishes requester withdrawal, shift change, shift deletion and member removal. Missing people use "a team member"; missing titles use "the shift"; an unassigned shift uses "no one". A shift update uses the new title only if it is in the stored changes. Unknown types or cancellation causes use "Something changed in your team." Invalid timestamps show "Time unavailable". There are no names, "You" labels, filters, grouping, search or mark-all-as-read action.
+The nine event types describe shift creation, update, deletion and swap request, acceptance, target decline, approval, rejection and cancellation. Cancellation copy distinguishes requester withdrawal, shift change, shift deletion and member removal. Missing people use "a team member"; missing titles use "the shift"; an unassigned shift uses "no one". A shift update uses the new title only if it is in the stored changes. Unknown types or cancellation causes use "Something changed in your team." Invalid timestamps show "Time unavailable". There are no names, "You" labels, filters, grouping, search or mark-all-as-read action.
 
 ## Dividers and padding
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.7 (audited against Spikes S1–S4, M0 deploy results, preview build retest, and decision records 0001–0023, see Appendix C) |
+| Version | 1.20 (audited against Spikes S1–S4, M0 deploy results, preview build retest, and decision records 0001–0023, see Appendix C) |
 | Owner | Angel |
 | Project | Rota mobile app |
 | Repo | `rota-mobile-app` (monorepo) |
@@ -354,8 +354,13 @@ A Staff member (or anyone assigned) requests a swap for one of their own future 
 - AC: The target colleague must be a team member with no overlapping shift.
 
 **FR-SWAP-02** (M) `Brief: F-04`
-Managers and Owners approve or reject pending swaps.
-- State machine: `PENDING` to `APPROVED`, `REJECTED`, or `CANCELLED` (by the requester). No other transitions.
+Only the target, in any role, accepts or declines a pending swap. Managers and Owners approve only after the target accepts, or reject while it is pending.
+- State machine: `PENDING` to `APPROVED`, `REJECTED` (manager rejection or target decline), or `CANCELLED` (requester). Acceptance keeps PENDING and records nullable targetAcceptedAt as UTC timestamp(3); existing rows start null.
+- AC: Only the target may accept or decline, in any role. Other team members receive 403 FORBIDDEN (signed in but not allowed); non-members receive 404 NOT_FOUND (does not exist or you cannot see it).
+- AC: First Accept re-checks overlap, sets targetAcceptedAt, increments version and writes SWAP_ACCEPTED atomically. Repeat Accept on accepted PENDING succeeds without a write or event. Resolved requests return 409 ALREADY_RESOLVED (already decided).
+- AC: Target Decline before acceptance sets REJECTED with resolvedBy set to the target and writes SWAP_DECLINED without moving the shift. After acceptance it returns 409 ALREADY_RESOLVED (already decided); ask the requester to cancel.
+- AC: Approval before acceptance returns 409 SWAP_NOT_ACCEPTED (the target has not accepted yet). Manager rejection and requester cancellation remain allowed before and after acceptance while PENDING.
+- AC: Cards show at most two actions. Unaccepted targets get Decline/Accept before role actions. Accepted Manager/Owner targets get Reject/Approve. Other managers get Reject before acceptance and Reject/Approve after; manager requesters get Cancel before and Cancel/Approve after. Staff requesters get Cancel; other Staff get none. Show waiting/accepted copy and Declined by the resolving email. Main actions stay filled/right and stack first on label wrap or font scale >= 1.3.
 - AC: Approval changes the shift's assignee and writes activity events in one transaction.
 - AC: Approval re-checks overlap at approval time. If the target now has a conflict, the server returns `409 SHIFT_OVERLAP` and the request stays pending.
 - AC: Two managers approving at the same moment: exactly one succeeds. The other gets `409 ALREADY_RESOLVED`. This uses a version column with a conditional update.
@@ -711,6 +716,7 @@ All routes live under `/api/v1`. All responses use the envelope `{ data }` or `{
 | | `GET /teams/:teamId/swaps?status=` | member | Staff see their own. Managers see all |
 | | `POST /teams/:teamId/swaps/:swapId/approve`, `/reject` | Manager | `409 ALREADY_RESOLVED` |
 | | `POST /teams/:teamId/swaps/:swapId/cancel` | requester | |
+| | `POST /teams/:teamId/swaps/:swapId/accept`, `/decline` | target | Any role; acceptance stays PENDING |
 | Activity | `GET /teams/:teamId/activity?limit&cursor` | member | Cursor pagination |
 | Billing | `GET /billing/plans` | user | |
 | | `GET /teams/:teamId/billing` | Owner | Subscription, period, scheduled changes |
@@ -722,7 +728,7 @@ All routes live under `/api/v1`. All responses use the envelope `{ data }` or `{
 | Webhooks | `POST /webhooks/flutterwave` | provider | Signature verified |
 | Links | `GET /l/invite`, `GET /l/magic`, `GET /l/reset`, `GET /l/pay-return` | none | HTML landing pages that open the app (`/l/magic` handles both magic link and email verification, decision record 0002) |
 
-Standard error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `TOKEN_REUSED` (401), `FORBIDDEN` (403), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500).
+Standard error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `TOKEN_REUSED` (401), `FORBIDDEN` (403), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `SWAP_NOT_ACCEPTED` (409, the target has not accepted yet), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500).
 
 ---
 
@@ -1279,4 +1285,4 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.17 | 2026-12-01 | Document pending invite storage in `expo-secure-store` (never `AsyncStorage`), 7-day local retention, and Zustand invite flow state in Section 14.4 (decision record 0040). |
 | 1.18 | 2026-12-02 | Update FR-AUTH-01 and FR-AUTH-07 for unverified sign-up replacement: an existing unverified account replaces its password, invalidates prior verification and magic-link tokens, revokes sessions, and sends a fresh verification email, while existing verified accounts still receive only the notice email with identical API responses (decision record 0041). |
 | 1.19 | 2026-12-02 | Clarify FR-TEAM-04 Milestone 2 scope: member removal deletes only the membership row and frees the seat immediately, while unassigning future shifts, cancelling pending swaps, and writing activity events defer to Milestone 3 (decision record 0042). |
-
+| 1.20 | 2026-12-10 | Add target consent, response routes, acceptance idempotency and SWAP_NOT_ACCEPTED (decision 0053). |

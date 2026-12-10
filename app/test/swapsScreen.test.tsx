@@ -222,7 +222,7 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
     requesterUserId: 'u_staff_1',
     targetUserId: 'u_staff_2',
     createdAt: '2026-12-09T12:30:00.000Z',
-    resolvedAt: null,
+    targetAcceptedAt: '2026-12-09T12:35:00.000Z', resolvedAt: null,
     resolvedByUserId: null,
     shift: {
       id: 'sh_staff_future',
@@ -401,7 +401,7 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
         requesterUserId: 'u_staff_2',
         targetUserId: 'u_gone_member',
         createdAt: '2026-12-09T11:00:00.000Z',
-        resolvedAt: null,
+        targetAcceptedAt: '2026-12-09T12:35:00.000Z', resolvedAt: null,
         resolvedByUserId: null,
         shift: null,
       };
@@ -420,7 +420,7 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
       const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValue({
         ...swapRequestedByStaff2NullShift,
         status: 'CANCELLED',
-        resolvedAt: '2026-12-09T12:40:00.000Z',
+        targetAcceptedAt: '2026-12-09T12:35:00.000Z', resolvedAt: '2026-12-09T12:40:00.000Z',
         resolvedByUserId: 'u_staff_2',
       });
 
@@ -499,7 +499,7 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
         resolveApprove({
           ...pendingSwapByStaff1,
           status: 'APPROVED',
-          resolvedAt: '2026-12-09T12:45:00.000Z',
+          targetAcceptedAt: '2026-12-09T12:35:00.000Z', resolvedAt: '2026-12-09T12:45:00.000Z',
           resolvedByUserId: 'u_mgr_1',
         });
       });
@@ -655,6 +655,8 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
       await settle(1);
 
       expect(textForTestId(activeComponent!.root, 'shift-card-swap-badge')).toContain('Swap requested');
+      expect(queryClient.getQueryData<SwapRequest[]>(swapQueryKeys.list('team_harbour', 'PENDING'))
+        ?.find((item) => item.isOptimistic)?.targetAcceptedAt).toBeNull();
       expect(textForTestId(activeComponent!.root, 'shift-detail-swap-badge')).toContain(
         'Swap requested',
       );
@@ -699,7 +701,7 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
         requesterUserId: 'u_staff_1',
         targetUserId: 'u_staff_2',
         createdAt: '2027-06-15T10:05:00.000Z',
-        resolvedAt: null,
+        targetAcceptedAt: null, resolvedAt: null,
         resolvedByUserId: null,
         shift: {
           id: 'sh_future_mine',
@@ -970,21 +972,21 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
         id: 'sw_approved_own',
         status: 'APPROVED',
         requesterUserId: 'u_owner_1',
-        resolvedAt: '2026-12-09T13:00:00.000Z',
+        targetAcceptedAt: '2026-12-09T12:35:00.000Z', resolvedAt: '2026-12-09T13:00:00.000Z',
         resolvedByUserId: 'u_owner_1',
       };
       const declinedSwap: SwapRequest = {
         ...pendingSwapByStaff1,
         id: 'sw_rejected_1',
         status: 'REJECTED',
-        resolvedAt: '2026-12-09T13:05:00.000Z',
+        targetAcceptedAt: '2026-12-09T12:35:00.000Z', resolvedAt: '2026-12-09T13:05:00.000Z',
         resolvedByUserId: 'u_owner_1',
       };
       const cancelledSwap: SwapRequest = {
         ...pendingSwapByStaff1,
         id: 'sw_cancelled_1',
         status: 'CANCELLED',
-        resolvedAt: '2026-12-09T13:10:00.000Z',
+        targetAcceptedAt: '2026-12-09T12:35:00.000Z', resolvedAt: '2026-12-09T13:10:00.000Z',
         resolvedByUserId: 'u_staff_1',
       };
 
@@ -1359,4 +1361,35 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
       expect(treeText).not.toContain('Evening Bar');
     });
   });
+
+  describe('Swap consent responses', () => {
+    it.each(['accept', 'decline'] as const)('sends target %s once and invalidates swaps and activity', async (verb) => {
+      useAuthStore.setState({ status: 'signedIn', user: { id: 'u_staff_2', email: 'sam.staff@example.com' },
+        accessToken: 'test-token', activeTeamId: 'team_harbour', teamSwitchEpoch: 0 });
+      let current: SwapRequest = { ...pendingSwapByStaff1, targetAcceptedAt: null };
+      jest.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+        if (endpoint === '/api/v1/me') return buildMe('u_staff_2','sam.staff@example.com','team_harbour','Harbour Bistro','STAFF');
+        if (endpoint.endsWith('/members')) return members;
+        if (endpoint.endsWith('/swaps')) return [current];
+        throw new Error('Unexpected GET ' + endpoint);
+      });
+      const post = jest.spyOn(apiClient,'post').mockImplementation(async endpoint => {
+        expect(endpoint).toBe('/api/v1/teams/team_harbour/swaps/sw_pending_1/' + verb);
+        current = { ...current, targetAcceptedAt: verb === 'accept' ? '2026-12-09T12:35:00.000Z' : null,
+          status: verb === 'decline' ? 'REJECTED' : 'PENDING',
+          resolvedByUserId: verb === 'decline' ? 'u_staff_2' : null };
+        return current;
+      });
+      const invalidation = jest.spyOn(queryClient,'invalidateQueries');
+      await renderElement(<SwapsScreen />);
+      const button = findHostNode(activeComponent!.root, 'swap-' + verb + '-sw_pending_1');
+      await act(async () => { button.props.onPress(); button.props.onPress(); });
+      await settle();
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(invalidation).toHaveBeenCalledWith({ queryKey: ['teams','team_harbour','swaps'] });
+      expect(invalidation).toHaveBeenCalledWith({ queryKey: ['teams','team_harbour','activity'] });
+      expect(collectText(activeComponent!.toJSON())).toContain(verb === 'accept' ? 'Swap accepted.' : 'Swap declined.');
+    });
+  });
+
 });

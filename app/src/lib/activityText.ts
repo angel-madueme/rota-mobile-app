@@ -51,6 +51,12 @@ export function describeActivity(
     case 'SWAP_REQUESTED':
       sentence = `${requester} asked ${target} to take ${swapTitle}.`;
       break;
+    case 'SWAP_ACCEPTED':
+      sentence = `${target} accepted the swap request for ${swapTitle}.`;
+      break;
+    case 'SWAP_DECLINED':
+      sentence = `${target} declined the swap request for ${swapTitle}.`;
+      break;
     case 'SWAP_APPROVED':
       sentence = `${actor} approved the swap of ${swapTitle} from ${requester} to ${target}.`;
       break;
@@ -76,5 +82,6 @@ export function describeActivity(
       break;
     default: sentence = generic;
   }
-  return { sentence, actor: event.type === 'SWAP_REQUESTED' ? requester : actor };
+  return { sentence, actor: event.type === 'SWAP_REQUESTED' ? requester
+    : event.type === 'SWAP_ACCEPTED' || event.type === 'SWAP_DECLINED' ? target : actor };
 }

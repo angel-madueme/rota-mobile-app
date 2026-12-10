@@ -3,6 +3,8 @@
 Status: accepted
 Date: 2026-12-09
 
+Amended by decision 0053: the current swap API has seven endpoints and requires target consent; its button rules replace the earlier swap actions below.
+
 ## Context and Problem
 
 The Owner explicitly chooses Schedule, Team, Activity, Settings for every role. The prior order was Schedule, Activity, Team, Settings. Phase 25 also needs separators between Activity rows and swap actions that fit without truncating.

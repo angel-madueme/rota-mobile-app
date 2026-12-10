@@ -38,6 +38,7 @@ export interface SwapDto {
   status: SwapStatus;
   requesterUserId: string;
   targetUserId: string;
+  targetAcceptedAt: string | null;
   createdAt: string;
   resolvedAt: string | null;
   resolvedByUserId: string | null;
@@ -61,6 +62,7 @@ function toSwapDto(swap: SwapRecord, shift: SwapShiftSummaryRecord | null): Swap
     status: swap.status,
     requesterUserId: swap.requesterId,
     targetUserId: swap.targetUserId,
+    targetAcceptedAt: swap.targetAcceptedAt?.toISOString() ?? null,
     createdAt: swap.createdAt.toISOString(),
     resolvedAt: swap.resolvedAt ? swap.resolvedAt.toISOString() : null,
     resolvedByUserId: swap.resolvedBy,
@@ -201,6 +203,9 @@ export class SwapsService {
     if (result.kind === 'ALREADY_RESOLVED') {
       throw new AppError('ALREADY_RESOLVED', 409, SWAP_ALREADY_RESOLVED_MESSAGE);
     }
+    if (result.kind === 'NOT_ACCEPTED') {
+      throw new AppError('SWAP_NOT_ACCEPTED', 409, 'The target has not accepted this swap yet.');
+    }
     if (result.kind === 'TARGET_NOT_MEMBER') {
       throw new AppError('VALIDATION_ERROR', 400, NON_MEMBER_SWAP_TARGET_MESSAGE);
     }
@@ -321,6 +326,37 @@ export class SwapsService {
       throw new AppError('ALREADY_RESOLVED', 409, SWAP_ALREADY_RESOLVED_MESSAGE);
     }
 
+    return toSwapDto(result.swap, result.shift);
+  }
+
+  async respondToSwap(
+    scope: TeamScope, actorUserId: string, swapId: string, action: 'accept' | 'decline',
+  ): Promise<SwapDto> {
+    const initial = await this.repo.findSwapById(scope, swapId);
+    if (!initial) throw new AppError('NOT_FOUND', 404, 'Swap request not found');
+    // Response routes intentionally return 403 for every current non-target member,
+    // including Staff who cannot list this swap (decision 0053).
+    if (initial.targetUserId !== actorUserId) {
+      throw new AppError('FORBIDDEN', 403, 'Only the offered team member can respond to this swap.');
+    }
+    const emails = await this.shiftsRepo.findTeamMemberEmailMap(scope.teamId);
+    const actorEmail = await this.resolveEmailSnapshot(actorUserId, emails);
+    if (!actorEmail) throw new AppError('UNAUTHENTICATED', 401, 'User not found');
+    const result = await this.repo.respondToSwapWithActivity({
+      scope, swapId, shiftId: initial.shiftId, targetUserId: initial.targetUserId,
+      actorId: actorUserId, actorEmail, targetEmail: actorEmail,
+      requesterEmail: await this.resolveEmailSnapshot(initial.requesterId, emails) ?? 'unknown',
+      eventId: nanoid(), action, now: this.clock.now(),
+    });
+    if (result.kind === 'NOT_FOUND') throw new AppError('NOT_FOUND', 404, 'Swap request not found');
+    if (result.kind === 'NOT_TARGET') throw new AppError('FORBIDDEN', 403, 'Only the offered team member can respond to this swap.');
+    if (result.kind === 'ALREADY_RESOLVED') {
+      throw new AppError('ALREADY_RESOLVED', 409, action === 'decline'
+        ? 'This swap was already decided. Ask the requester to cancel if you accepted it.'
+        : SWAP_ALREADY_RESOLVED_MESSAGE);
+    }
+    if (result.kind === 'OVERLAP') throw new AppError('SHIFT_OVERLAP', 409, SWAP_TARGET_OVERLAP_MESSAGE);
+    if (result.kind !== 'OK') throw new Error('Unexpected swap response');
     return toSwapDto(result.swap, result.shift);
   }
 }

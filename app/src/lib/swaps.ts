@@ -30,6 +30,7 @@ export interface SwapRequest {
   status: SwapStatus;
   requesterUserId: string;
   targetUserId: string;
+  targetAcceptedAt: string | null;
   createdAt: string;
   resolvedAt: string | null;
   resolvedByUserId: string | null;
@@ -143,6 +144,7 @@ export function useCreateSwapMutation(
           status: 'PENDING',
           requesterUserId,
           targetUserId,
+          targetAcceptedAt: null,
           createdAt: new Date().toISOString(),
           resolvedAt: null,
           resolvedByUserId: null,
@@ -307,4 +309,25 @@ export function useCancelSwapMutation(teamId: string | null | undefined) {
     },
     queryClient,
   );
+}
+
+function useRespondToSwapMutation(teamId: string | null | undefined, action: 'accept' | 'decline') {
+  return useMutation<SwapRequest, unknown, string>({
+    mutationFn: async (swapId) => {
+      if (!teamId) throw new Error('Active team is required to respond to a swap');
+      return apiClient.post<SwapRequest>('/api/v1/teams/' + teamId + '/swaps/' + swapId + '/' + action);
+    },
+    onSuccess: async () => {
+      if (teamId) await Promise.all([
+        queryClient.invalidateQueries({ queryKey: swapQueryKeys.teamAll(teamId) }),
+        queryClient.invalidateQueries({ queryKey: activityQueryKeys.teamAll(teamId) }),
+      ]);
+    },
+  }, queryClient);
+}
+export function useAcceptSwapMutation(teamId: string | null | undefined) {
+  return useRespondToSwapMutation(teamId, 'accept');
+}
+export function useDeclineSwapMutation(teamId: string | null | undefined) {
+  return useRespondToSwapMutation(teamId, 'decline');
 }

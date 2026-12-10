@@ -1229,6 +1229,7 @@ describe('Phase 18b: PRD Permission Matrix & Single-Owner / Seat Rules', () => {
             requesterId: actors.STAFF_REQUESTER.userId,
             targetUserId: actors.STAFF_TARGET.userId,
             status: 'PENDING',
+            targetAcceptedAt: new Date('2026-12-10T12:00:00.000Z'),
           },
         });
 

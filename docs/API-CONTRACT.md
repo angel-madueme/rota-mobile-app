@@ -1228,7 +1228,7 @@ Hard-deletes an existing shift under `FOR UPDATE`, writes `SHIFT_DELETED` with p
 ### 11.1 Shard Routing, Validation Pipeline & Rate Limits
 - **Source of truth**: All `swap_requests` and `activity_events` rows reside on team shards (`rota_shard_0` / `rota_shard_1`) routed via `team.shardIndex` (`TeamScope`, Decision `0047`).
 - **Pipeline**: All swap routes execute `...requireAuthChain()` (`requireAuth()` + `perUserRateLimit()` at `600/min` per user), `validateParams(...)`, `requireTeamContext()`, `requireRole('MANAGER')` on `/approve` and `/reject`, and `validateQuery` / `validateBody` (`.strict()`).
-- **No detail route**: Only the five PRD section 11 swap endpoints below are exposed.
+- **No detail route**: The seven PRD section 11 swap endpoints below are exposed (decision 0053).
 
 ### 11.2 Swap Object Shape
 Member emails are omitted from API responses (the client maps ids to `/members`):
@@ -1239,6 +1239,7 @@ Member emails are omitted from API responses (the client maps ids to `/members`)
   "status": "PENDING",
   "requesterUserId": "usr_req1",
   "targetUserId": "usr_tgt1",
+  "targetAcceptedAt": null,
   "createdAt": "2026-12-07T10:00:00.000Z",
   "resolvedAt": null,
   "resolvedByUserId": null,
@@ -1289,7 +1290,7 @@ Lists team swaps newest first (`createdAt DESC, id DESC`), hard capped at `100` 
   - `429 RATE_LIMITED`: Exceeded per-IP or per-user rate limit (`Retry-After`).
 
 #### 3. `POST /api/v1/teams/:teamId/swaps/:swapId/approve`
-Approves a `PENDING` swap (`OWNER` or `MANAGER`, including when the approver is also the requester or target), re-checks current target membership and half-open overlap under `(1) shift FOR UPDATE -> (2) target advisory lock -> (3) swap FOR UPDATE + version update`, transfers `shifts.assigneeUserId` to `targetUserId`, records `SWAP_APPROVED` in the same shard transaction, and increments `calver:<teamId>` after commit.
+Approves a target-accepted `PENDING` swap (`OWNER` or `MANAGER`, including when the approver is also the requester or target), re-checks current target membership and half-open overlap under `(1) shift FOR UPDATE -> (2) target advisory lock -> (3) swap FOR UPDATE + version update`, transfers `shifts.assigneeUserId` to `targetUserId`, records `SWAP_APPROVED` in the same shard transaction, and increments `calver:<teamId>` after commit.
 - **Minimum Role**: `OWNER` or `MANAGER` (enforced before swap checks).
 - **Response** (`200 OK`): Returns `{ "data": <SwapObject> }` with `status: "APPROVED"`, `resolvedAt`, `resolvedByUserId`, and updated `shift.assigneeUserId`.
 - **Errors**:
@@ -1298,6 +1299,7 @@ Approves a `PENDING` swap (`OWNER` or `MANAGER`, including when the approver is 
   - `403 FORBIDDEN`: Caller is `STAFF` (`"Insufficient permissions"`).
   - `404 NOT_FOUND`: Team does not exist, caller is not a member, or `:swapId` is not in `:teamId`.
   - `409 ALREADY_RESOLVED`: Swap is no longer `PENDING` (including concurrent double-approval race).
+  - `409 SWAP_NOT_ACCEPTED` (the target has not accepted yet): targetAcceptedAt is null; no state or shift change.
   - `409 SHIFT_OVERLAP`: Target now has an overlapping shift (`"This person already has a shift at that time"`); swap stays `PENDING`.
   - `429 RATE_LIMITED`: Exceeded per-IP or per-user rate limit (`Retry-After`).
 
@@ -1317,6 +1319,20 @@ Cancels a `PENDING` swap by its requester, sets `status: "CANCELLED"`, and write
 
 ---
 
+### 11.4 Target consent (decision 0053)
+
+POST /api/v1/teams/:teamId/swaps/:swapId/accept and POST /api/v1/teams/:teamId/swaps/:swapId/decline use the existing auth chain, per-user limiter, strict path validation and team context. Minimum role is any team member; only the target may succeed. No request body is required.
+
+Accept returns 200 OK (request succeeded) with { data: SwapObject }. First Accept re-checks overlap, sets targetAcceptedAt from the injected UTC clock, increments version and writes one SWAP_ACCEPTED event. Status stays PENDING; resolution fields stay null and the shift is unchanged. Repeat Accept on accepted PENDING returns the object without a write or event.
+
+Decline returns the same success shape with REJECTED, resolvedAt and resolvedByUserId set to the target, and one SWAP_DECLINED event. It never moves the shift. After acceptance, Decline returns 409 ALREADY_RESOLVED (already decided); ask the requester to cancel. Either response on a resolved swap returns that error too.
+
+Errors: 400 VALIDATION_ERROR (invalid request), 401 UNAUTHENTICATED (not signed in), 403 FORBIDDEN (member is not the target), 404 NOT_FOUND (team/swap does not exist in this team or caller is not a member), 409 ALREADY_RESOLVED (already decided), 409 SHIFT_OVERLAP on first Accept (already booked), 429 RATE_LIMITED (too many requests). Unlike requester cancellation, unrelated Staff receive 403 FORBIDDEN (signed in but not allowed) on these response routes.
+
+Lock order is shift rows, target advisory lock when needed, then swap row and conditional version update. Manager Reject and requester Cancel remain allowed on PENDING before and after acceptance. Declined history includes manager rejection and target decline; the card says `"Declined by <email>"` using resolvedByUserId and the existing roster fallback.
+
+SWAP_ACCEPTED and SWAP_DECLINED reuse SwapActivityPayload: swapId, shiftId, shiftTitle, shiftStartsAt, shiftEndsAt, requesterEmail, targetEmail and actorEmail. Actor is the target. Snapshots stay unchanged by later roster edits.
+
 ## 12. Milestone 3: Activity Feed
 
 ### 12.1 GET /api/v1/teams/:teamId/activity
@@ -1329,7 +1345,7 @@ Returns the team's activity newest first using keyset pagination on created_at D
 - **Pagination:** Fetches limit + 1, returns limit, and sets nextCursor from the last returned item only if an extra row exists. Empty and final pages have nextCursor null. Newer events inserted after page one do not shift the following page.
 - **Cursor scope:** Carries only timestamp and id with an integrity signature, never a team id or event payload. An intact cursor from another team is valid as a position on the requested team's URL. Membership and team scoping still apply. Secret rotation invalidates existing cursors.
 - **Payloads:** Returns stored JSON unchanged with its email snapshots. Does not look up users or resolve names. Removed people keep the emails stored at event time.
-- **Event types:** SHIFT_CREATED, SHIFT_UPDATED, SHIFT_DELETED, SWAP_REQUESTED, SWAP_APPROVED, SWAP_REJECTED, SWAP_CANCELLED. No new event type.
+- **Event types:** SHIFT_CREATED, SHIFT_UPDATED, SHIFT_DELETED, SWAP_REQUESTED, SWAP_ACCEPTED, SWAP_DECLINED, SWAP_APPROVED, SWAP_REJECTED, SWAP_CANCELLED. Nine types in total with the three shift types (decision 0053).
 - **Storage and cache:** Reads only the verified team's shard primary in M3, using activity_events_team_id_created_at_id_idx. No feed cache. First-page caching and read routing remain in M6 (Decision 0046).
 - **Success:** 200 OK (the request succeeded), with X-Request-Id and the existing data envelope:
 

@@ -3,6 +3,8 @@
 Status: accepted  
 Date: 2026-12-07  
 
+Amended by decision 0053: the current swap API has seven endpoints and requires target consent; its button rules replace the earlier swap actions below.
+
 ## Context and Problem
 
 Phase 21 implements the Milestone 3 Shift Swaps API (`FR-SWAP-01` to `FR-SWAP-02`, PRD section 11) and auto-cancellation hooks inside Phase 19 shift mutations (`shifts.repository.ts`, `shifts.service.ts`) across team shards without adding migrations or new database indexes.

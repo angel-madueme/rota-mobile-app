@@ -75,7 +75,7 @@ Notes:
 
 - All routes live under `/api/v1`. The paths are in PRD section 11. Do not add, rename, or remove a route without approval (N-16).
 - Success: `{ data: ... }`. Failure: `{ error: { code, message } }`. Every response carries `X-Request-Id`. Money fields end in `Cents`.
-- Use the HTTP status listed with the error code. Use only these codes: `VALIDATION_ERROR` 400, `UNAUTHENTICATED` 401, `TOKEN_REUSED` 401, `FORBIDDEN` 403, `EMAIL_NOT_VERIFIED` 403, `NOT_FOUND` 404, `SEAT_LIMIT_REACHED` 409, `SHIFT_OVERLAP` 409, `ALREADY_RESOLVED` 409, `REQUEST_IN_PROGRESS` 409, `PAYMENT_IN_PROGRESS` 409, `PLAN_NO_EXTRA_SEATS` 409, `SEATS_EXCEED_TARGET` 409, `TOKEN_USED` 410, `IDEMPOTENCY_KEY_REUSED` 422, `RATE_LIMITED` 429, `TEAM_RESTRICTED` 402, `INTERNAL` 500. A fail-closed rate limiter answers `503`.
+- Use the HTTP status listed with the error code. Use only these codes: `VALIDATION_ERROR` 400, `UNAUTHENTICATED` 401, `TOKEN_REUSED` 401, `FORBIDDEN` 403, `EMAIL_NOT_VERIFIED` 403, `NOT_FOUND` 404, `SEAT_LIMIT_REACHED` 409, `SHIFT_OVERLAP` 409, `ALREADY_RESOLVED` 409, `SWAP_NOT_ACCEPTED` 409 (the target has not accepted yet), `REQUEST_IN_PROGRESS` 409, `PAYMENT_IN_PROGRESS` 409, `PLAN_NO_EXTRA_SEATS` 409, `SEATS_EXCEED_TARGET` 409, `TOKEN_USED` 410, `IDEMPOTENCY_KEY_REUSED` 422, `RATE_LIMITED` 429, `TEAM_RESTRICTED` 402, `INTERNAL` 500. A fail-closed rate limiter answers `503`.
 - Messages are short and safe to show a user. No stack, SQL, internal ids of other teams, or provider text.
 - Landing pages (`/l/*`) return HTML, not the JSON envelope.
 - `GET /api/v1/health` needs no auth and checks the databases and Redis.
