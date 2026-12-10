@@ -16,6 +16,8 @@ describe('Activity sentences', () => {
     ['SHIFT_UPDATED', 'owner@example.com changed Morning.'],
     ['SHIFT_DELETED', 'owner@example.com deleted Morning.'],
     ['SWAP_REQUESTED', 'requester@example.com asked target@example.com to take Morning.'],
+    ['SWAP_ACCEPTED', 'target@example.com accepted the swap request for Morning.'],
+    ['SWAP_DECLINED', 'target@example.com declined the swap request for Morning.'],
     ['SWAP_APPROVED', 'owner@example.com approved the swap of Morning from requester@example.com to target@example.com.'],
     ['SWAP_REJECTED', 'owner@example.com declined the swap of Morning from requester@example.com to target@example.com.'],
     ['SWAP_CANCELLED', 'requester@example.com cancelled the swap request for Morning.'],
@@ -58,6 +60,10 @@ describe('Activity sentences', () => {
   it('keeps the stored email when the person is in the roster', () => {
     expect(describeActivity(event('SHIFT_DELETED'), new Map([['owner@example.com', 'owner@example.com']])).sentence)
       .toBe('owner@example.com deleted Morning.');
+  });
+  it.each(['SWAP_ACCEPTED', 'SWAP_DECLINED'])('uses the target avatar and roster fallback for %s', (type) => {
+    expect(describeActivity(event(type)).actor).toBe('target@example.com');
+    expect(describeActivity(event(type), new Map()).sentence).toContain('Former team member');
   });
   it('uses the requester as the avatar for a requested swap', () => {
     expect(describeActivity(event('SWAP_REQUESTED')).actor).toBe('requester@example.com');

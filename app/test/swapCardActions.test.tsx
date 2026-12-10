@@ -9,7 +9,7 @@ import type { SwapRequest } from '../src/lib/swaps';
 const swap: SwapRequest = {
   id: 'pending', shiftId: 'shift', status: 'PENDING',
   requesterUserId: 'requester', targetUserId: 'target',
-  createdAt: '2026-12-07T13:30:00.000Z', resolvedAt: null, resolvedByUserId: null, shift: null,
+  createdAt: '2026-12-07T13:30:00.000Z', targetAcceptedAt: '2026-12-09T12:35:00.000Z', resolvedAt: null, resolvedByUserId: null, shift: null,
 };
 describe('Swap card actions', () => {
   let component: renderer.ReactTestRenderer;
@@ -17,6 +17,8 @@ describe('Swap card actions', () => {
   const onApprove = jest.fn();
   const onReject = jest.fn();
   const onCancel = jest.fn();
+  const onAccept = jest.fn();
+  const onDecline = jest.fn();
   beforeEach(() => {
     fontScale = 1;
     jest.spyOn(RN.Dimensions, 'get').mockImplementation(() => ({
@@ -28,10 +30,10 @@ describe('Swap card actions', () => {
     jest.restoreAllMocks();
     jest.clearAllMocks();
   });
-  const card = (role = 'OWNER', viewer = 'requester', status = swap.status, busy = false) =>
-    <ThemeProvider><SwapCard swap={{ ...swap, status }} teamTimeZone="Africa/Lagos"
+  const card = (role = 'OWNER', viewer = 'requester', status = swap.status, busy = false, accepted = true) =>
+    <ThemeProvider><SwapCard swap={{ ...swap, status, targetAcceptedAt: accepted ? swap.targetAcceptedAt : null }} teamTimeZone="Africa/Lagos"
       currentUserId={viewer} canManage={role !== 'STAFF'} resolveMemberEmail={(id) => `${id}@example.com`}
-      onApprove={onApprove} onReject={onReject} onCancel={onCancel} actionsDisabled={busy} />
+      onAccept={onAccept} onDecline={onDecline} onApprove={onApprove} onReject={onReject} onCancel={onCancel} actionsDisabled={busy} />
     </ThemeProvider>;
   async function render(element: React.ReactElement = card()) {
     await act(async () => { component = renderer.create(element); });
@@ -129,4 +131,48 @@ describe('Swap card actions', () => {
       expect(pressable.props.onPress).toBeUndefined();
     }
   });
+
+  it.each<[string, string, string[]]>([
+    ['OWNER', 'viewer', ['Reject']], ['MANAGER', 'viewer', ['Reject']],
+    ['OWNER', 'requester', ['Cancel']], ['MANAGER', 'requester', ['Cancel']],
+    ['OWNER', 'target', ['Decline', 'Accept']], ['MANAGER', 'target', ['Decline', 'Accept']],
+    ['STAFF', 'requester', ['Cancel']], ['STAFF', 'target', ['Decline', 'Accept']],
+    ['STAFF', 'viewer', []],
+  ])('shows unaccepted consent actions for %s as %s', async (role, viewer, expected) => {
+    await render(card(role, viewer, 'PENDING', false, false));
+    expect(labels()).toEqual(expected); expect(buttons().length).toBeLessThanOrEqual(2);
+  });
+  it.each([1.3, 2])('stacks Accept first at font scale %s without truncation or ticks', async (scale) => {
+    fontScale = scale;
+    await render(card('STAFF', 'target', 'PENDING', false, false));
+    expect(labels()).toEqual(['Accept', 'Decline']);
+    expect(RN.StyleSheet.flatten(actionRow().props.style).flexDirection).toBe('column');
+    for (const button of buttons()) expect(button.props.wrapLabel).toBe(true);
+    expect(component.root.findAllByProps({ name: 'check' })).toHaveLength(0);
+  });
+  it('stacks Accept first when its label wraps and calls only consent callbacks', async () => {
+    await render(card('MANAGER', 'target', 'PENDING', false, false));
+    await act(async () => { label('Accept').props.onTextLayout({ nativeEvent: { lines: [{},{}] } }); });
+    expect(labels()).toEqual(['Accept', 'Decline']);
+    for (const button of buttons()) await act(async () => {
+      button.findByProps({ accessibilityRole: 'button' }).props.onPress();
+    });
+    expect(onAccept).toHaveBeenCalledWith('pending'); expect(onDecline).toHaveBeenCalledWith('pending');
+    expect(onApprove).not.toHaveBeenCalled(); expect(onReject).not.toHaveBeenCalled();
+  });
+  it('shows waiting, accepted and declined-by email copy with removed-person fallback', async () => {
+    await render(card('STAFF', 'requester', 'PENDING', false, false));
+    const text = () => JSON.stringify(component.toJSON());
+    expect(text()).toContain('Waiting for target@example.com to accept');
+    await act(async () => { component.update(card('STAFF', 'requester')); });
+    expect(text()).toContain('target@example.com accepted, waiting for approval');
+    await act(async () => { component.update(<ThemeProvider><SwapCard
+      swap={{ ...swap, status: 'REJECTED', resolvedByUserId: 'target' }}
+      teamTimeZone="Africa/Lagos" canManage={false} resolveMemberEmail={() => 'Former team member'} />
+    </ThemeProvider>); });
+    expect(text()).toContain('Declined by');
+    expect(text()).toContain('Former team member');
+    expect(buttons()).toHaveLength(0);
+  });
+
 });

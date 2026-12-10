@@ -2,7 +2,7 @@
  * ROTA - SwapCard Component (Phase 22)
  * Displays a shift swap request with status badge, team time zone shift details,
  * requester/target avatars and emails, "Offered to you" indicator, missing-shift fallback,
- * and role-gated Approve / Reject / Cancel actions without confirmation dialogs.
+ * and target-consent and role actions without confirmation dialogs.
  */
 
 import React, { useRef, useState } from 'react';
@@ -14,7 +14,7 @@ import { formatSwapRequestedAt, formatSwapShiftWhen } from '../../../lib/shiftTi
 import type { SwapRequest, SwapStatus } from '../../../lib/swaps';
 import { StatusBadge, type StatusBadgeStatus } from './StatusBadge';
 
-export type SwapCardAction = 'approve' | 'reject' | 'cancel';
+export type SwapCardAction = 'approve' | 'reject' | 'cancel' | 'accept' | 'decline';
 
 export interface SwapCardProps {
   swap: SwapRequest;
@@ -24,6 +24,8 @@ export interface SwapCardProps {
   canManage: boolean;
   activeAction?: SwapCardAction | null;
   actionsDisabled?: boolean;
+  onAccept?: (swapId: string) => void;
+  onDecline?: (swapId: string) => void;
   onApprove?: (swapId: string) => void;
   onReject?: (swapId: string) => void;
   onCancel?: (swapId: string) => void;
@@ -45,6 +47,8 @@ export function SwapCard({
   canManage,
   activeAction = null,
   actionsDisabled = false,
+  onAccept,
+  onDecline,
   onApprove,
   onReject,
   onCancel,
@@ -58,9 +62,12 @@ export function SwapCard({
   const isRequester = Boolean(currentUserId && swap.requesterUserId === currentUserId);
   const isPending = swap.status === 'PENDING';
 
-  const showManagerActions = canManage && isPending;
-  const showRequesterCancel = isRequester && isPending;
-  const showActionRow = showManagerActions || showRequesterCancel;
+  const needsResponse = isOfferedToYou && !swap.targetAcceptedAt;
+  const mainAction = !isPending ? null : needsResponse ? 'accept'
+    : canManage && swap.targetAcceptedAt ? 'approve' : null;
+  const secondaryAction = !isPending ? null : needsResponse ? 'decline'
+    : isRequester ? 'cancel' : canManage ? 'reject' : null;
+  const showActionRow = Boolean(mainAction || secondaryAction);
 
   const badgeStatus = mapSwapStatusToBadge(swap.status);
   const requestedLabel = formatSwapRequestedAt(swap.createdAt, teamTimeZone);
@@ -187,11 +194,21 @@ export function SwapCard({
         {requestedLabel}
       </Text>
 
+      {isPending ? <Text testID={`swap-consent-${swap.id}`} style={{
+        ...theme.typography.bodySmall, color: theme.colors.onSurfaceVariant,
+      }}>{swap.targetAcceptedAt
+        ? `${targetEmail} accepted, waiting for approval`
+        : `Waiting for ${targetEmail} to accept`}</Text> : null}
+      {swap.status === 'REJECTED' && swap.resolvedByUserId ? <Text
+        testID={`swap-declined-by-${swap.id}`} style={{
+          ...theme.typography.bodySmall, color: theme.colors.onSurfaceVariant,
+        }}>Declined by {resolveMemberEmail(swap.resolvedByUserId)}</Text> : null}
       {showActionRow ? (
-        <SwapCardActions swapId={swap.id} canApprove={showManagerActions}
-          secondaryAction={showRequesterCancel ? 'cancel' : 'reject'}
-          activeAction={activeAction} disabled={isCardBusy}
-          onApprove={onApprove} onSecondary={showRequesterCancel ? onCancel : onReject} />
+        <SwapCardActions swapId={swap.id} mainAction={mainAction}
+          secondaryAction={secondaryAction} activeAction={activeAction} disabled={isCardBusy}
+          onMain={mainAction === 'accept' ? onAccept : onApprove}
+          onSecondary={secondaryAction === 'decline' ? onDecline
+            : secondaryAction === 'cancel' ? onCancel : onReject} />
       ) : null}
     </View>
   );
@@ -200,16 +217,16 @@ export function SwapCard({
 
 interface SwapCardActionsProps {
   swapId: string;
-  canApprove: boolean;
-  secondaryAction: 'reject' | 'cancel';
+  mainAction: 'accept' | 'approve' | null;
+  secondaryAction: 'reject' | 'cancel' | 'decline' | null;
   activeAction: SwapCardAction | null;
   disabled: boolean;
-  onApprove?: (swapId: string) => void;
+  onMain?: (swapId: string) => void;
   onSecondary?: (swapId: string) => void;
 }
 
 function SwapCardActions({
-  swapId, canApprove, secondaryAction, activeAction, disabled, onApprove, onSecondary,
+  swapId, mainAction, secondaryAction, activeAction, disabled, onMain, onSecondary,
 }: SwapCardActionsProps): React.ReactElement {
   const { fontScale } = useWindowDimensions();
   const width = useRef(0);
@@ -218,21 +235,21 @@ function SwapCardActions({
   const stacked = fontScale >= 1.3 || wrappedAtScale === fontScale;
   const buttonStyle = stacked ? undefined : styles.actionBtn;
   const labelLayout: NonNullable<ButtonProps['onLabelTextLayout']> = (event) => {
-    if (canApprove && !stacked && event.nativeEvent.lines.length > 1) {
+    if (mainAction && secondaryAction && !stacked && event.nativeEvent.lines.length > 1) {
       setWrappedAtScale(fontScale);
     }
   };
-  const secondary = <Button key="secondary" testID={`swap-${secondaryAction}-${swapId}`}
+  const secondary = secondaryAction ? <Button key="secondary" testID={`swap-${secondaryAction}-${swapId}`}
     variant="outlined" destructive size="medium" wrapLabel onLabelTextLayout={labelLayout}
     loading={activeAction === secondaryAction} disabled={disabled}
     onPress={() => onSecondary?.(swapId)} style={buttonStyle} fullWidth={stacked}>
-    {secondaryAction === 'cancel' ? 'Cancel' : 'Reject'}
-  </Button>;
-  const approve = canApprove ? <Button key="approve" testID={`swap-approve-${swapId}`}
+    {secondaryAction === 'cancel' ? 'Cancel' : secondaryAction === 'decline' ? 'Decline' : 'Reject'}
+  </Button> : null;
+  const primary = mainAction ? <Button key="primary" testID={`swap-${mainAction}-${swapId}`}
     variant="filled" size="medium" wrapLabel onLabelTextLayout={labelLayout}
-    loading={activeAction === 'approve'} disabled={disabled}
-    onPress={() => onApprove?.(swapId)} style={buttonStyle} fullWidth={stacked}>
-    Approve
+    loading={activeAction === mainAction} disabled={disabled}
+    onPress={() => onMain?.(swapId)} style={buttonStyle} fullWidth={stacked}>
+    {mainAction === 'accept' ? 'Accept' : 'Approve'}
   </Button> : null;
 
   return <View testID={`swap-actions-${swapId}`}
@@ -244,7 +261,7 @@ function SwapCardActions({
       width.current = nextWidth;
     }}
     style={[styles.actionsRow, { flexDirection: stacked ? 'column' : 'row', alignItems: 'stretch' }]}>
-    {stacked ? [approve, secondary] : [secondary, approve]}
+    {stacked ? [primary, secondary] : [secondary, primary]}
   </View>;
 }
 

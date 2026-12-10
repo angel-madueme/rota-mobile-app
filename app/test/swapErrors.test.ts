@@ -131,4 +131,11 @@ describe('swapErrors', () => {
       ),
     ).toBe('Could not load swap requests right now. Check your connection and try again.');
   });
+
+  it('maps missing acceptance and blocked target decline without raw codes', () => {
+    expect(mapSwapMutationError(new ApiError({ code:'SWAP_NOT_ACCEPTED',message:'SWAP_NOT_ACCEPTED',status:409 }), 'approve'))
+      .toEqual({ kind:'conflict',message:'The offered team member has not accepted this swap yet.' });
+    const result = mapSwapMutationError(new ApiError({ code:'ALREADY_RESOLVED',message:'ALREADY_RESOLVED',status:409 }), 'decline');
+    expect(result).toMatchObject({ kind:'already_resolved',message:'This swap was already decided. If you accepted it, ask the requester to cancel.' });
+  });
 });
