@@ -267,7 +267,7 @@ Behind Render, set `trust proxy` so the IP rate limit sees real client IPs.
 
 - All routes live under `/api/v1`. Responses use the envelope `{ data }` or `{ error: { code, message } }`, and carry `X-Request-Id`. Money fields in JSON end in `Cents`.
 - Throw typed app errors from services. Only the error handler turns them into HTTP responses.
-- Use only the error codes in PRD section 11 and the two in test table 9.4. Do not invent a code. If you think one is missing, ask. The list: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `TOKEN_REUSED` (401), `FORBIDDEN` (403), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `PLAN_NO_EXTRA_SEATS` (409), `SEATS_EXCEED_TARGET` (409), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500). `DEGRADED_AUTH` is a log warning only.
+- Use only the error codes in PRD section 11 and the two in test table 9.4. Do not invent a code. If you think one is missing, ask. The list: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `TOKEN_REUSED` (401), `FORBIDDEN` (403), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `SWAP_NOT_ACCEPTED` (409, the target has not accepted yet), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `PLAN_NO_EXTRA_SEATS` (409), `SEATS_EXCEED_TARGET` (409), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500). `DEGRADED_AUTH` is a log warning only.
 - Never return a stack trace, SQL, or provider response body to the client.
 
 ---

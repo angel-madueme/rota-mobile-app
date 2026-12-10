@@ -17,6 +17,6 @@ The full list of templates still to build is in `guidelines/coverage.md`.
 
 Use [ActivityScreen](../../components/rota/scheduling/ActivityScreen.prompt.md) and [SwapRequestCard](../../components/rota/people/SwapRequestCard.prompt.md) for current Android behavior. Web prototype source is unchanged in this docs-only sync.
 
-Activity uses initial Avatars, stored emails, team-zone date/time below a wrapping sentence, and dividers only between rows. "Former team member" requires a successfully loaded roster. The prototype's names, icon dots, relative times, row taps, mark-all-as-read action, separate member event examples and offline feed state are not shipped Activity behavior. The app has seven shift/swap event types and no persisted offline feed.
+Activity uses initial Avatars, stored emails, team-zone date/time below a wrapping sentence, and dividers only between rows. "Former team member" requires a successfully loaded roster. The prototype's names, icon dots, relative times, row taps, mark-all-as-read action, separate member event examples and offline feed state are not shipped Activity behavior. The app has nine shift/swap event types and no persisted offline feed.
 
 The navigation indicator is a fixed 64 by 32 dp full-radius fill pill, with no tick. Filter chips are fully rounded; unselected chips use outlineVariant and selected chips use fill only. Pending swap cards show at most two actions under the role/requester rules. Their equal-width buttons stack with Approve first on label wrap or font scale >= 1.3.

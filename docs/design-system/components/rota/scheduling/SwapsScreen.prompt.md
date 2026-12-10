@@ -11,7 +11,21 @@ Layout from top to bottom:
    - `"Approved"`
    - `"Declined"`
    - `"Cancelled"`
-3. Scrollable list (`16 dp` padding, `12 dp` vertical gap) with pull-to-refresh (`RefreshControl`) rendering `SwapRequestCard` (`SwapCard`) items for the selected status. At most two actions run directly on tap with no confirmation dialogs. Owner/Manager: Reject and Approve on another person's request, Cancel and Approve on their own. Staff requesters: Cancel only; other Staff: none. Owner/Manager targets follow the role rule. Resolved cards show none. Two actions share equal width with Approve right, then stack full width with Approve first on label wrap or font scale >= 1.3 (see [SwapRequestCard](../people/SwapRequestCard.prompt.md)); missing or removed members display as `"Former team member"`.
+3. List uses existing padding, status chips and pull-to-refresh. The Declined chip queries REJECTED for target declines and manager rejections.
+
+## Consent and actions (decision 0053)
+
+For PENDING cards, target identity takes precedence until acceptance:
+- Target in any role, not yet accepted: Decline and Accept.
+- Owner/Manager target after acceptance: Reject and Approve.
+- Uninvolved Owner/Manager: Reject before acceptance, Reject and Approve after.
+- Owner/Manager requester: Cancel before acceptance, Cancel and Approve after.
+- Staff requester: Cancel only. Other Staff, including an accepted target: no actions.
+- Resolved swaps: no actions.
+
+Show "Waiting for <email> to accept" before acceptance and "<email> accepted, waiting for approval" after. REJECTED cards show "Declined by <email>", using resolvedByUserId and the roster's Former team member fallback.
+
+Never show three buttons. Two buttons share equal width. Accept or Approve is filled/right; Decline, Reject or Cancel is outlined with existing destructive text. Stack full width with the main action first on label wrap or font scale >= 1.3. Keep the wrap-aware Button mode and busy guard. Actions run directly with no confirmation dialog. A manager says Reject; a target says Decline.
 
 States and copy:
 - Loading: two `132 dp` full-width `Skeleton` cards (`12 dp` gap).
