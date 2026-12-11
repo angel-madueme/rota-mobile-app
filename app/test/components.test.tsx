@@ -5,7 +5,7 @@
 
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Text, TextInput, ScrollView, StyleSheet, View } from 'react-native';
+import { Dimensions, Text, TextInput, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import {
   Icon,
@@ -24,6 +24,7 @@ import {
 } from '../src/components';
 import { ThemeProvider, componentTokens, shape } from '../src/theme';
 import { lightColors } from '../src/theme/colors';
+import { SheetActions } from '../src/components/overlays/SheetActions';
 
 describe('Base Components Render Tests', () => {
   describe('Icon Component', () => {
@@ -211,6 +212,111 @@ describe('Base Components Render Tests', () => {
           }),
         ])
       );
+    });
+  });
+
+  describe('Sheet buttons and footer layout', () => {
+    let component: renderer.ReactTestRenderer;
+    let fontScale: number;
+
+    beforeEach(() => {
+      fontScale = 1;
+      jest.spyOn(Dimensions, 'get').mockImplementation(() => ({
+        width: 360, height: 800, scale: 1, fontScale,
+      }));
+    });
+
+    afterEach(async () => {
+      await act(async () => { component?.unmount(); });
+      jest.restoreAllMocks();
+    });
+
+    const buttons = () => component.root.findAllByType(Button);
+    const row = () => component.root.findByType(SheetActions).findAllByType(View)[0];
+    const labels = () => buttons().map((button) => button.props.children);
+    const label = (text: string) => component.root.findAllByType(Text)
+      .find((node) => node.props.children === text)!;
+    const buttonStyle = (button: renderer.ReactTestInstance) => {
+      const pressable = button.findByProps({ accessibilityRole: 'button' });
+      return StyleSheet.flatten(pressable.props.style({ pressed: false }));
+    };
+    const renderActions = async (single = false) => {
+      await act(async () => {
+        component = renderer.create(
+          <ThemeProvider>
+            <SheetActions
+              primary={<Button>Send request</Button>}
+              secondary={single ? undefined : <Button variant="outlined">Cancel</Button>}
+            />
+          </ThemeProvider>,
+        );
+      });
+    };
+
+    it.each(['filled', 'tonal', 'outlined'] as const)(
+      'renders sheet %s buttons at 48dp minimum with the approved padding, type and icon',
+      async (variant) => {
+        await act(async () => {
+          component = renderer.create(
+            <ThemeProvider>
+              <Button size="sheet" variant={variant} leadingIcon="swap_horiz">Request swap</Button>
+            </ThemeProvider>,
+          );
+        });
+        expect(buttonStyle(buttons()[0])).toMatchObject({
+          minHeight: 48, paddingHorizontal: 24, paddingVertical: 8, borderRadius: 9999,
+        });
+        expect(buttonStyle(buttons()[0]).height).toBeUndefined();
+        expect(StyleSheet.flatten(label('Request swap').props.style)).toMatchObject({
+          fontSize: 14, lineHeight: 20, fontFamily: 'PlusJakartaSans-SemiBold',
+        });
+        expect(label('Request swap').props.numberOfLines).toBeUndefined();
+        expect(component.root.findByType(Icon).props.size).toBe(18);
+        expect(StyleSheet.flatten(component.root.findByType(Icon).props.style).marginRight).toBe(8);
+      },
+    );
+
+    it('shares a sheet footer equally with a 12dp gap and the main action on the right', async () => {
+      await renderActions();
+      expect(StyleSheet.flatten(row().props.style)).toMatchObject({ flexDirection: 'row', gap: 12 });
+      expect(labels()).toEqual(['Cancel', 'Send request']);
+      for (const button of buttons()) {
+        expect(StyleSheet.flatten(button.props.style).flex).toBe(1);
+        expect(button.props.size).toBe('sheet');
+      }
+    });
+
+    it.each([1.3, 2])('stacks full-width sheet actions with the main action first at font scale %s', async (scale) => {
+      fontScale = scale;
+      await renderActions();
+      expect(StyleSheet.flatten(row().props.style).flexDirection).toBe('column');
+      expect(labels()).toEqual(['Send request', 'Cancel']);
+      for (const button of buttons()) {
+        expect(buttonStyle(button)).toMatchObject({ width: '100%', minHeight: 48 });
+        expect(buttonStyle(button).height).toBeUndefined();
+      }
+    });
+
+    it('stacks sheet actions on label wrap and rechecks only after the width changes', async () => {
+      await renderActions();
+      await act(async () => { row().props.onLayout({ nativeEvent: { layout: { width: 160 } } }); });
+      await act(async () => {
+        label('Send request').props.onTextLayout({ nativeEvent: { lines: [{}, {}] } });
+      });
+      expect(StyleSheet.flatten(row().props.style).flexDirection).toBe('column');
+      expect(labels()).toEqual(['Send request', 'Cancel']);
+      await act(async () => {
+        label('Send request').props.onTextLayout({ nativeEvent: { lines: [{}] } });
+      });
+      expect(StyleSheet.flatten(row().props.style).flexDirection).toBe('column');
+      await act(async () => { row().props.onLayout({ nativeEvent: { layout: { width: 360 } } }); });
+      expect(StyleSheet.flatten(row().props.style).flexDirection).toBe('row');
+    });
+
+    it('fills the footer width with a lone sheet action', async () => {
+      await renderActions(true);
+      expect(buttons()).toHaveLength(1);
+      expect(buttonStyle(buttons()[0]).width).toBe('100%');
     });
   });
 

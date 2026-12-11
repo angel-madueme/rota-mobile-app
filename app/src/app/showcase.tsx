@@ -223,9 +223,10 @@ export default function ComponentShowcaseScreen() {
           Button Sizes
         </Text>
         <View style={styles.row}>
-          <Button size="small">Small (32dp)</Button>
+          <Button size="small">Small (36dp)</Button>
           <Button size="medium">Medium (40dp)</Button>
-          <Button size="large">Large (48dp)</Button>
+          <Button size="sheet">Sheet (48dp)</Button>
+          <Button size="large">Large (56dp)</Button>
         </View>
 
         <Text
