@@ -141,6 +141,8 @@ export function TeamSwitcherSheet({
             <Button
               testID="switch-team-retry-button"
               variant="filled"
+              size="sheet"
+              fullWidth
               onPress={onRetry}
             >
               Retry

@@ -362,7 +362,9 @@ describe('BottomSheet Keyboard Handling, Error Position & SegmentedButton Look',
       const footer = activeComponent!.root.findByProps({
         testID: 'invite-sheet-footer',
       });
-      expect(footer.findByProps({ testID: 'invite-send-button' })).toBeDefined();
+      const sendInvite = footer.findByProps({ testID: 'invite-send-button' });
+      expect(sendInvite.props.size).toBe('sheet');
+      expect(sendInvite.props.fullWidth).toBe(true);
 
       // Verify order inside tree: title -> error Alert -> Email address input -> Role
       const ordered = collectOrderedMarkers(activeComponent!.toJSON());
