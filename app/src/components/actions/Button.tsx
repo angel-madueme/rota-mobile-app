@@ -22,7 +22,7 @@ import { useTheme } from '../../theme';
 
 export interface ButtonProps {
   variant?: 'filled' | 'tonal' | 'elevated' | 'outlined' | 'text';
-  size?: 'small' | 'medium' | 'large';
+  size?: 'small' | 'medium' | 'large' | 'sheet';
   children: React.ReactNode;
   leadingIcon?: string;
   trailingIcon?: string;
@@ -62,6 +62,7 @@ export function Button({
   const { theme } = useTheme();
   const handlePress = onPress ?? onClick;
   const isInteractive = !disabled && !loading;
+  const shouldWrapLabel = wrapLabel || size === 'sheet';
 
   // Determine container and content colors
   let containerBg = 'transparent';
@@ -119,6 +120,10 @@ export function Button({
     hitSlop = { top: 6, bottom: 6, left: 4, right: 4 };
     paddingHorizontal = theme.spacing.space16;
     textStyle = theme.typography.labelMedium;
+  } else if (size === 'sheet') {
+    height = theme.components.buttonHeightCta;
+    hitSlop = { top: 0, bottom: 0, left: 0, right: 0 };
+    paddingHorizontal = theme.components.buttonPaddingX;
   } else if (size === 'large') {
     height = theme.components.buttonHeightForm; // 56dp (matches textfieldHeight exception)
     hitSlop = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -141,9 +146,9 @@ export function Button({
       style={({ pressed }) => [
         styles.base,
         {
-          height: wrapLabel ? undefined : height,
-          minHeight: wrapLabel ? height : undefined,
-          paddingVertical: wrapLabel ? theme.spacing.space8 : undefined,
+          height: shouldWrapLabel ? undefined : height,
+          minHeight: shouldWrapLabel ? height : undefined,
+          paddingVertical: shouldWrapLabel ? theme.spacing.space8 : undefined,
           paddingHorizontal,
           borderRadius: theme.components.buttonRadius,
           backgroundColor:
@@ -159,7 +164,7 @@ export function Button({
         style,
       ]}
     >
-      <View style={[styles.contentRow, wrapLabel && { flexShrink: 1 }]}>
+      <View style={[styles.contentRow, shouldWrapLabel && { flexShrink: 1 }]}>
         {loading ? (
           <CircularProgress size={18} stroke={2.5} color={contentColor} />
         ) : (
@@ -175,7 +180,7 @@ export function Button({
             <Text
               style={[
                 styles.label,
-                wrapLabel && { flexShrink: 1 },
+                shouldWrapLabel && { flexShrink: 1 },
                 {
                   fontFamily: textStyle.fontFamily,
                   fontSize: textStyle.fontSize,
@@ -184,7 +189,7 @@ export function Button({
                   color: contentColor,
                 },
               ]}
-              numberOfLines={wrapLabel ? undefined : 1}
+              numberOfLines={shouldWrapLabel ? undefined : 1}
               onTextLayout={onLabelTextLayout}
             >
               {children}

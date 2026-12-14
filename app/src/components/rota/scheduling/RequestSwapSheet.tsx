@@ -12,6 +12,7 @@ import { Avatar } from '../../containment/Avatar';
 import { ListItem } from '../../containment/ListItem';
 import { TextField } from '../../inputs/TextField';
 import { BottomSheet } from '../../overlays/BottomSheet';
+import { SheetActions } from '../../overlays/SheetActions';
 import { formatSwapShiftWhen } from '../../../lib/shiftTime';
 import type { Shift } from '../../../lib/shifts';
 import { sortTeamMembers, type TeamMember } from '../../../lib/teams';
@@ -96,17 +97,17 @@ function RequestSwapSheetBody({
       onClose={submitting ? undefined : onClose}
       title="Request swap"
       actions={
-        <View style={styles.footerRow}>
-          <Button
+        <SheetActions
+          testID="request-swap-actions"
+          secondary={<Button
             testID="request-swap-cancel-button"
             variant="outlined"
             disabled={submitting}
             onPress={onClose}
-            style={styles.footerButton}
           >
             Cancel
-          </Button>
-          <Button
+          </Button>}
+          primary={<Button
             testID="request-swap-send-button"
             variant="filled"
             loading={submitting}
@@ -116,11 +117,10 @@ function RequestSwapSheetBody({
                 onConfirm(selectedUserId);
               }
             }}
-            style={styles.footerButton}
           >
             Send request
-          </Button>
-        </View>
+          </Button>}
+        />
       }
     >
       <View style={styles.body}>
@@ -243,12 +243,5 @@ const styles = StyleSheet.create({
   },
   memberScroll: {
     maxHeight: 240,
-  },
-  footerRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  footerButton: {
-    flex: 1,
   },
 });

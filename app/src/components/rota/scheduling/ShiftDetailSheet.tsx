@@ -13,6 +13,7 @@ import { Avatar } from '../../containment/Avatar';
 import { Divider, ListItem } from '../../containment/ListItem';
 import { Alert } from '../../feedback/Alert';
 import { BottomSheet } from '../../overlays/BottomSheet';
+import { SheetActions } from '../../overlays/SheetActions';
 import { Dialog } from '../../overlays/Dialog';
 import { StatusBadge } from './StatusBadge';
 import { TimeRange } from './WeekSelector';
@@ -151,8 +152,9 @@ function ShiftDetailSheetBody({
   };
 
   const manageRow = canManage ? (
-    <View style={styles.footerRow}>
-      <Button
+    <SheetActions
+      testID="shift-detail-manage-actions"
+      secondary={<Button
         testID="shift-detail-delete-button"
         variant="outlined"
         destructive
@@ -162,28 +164,26 @@ function ShiftDetailSheetBody({
           setErrorMessage(null);
           setConfirmOpen(true);
         }}
-        style={styles.footerButton}
       >
         Delete
-      </Button>
-      <Button
+      </Button>}
+      primary={<Button
         testID="shift-detail-edit-button"
         variant="filled"
         leadingIcon="edit"
         disabled={deleting}
         onPress={() => onEdit(shift)}
-        style={styles.footerButton}
       >
         Edit shift
-      </Button>
-    </View>
+      </Button>}
+    />
   ) : null;
 
   const requestSwapButton = canRequestSwap ? (
     <Button
       testID="shift-detail-request-swap-button"
-      variant={canManage ? 'tonal' : 'filled'}
-      size={canManage ? 'medium' : 'large'}
+      variant="tonal"
+      size="sheet"
       fullWidth
       leadingIcon="swap_horiz"
       disabled={deleting}
@@ -348,14 +348,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: 'hidden',
   },
-  footerRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
   footerStack: {
     gap: 10,
-  },
-  footerButton: {
-    flex: 1,
   },
 });

@@ -3,13 +3,16 @@
  */
 
 import React from 'react';
-import { BackHandler, StyleSheet } from 'react-native';
+import { BackHandler, Dimensions, StyleSheet, Text, View } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { ThemeProvider, lightColors } from '../src/theme';
 import { Icon } from '../src/components/core/Icon';
 import { RemovedNoticeHost } from '../src/components/rota/people/RemovedFromTeamDialog';
 import { ShiftDetailSheet } from '../src/components/rota/scheduling/ShiftDetailSheet';
 import { ShiftFormModal } from '../src/components/rota/scheduling/ShiftFormModal';
+import { RequestSwapSheet } from '../src/components/rota/scheduling/RequestSwapSheet';
+import { Button } from '../src/components/actions/Button';
+import { SheetActions } from '../src/components/overlays/SheetActions';
 import ScheduleScreen from '../src/app/home/schedule';
 import SwapsScreen from '../src/app/swaps';
 import { apiClient, ApiError } from '../src/lib/apiClient';
@@ -524,6 +527,67 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
   });
 
   describe('3. RequestSwapSheet, Optimistic Badge + Rollback (FR-SWAP-03), & Pending Hints', () => {
+    it.each(['STAFF', 'MANAGER', 'OWNER'] as const)(
+      'shows the same tonal sheet Request swap button for %s', async (role) => {
+        await renderElement(
+          <ShiftDetailSheet
+            shift={sampleShifts[0]}
+            teamId="team_harbour"
+            teamTimeZone="America/New_York"
+            currentUserId="u_staff_1"
+            assigneeEmail="alex.staff@example.com"
+            canManage={role !== 'STAFF'}
+            now={FROZEN_NOW}
+            onClose={jest.fn()}
+            onEdit={jest.fn()}
+            onRequestSwap={jest.fn()}
+            onDeleted={jest.fn()}
+            onNotFound={jest.fn()}
+          />,
+        );
+        const button = activeComponent!.root.findByProps({ testID: 'shift-detail-request-swap-button' });
+        expect(button.props).toMatchObject({
+          size: 'sheet', variant: 'tonal', leadingIcon: 'swap_horiz', fullWidth: true,
+          children: 'Request swap',
+        });
+        const pressable = button.findByProps({ accessibilityRole: 'button' });
+        expect(StyleSheet.flatten(pressable.props.style({ pressed: false }))).toMatchObject({
+          minHeight: 48, paddingHorizontal: 24, backgroundColor: lightColors.secondaryContainer,
+        });
+        expect(StyleSheet.flatten(button.findByType(Text).props.style).color)
+          .toBe(lightColors.onSecondaryContainer);
+      },
+    );
+
+    it.each(['Shift details', 'Request swap'])(
+      'stacks %s footer buttons at font scale 1.3 with the main action first', async (sheet) => {
+        jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 360, height: 800, scale: 1, fontScale: 1.3 });
+        await renderElement(sheet === 'Request swap' ? (
+          <RequestSwapSheet open shift={sampleShifts[0]} teamTimeZone="America/New_York"
+            currentUserId="u_staff_1" members={members} onClose={jest.fn()} onConfirm={jest.fn()} />
+        ) : (
+          <ShiftDetailSheet shift={sampleShifts[0]} teamId="team_harbour" teamTimeZone="America/New_York"
+            currentUserId="u_owner_1" assigneeEmail="alex.staff@example.com" canManage now={FROZEN_NOW}
+            onClose={jest.fn()} onEdit={jest.fn()} onDeleted={jest.fn()} onNotFound={jest.fn()} />
+        ));
+        const actions = activeComponent!.root.findByType(SheetActions);
+        const buttons = actions.findAllByType(Button);
+        expect(StyleSheet.flatten(actions.findAllByType(View)[0].props.style)).toMatchObject({
+          flexDirection: 'column', gap: 12,
+        });
+        expect(buttons.map((button) => button.props.children)).toEqual(
+          sheet === 'Request swap' ? ['Send request', 'Cancel'] : ['Edit shift', 'Delete'],
+        );
+        for (const button of buttons) {
+          expect(button.props.size).toBe('sheet');
+          const pressable = button.findByProps({ accessibilityRole: 'button' });
+          expect(StyleSheet.flatten(pressable.props.style({ pressed: false }))).toMatchObject({
+            minHeight: 48, width: '100%',
+          });
+        }
+      },
+    );
+
     it('enforces Request swap eligibility in ShiftDetailSheet and handles optimistic -> 201 and 400 rollback on ScheduleScreen', async () => {
       // Shift starts in 2027, test shifts mock Today to 2027-06-15 in America/New_York
       const futureShift: Shift = {

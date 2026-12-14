@@ -404,7 +404,7 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
       const removeBtn = findTestNode(activeComponent!.root, 'manage-member-remove-button');
       expect(removeBtn.props.destructive).toBe(true);
       expect(removeBtn.props.variant).toBe('outlined');
-      expect(removeBtn.props.size).toBe('large');
+      expect(removeBtn.props.size).toBe('sheet');
       expect(removeBtn.props.leadingIcon).toBe('delete');
 
       // Change role to Manager -> Save changes becomes enabled
@@ -413,7 +413,7 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
       });
       saveBtn = findTestNode(activeComponent!.root, 'manage-member-save-button');
       expect(saveBtn.props.disabled).toBe(false);
-      expect(saveBtn.props.size).toBe('large');
+      expect(saveBtn.props.size).toBe('sheet');
 
       // Changing back to Staff disables Save changes again
       await act(async () => {
@@ -1234,7 +1234,7 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
       // Must NOT clip long email with numberOfLines
       expect(emailNode.props.numberOfLines).toBeUndefined();
 
-      // Verify SegmentedButton and large sheet buttons preserve >= 48dp touch targets
+      // Sheet actions keep a 48dp minimum and grow with large text.
       const segGroup = findHostNode(activeComponent!.root, 'manage-member-role-segmented');
       const segStyle = StyleSheet.flatten(segGroup.props.style);
       expect(segStyle.minHeight).toBeGreaterThanOrEqual(48);
@@ -1245,7 +1245,8 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
           ? saveBtnHost.props.style({ pressed: false })
           : saveBtnHost.props.style,
       );
-      expect(saveBtnStyle.height).toBeGreaterThanOrEqual(48);
+      expect(saveBtnStyle.minHeight).toBe(48);
+      expect(saveBtnStyle.height).toBeUndefined();
 
       const removeBtnHost = findHostNode(activeComponent!.root, 'manage-member-remove-button');
       const removeBtnStyle = StyleSheet.flatten(
@@ -1253,7 +1254,8 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
           ? removeBtnHost.props.style({ pressed: false })
           : removeBtnHost.props.style,
       );
-      expect(removeBtnStyle.height).toBeGreaterThanOrEqual(48);
+      expect(removeBtnStyle.minHeight).toBe(48);
+      expect(removeBtnStyle.height).toBeUndefined();
 
       const sheetText = collectText(activeComponent!.toJSON());
       expect(sheetText).toContain('Manage member');

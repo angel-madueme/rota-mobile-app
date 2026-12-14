@@ -118,7 +118,7 @@ function ManageMemberSheetBody({
         <Button
           testID="manage-member-remove-button"
           variant="outlined"
-          size="large"
+          size="sheet"
           fullWidth
           destructive
           leadingIcon="delete"
@@ -201,7 +201,7 @@ function ManageMemberSheetInner({
         <Button
           testID="manage-member-save-button"
           variant="filled"
-          size="large"
+          size="sheet"
           fullWidth
           loading={saving}
           disabled={isSaveDisabled}

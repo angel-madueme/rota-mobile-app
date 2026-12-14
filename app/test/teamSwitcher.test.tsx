@@ -553,6 +553,8 @@ describe('Phase 18a: Team Switcher in Settings', () => {
 
       const standaloneRetry = findTestNode(activeComponent!.root, 'switch-team-retry-button');
       expect(collectText(standaloneRetry)).toContain('Retry');
+      expect(standaloneRetry.props.size).toBe('sheet');
+      expect(standaloneRetry.props.fullWidth).toBe(true);
       await act(async () => {
         standaloneRetry.props.onPress();
       });

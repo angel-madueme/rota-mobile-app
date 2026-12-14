@@ -206,7 +206,7 @@ export function InviteSheet({
         <Button
           testID="invite-send-button"
           variant="filled"
-          size="large"
+          size="sheet"
           fullWidth
           loading={sending}
           disabled={isDisabled}
