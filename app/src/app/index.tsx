@@ -72,9 +72,17 @@ export default function IndexRoute() {
 
     if (status === 'signedIn') {
       if (meData?.memberships && meData.memberships.length === 0) {
-        router.replace('/create-team');
+        const { firstRunSkippedUserId, user, setNeedsFirstRunCheck } = useAuthStore.getState();
+        if (firstRunSkippedUserId && firstRunSkippedUserId === user?.id) {
+          setNeedsFirstRunCheck(false);
+          router.replace('/home' as Href);
+        } else {
+          setNeedsFirstRunCheck(false);
+          router.replace('/start' as Href);
+        }
       } else {
         if (meData?.memberships && meData.memberships.length > 0) {
+          useAuthStore.getState().clearFirstRunSkip();
           useAuthStore.getState().setActiveTeamId(meData.memberships[0].teamId);
         }
         router.replace('/home' as Href);

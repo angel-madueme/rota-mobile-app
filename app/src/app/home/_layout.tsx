@@ -12,6 +12,7 @@ import {
   RemovedNoticeHostContext,
 } from '../../components/rota/people/RemovedFromTeamDialog';
 import { Splash } from '../../components/brand/Splash';
+import { useAuthStore } from '../../lib/authStore';
 import { useTeamRouteSync } from '../../lib/useTeamRouteSync';
 
 export interface HomeTabBarProps {
@@ -55,10 +56,13 @@ export function HomeTabBar({ state, navigation }: HomeTabBarProps): React.ReactE
 }
 
 export default function HomeTabsLayout(): React.ReactElement {
-  const { hasNoTeams } = useTeamRouteSync();
+  const { meData, isError } = useTeamRouteSync();
+  const needsFirstRunCheck = useAuthStore((s) => s.needsFirstRunCheck);
   const hasParentNoticeHost = useContext(RemovedNoticeHostContext);
 
-  if (hasNoTeams) {
+  // Hold briefly while resolving /me right after cold launch, login, or verification
+  // so teamless users move to /start without flashing empty tabs first.
+  if (needsFirstRunCheck && !meData && !isError) {
     return (
       <RemovedNoticeHost showDialog={!hasParentNoticeHost}>
         <Splash isWaking={false} testID="home-loading-splash" />

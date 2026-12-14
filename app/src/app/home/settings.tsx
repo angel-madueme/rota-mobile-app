@@ -13,7 +13,6 @@ import { TopAppBar } from '../../components/navigation/TopAppBar';
 import { Button } from '../../components/actions/Button';
 import { Icon } from '../../components/core/Icon';
 import { Snackbar } from '../../components/feedback/Snackbar';
-import { Splash } from '../../components/brand/Splash';
 import { TeamSwitcherSheet } from '../../components/rota/people/TeamSwitcherSheet';
 import { ApiError } from '../../lib/apiClient';
 import { useAuthStore } from '../../lib/authStore';
@@ -51,7 +50,7 @@ export default function SettingsScreen() {
     };
   }, []);
 
-  const { meData, activeMembership, hasNoTeams } = useTeamRouteSync();
+  const { meData, activeMembership } = useTeamRouteSync();
   const removedNotice = useRemovedNoticeStore((s) => s.notice);
   const memberships = meData?.memberships ?? [];
   const hasMultipleTeams = memberships.length >= 2;
@@ -118,11 +117,6 @@ export default function SettingsScreen() {
     },
     [activeMembership?.teamId, meData, setActiveTeamId],
   );
-
-  // If memberships is confirmed empty, show splash while redirecting to /create-team
-  if (hasNoTeams) {
-    return <Splash isWaking={false} testID="home-loading-splash" />;
-  }
 
   return (
     <View style={styles.root}>

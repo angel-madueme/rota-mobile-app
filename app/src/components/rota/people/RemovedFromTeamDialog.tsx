@@ -20,7 +20,7 @@ export function RemovedFromTeamDialog(): React.ReactElement | null {
 
   const body = notice.nextTeamName
     ? `You are now in ${notice.nextTeamName}.`
-    : 'You can create a team, or wait for a new invite.';
+    : 'You can create a team or join one with an invite.';
 
   return (
     <Dialog

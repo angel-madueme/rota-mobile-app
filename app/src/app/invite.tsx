@@ -429,9 +429,13 @@ export default function InviteScreen(): React.ReactElement {
         });
       } else {
         setMeRefetchPendingAfter410(false);
+        const { firstRunSkippedUserId, user, setNeedsFirstRunCheck } = useAuthStore.getState();
+        const noTeamTarget =
+          firstRunSkippedUserId && firstRunSkippedUserId === user?.id ? '/home' : '/start';
+        setNeedsFirstRunCheck(false);
         setInvalidState({
           actionLabel: 'Continue',
-          target: '/create-team' as Href,
+          target: noTeamTarget as Href,
         });
       }
     } catch {
@@ -582,6 +586,7 @@ export default function InviteScreen(): React.ReactElement {
         exitedOrCompletedRef.current = true;
         await clearPendingInvite();
 
+        useAuthStore.getState().clearFirstRunSkip();
         useAuthStore.getState().setActiveTeamId(result.team.id);
         showToast(`You joined ${result.team.name}.`);
 
@@ -807,7 +812,13 @@ export default function InviteScreen(): React.ReactElement {
           return;
         }
       }
-      router.replace((memberships.length === 0 ? '/create-team' : '/home') as Href);
+      const { firstRunSkippedUserId, user, setNeedsFirstRunCheck } = useAuthStore.getState();
+      const noTeamTarget =
+        firstRunSkippedUserId && firstRunSkippedUserId === user?.id ? '/home' : '/start';
+      if (memberships.length === 0) {
+        setNeedsFirstRunCheck(false);
+      }
+      router.replace((memberships.length === 0 ? noTeamTarget : '/home') as Href);
       return;
     }
 

@@ -25,11 +25,11 @@ import {
   RemovedFromTeamDialog,
   RemovedNoticeHostContext,
 } from '../../components/rota/people/RemovedFromTeamDialog';
+import { TeamlessEmptyState } from '../../components/rota/people/TeamlessEmptyState';
 import {
   StatusBadge,
   type StatusBadgeStatus,
 } from '../../components/rota/scheduling/StatusBadge';
-import { Splash } from '../../components/brand/Splash';
 import { ApiError } from '../../lib/apiClient';
 import { useAuthStore } from '../../lib/authStore';
 import { useTeamRouteSync } from '../../lib/useTeamRouteSync';
@@ -166,11 +166,8 @@ function TeamScreenContent({
 
   const handleRefreshMeAndRoute = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
-    const result = await refetchMe();
-    if (result.data?.memberships && result.data.memberships.length === 0) {
-      router.replace('/create-team');
-    }
-  }, [refetchMe, router]);
+    await refetchMe();
+  }, [refetchMe]);
 
   const handleRefresh = useCallback(async () => {
     setManualRefreshing(true);
@@ -338,8 +335,6 @@ function TeamScreenContent({
         if (nextMembership) {
           setActiveTeamId(nextMembership.teamId);
           router.replace('/home/team' as Href);
-        } else {
-          router.replace('/create-team' as Href);
         }
 
         showRemovedFromTeamNotice({
@@ -441,7 +436,18 @@ function TeamScreenContent({
   ]);
 
   if (hasNoTeams) {
-    return <Splash isWaking={false} testID="team-loading-splash" />;
+    return (
+      <View style={styles.root}>
+        <Screen
+          testID="team-screen"
+          includeBottomInset={false}
+          topAppBar={<TopAppBar testID="team-top-bar" title="Team" />}
+          scrollable
+        >
+          <TeamlessEmptyState fromTab="team" />
+        </Screen>
+      </View>
+    );
   }
 
   const teamName = activeMembership?.team.name ?? 'Team';
