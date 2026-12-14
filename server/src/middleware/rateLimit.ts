@@ -7,6 +7,8 @@ import {
   INVITE_PREVIEW_IP_LIMIT,
   INVITE_ACCEPT_IP_LIMIT,
   INVITE_ACCEPT_USER_LIMIT,
+  INVITE_PENDING_LIST_IP_LIMIT,
+  INVITE_PENDING_LIST_USER_LIMIT,
   INVITE_PREVIEW_ACCEPT_WINDOW_SECONDS,
 } from '../modules/invites/invites.constants.js';
 
@@ -271,6 +273,19 @@ export const inviteAcceptRateLimit = createRateLimiter({
   ipLimit: INVITE_ACCEPT_IP_LIMIT,
   ipWindowSeconds: INVITE_PREVIEW_ACCEPT_WINDOW_SECONDS,
   identityLimit: INVITE_ACCEPT_USER_LIMIT,
+  identityWindowSeconds: INVITE_PREVIEW_ACCEPT_WINDOW_SECONDS,
+  getIdentifier: (req: Request) => req.auth?.userId,
+  failClosed: true,
+});
+
+/**
+ * Pending invites lookup rate limiter: 60 per hour per IP, 60 per hour per signed-in user (fail-closed).
+ */
+export const invitePendingListRateLimit = createRateLimiter({
+  endpointGroup: 'invite_pending_list',
+  ipLimit: INVITE_PENDING_LIST_IP_LIMIT,
+  ipWindowSeconds: INVITE_PREVIEW_ACCEPT_WINDOW_SECONDS,
+  identityLimit: INVITE_PENDING_LIST_USER_LIMIT,
   identityWindowSeconds: INVITE_PREVIEW_ACCEPT_WINDOW_SECONDS,
   getIdentifier: (req: Request) => req.auth?.userId,
   failClosed: true,

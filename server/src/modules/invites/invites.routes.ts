@@ -1,15 +1,22 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { requireAuthChain } from '../../middleware/auth.js';
-import { validateBody, validateParams } from '../../middleware/validate.js';
+import { validateBody, validateParams, validateQuery } from '../../middleware/validate.js';
 import { requireTeamContext, requireRole } from '../../middleware/teamContext.js';
 import {
   inviteCreateIpOwnerRateLimit,
   inviteCreateTeamRateLimit,
   invitePreviewRateLimit,
   inviteAcceptRateLimit,
+  invitePendingListRateLimit,
 } from '../../middleware/rateLimit.js';
 import { teamIdParamSchema } from '../teams/teams.schema.js';
-import { createInviteSchema, inviteParamsSchema, inviteTokenSchema } from './invites.schema.js';
+import {
+  createInviteSchema,
+  emptyInviteInputSchema,
+  inviteIdParamSchema,
+  inviteParamsSchema,
+  inviteTokenSchema,
+} from './invites.schema.js';
 import { InvitesService } from './invites.service.js';
 
 export function createInvitesRouter(service: InvitesService = new InvitesService()): Router {
@@ -86,6 +93,40 @@ export function createInviteActionsRouter(service: InvitesService = new InvitesS
       try {
         const preview = await service.previewInvite(req.body);
         res.status(200).json({ data: preview });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // GET /api/v1/invites/pending - List active pending invites for the verified caller's email
+  router.get(
+    '/pending',
+    ...requireAuthChain(),
+    invitePendingListRateLimit,
+    validateQuery(emptyInviteInputSchema),
+    async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const invites = await service.listUserPendingInvites(req.auth!.userId);
+        res.status(200).json({ data: invites });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // POST /api/v1/invites/:inviteId/accept - Accept a pending invite by id (verified matching email)
+  router.post(
+    '/:inviteId/accept',
+    ...requireAuthChain(),
+    inviteAcceptRateLimit,
+    validateParams(inviteIdParamSchema),
+    validateBody(emptyInviteInputSchema),
+    validateQuery(emptyInviteInputSchema),
+    async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const accepted = await service.acceptInviteById(req.auth!.userId, req.params.inviteId);
+        res.status(200).json({ data: accepted });
       } catch (err) {
         next(err);
       }
