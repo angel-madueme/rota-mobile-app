@@ -15,6 +15,7 @@ import { RefreshControl } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { ThemeProvider } from '../src/theme';
 import { useAuthStore } from '../src/lib/authStore';
+import { useRemovedNoticeStore } from '../src/lib/removedNoticeStore';
 import { queryClient } from '../src/lib/queryClient';
 import { apiClient, ApiError } from '../src/lib/apiClient';
 import {
@@ -230,6 +231,7 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
     jest.clearAllMocks();
     mockSecureStorage.clear();
     queryClient.clear();
+    useRemovedNoticeStore.getState().resetAll();
 
     await act(async () => {
       useAuthStore.setState({
@@ -296,13 +298,33 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
       expect(redirectEl.props.href).toBe('/home/schedule');
     });
 
-    it('routes /home tabs container to /create-team when memberships is empty and sets activeTeamId when present', async () => {
+    it('routes /home tabs container to /start when first-run check is pending, keeps tabs when skipped, and sets activeTeamId when memberships exist', async () => {
+      useAuthStore.setState({
+        activeTeamId: null,
+        needsFirstRunCheck: true,
+        firstRunSkippedUserId: null,
+      });
       jest.spyOn(apiClient, 'get').mockResolvedValue({
         user: { id: 'u_owner_1', email: 'olivia.owner@example.com', emailVerifiedAt: null, createdAt: '' },
         memberships: [],
       });
       await renderWithTheme(<HomeTabsLayout />);
-      expect(mockRouter.replace).toHaveBeenCalledWith('/create-team');
+      expect(mockRouter.replace).toHaveBeenCalledWith('/start');
+
+      await act(async () => {
+        activeComponent?.unmount();
+        queryClient.clear();
+        mockRouter.replace.mockClear();
+        useAuthStore.setState({
+          activeTeamId: null,
+          needsFirstRunCheck: false,
+          firstRunSkippedUserId: 'u_owner_1',
+        });
+      });
+
+      await renderWithTheme(<HomeTabsLayout />);
+      expect(mockRouter.replace).not.toHaveBeenCalled();
+      expect(activeComponent!.root.findByProps({ testID: 'home-tab-bar' })).toBeDefined();
 
       await act(async () => {
         activeComponent?.unmount();
@@ -730,7 +752,7 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
       );
       expect(collectText(activeComponent!.toJSON())).not.toContain('Cancel an invite to make room.');
 
-      // 9. 404 -> closes sheet, refetches /me, routes to /create-team when empty
+      // 9. 404 -> closes sheet, refetches /me, stays on Team tab showing teamless empty state when empty
       jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint: string) => {
         if (endpoint === '/api/v1/me') {
           return {
@@ -748,8 +770,8 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
       });
       await settle();
       expect(activeComponent!.root.findAllByProps({ testID: 'invite-email-input' })).toHaveLength(0);
-      expect(activeComponent!.root.findByProps({ testID: 'team-loading-splash' })).toBeDefined();
-      expect(mockRouter.replace).toHaveBeenCalledWith('/create-team');
+      expect(activeComponent!.root.findByProps({ testID: 'team-teamless-empty-state' })).toBeDefined();
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/create-team');
     });
   });
 
