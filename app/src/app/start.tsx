@@ -103,7 +103,7 @@ export default function FirstRunChoiceScreen(): React.ReactElement {
                 fontFamily: theme.typography.bodyLarge.fontFamily,
                 fontSize: theme.typography.bodyLarge.fontSize,
                 lineHeight: theme.typography.bodyLarge.lineHeight,
-                color: theme.colors.onSurfaceVariant,
+                color: theme.colors.onPrimaryContainer,
               }}
             >
               How would you like to start?

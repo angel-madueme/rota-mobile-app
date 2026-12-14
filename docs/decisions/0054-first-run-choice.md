@@ -36,9 +36,10 @@ Previously, a signed-in user with a verified email and zero team memberships was
 
 ### 5. Soft top wash gradient design-system exception (`GradientBackground`)
 - Updates `docs/design-system/readme.md` background rule from `"flat colour only"` to `"flat colour by default, plus one approved soft top wash for entry screens"`, applied today only to `/start` via `app/src/components/layout/GradientBackground.tsx` using `react-native-svg` `LinearGradient` (`0%` `entryWashStart` to `45%` `entryWashEnd`).
-- Palette values:
-  - Light mode: `entryWashStart` = `tonalPalettes.primary[98]` (`#F1FBFF`) -> `entryWashEnd` = `lightColors.background` (`#F7FBFC`). Measured contrast: `16.99:1` (`onBackground` `#0F172A`), `4.53:1` (`onSurfaceVariant` `#64748B`), `17.85:1` / `4.76:1` inside `cardSurface` (`#FFFFFF`), `6.24:1` (`textPrimaryAccessible` `#00677C` on `#F7FBFC`).
-  - Dark mode: `entryWashStart` = `tonalPalettes.primary[10]` (`#001F27`) -> `entryWashEnd` = `darkColors.background` (`#111418`). Measured contrast: `13.26:1` (`onBackground` `#E1E2E8`), `10.08:1` (`onSurfaceVariant` `#BFC7D5`), `13.23:1` / `10.05:1` inside `cardSurface` (`#191C20`), `10.88:1` (`textPrimaryAccessible` `#57D6F7` on `#111418`).
+- Subtitle on `/start` uses `onPrimaryContainer` (`#004E5E` light / `#B0ECFF` dark) instead of `onSurfaceVariant` so contrast stays well above 4.5:1 across the visible top cyan wash without lightening the wash.
+- Palette values and contrast:
+  - Light mode: `entryWashStart` = `tonalPalettes.primary[94]` (`#D2F3FF`) -> `entryWashEnd` = `lightColors.background` (`#F7FBFC`), `1.12:1` wash difference. Measured contrast on `#D2F3FF`: `15.31:1` (`onBackground` `#0F172A`), `8.00:1` (`onPrimaryContainer` `#004E5E`), `17.85:1` / `4.76:1` inside `cardSurface` (`#FFFFFF`), `6.24:1` (`textPrimaryAccessible` `#00677C` on `#F7FBFC`).
+  - Dark mode: `entryWashStart` = `tonalPalettes.primary[17]` (`#002F39`) -> `entryWashEnd` = `darkColors.background` (`#111418`), `1.29:1` wash difference. Measured contrast on `#002F39`: `11.08:1` (`onBackground` `#E1E2E8`), `11.11:1` (`onPrimaryContainer` `#B0ECFF`), `13.23:1` / `10.05:1` inside `cardSurface` (`#191C20`), `10.88:1` (`textPrimaryAccessible` `#57D6F7` on `#111418`).
 - Rule follow-up note for Angel: `.agents/rules/design-system.md` (Section 8 accessibility note vs approved gradient exception, plus listing `GradientBackground`) and `.agents/rules/mobile-app.md` (Section 4 teamless empty state exception) remain unchanged in `.agents/` pending explicit rule-sync approval.
 
 ## Consequences

@@ -253,6 +253,11 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
       expect(screenText).toContain('Skip for now');
       expect(screenText).not.toContain('Continue');
 
+      const subtitleText = activeComponent!.root.findByProps({ testID: 'first-run-subtitle' });
+      expect(StyleSheet.flatten(subtitleText.props.style).color).toBe(
+        lightColors.onPrimaryContainer,
+      );
+
       const skipBtn = activeComponent!.root.findByProps({ testID: 'first-run-skip-button' });
       const skipText = activeComponent!.root.findByProps({ testID: 'first-run-skip-text' });
       const resolvedSkipStyle = StyleSheet.flatten(skipBtn.props.style({ pressed: false }));

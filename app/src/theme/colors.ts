@@ -579,8 +579,8 @@ export const lightColors: ColorTheme = {
   onboardingPage3Dots: tonalPalettes.success[50], // #008859 (mint pattern dots)
   onboardingPage3Text: tonalPalettes.success[20], // #003822 (deep green)
 
-  // Approved soft top wash for entry screens (Decision 0054): primary T98 -> background
-  entryWashStart: tonalPalettes.primary[98], // #F1FBFF (soft pale cyan)
+  // Approved soft top wash for entry screens (Decision 0054): primary T94 -> background
+  entryWashStart: tonalPalettes.primary[94], // #D2F3FF (visible pale cyan)
   entryWashEnd: '#F7FBFC',
 };
 
@@ -726,7 +726,7 @@ export const darkColors: ColorTheme = {
   onboardingPage3Dots: tonalPalettes.success[80], // #62DDA1 (mint dots)
   onboardingPage3Text: tonalPalettes.success[90], // #80FABC (light mint text)
 
-  // Approved soft top wash for entry screens (Decision 0054): primary T10 -> background
-  entryWashStart: tonalPalettes.primary[10], // #001F27 (dark cyan-slate)
+  // Approved soft top wash for entry screens (Decision 0054): primary T17 -> background
+  entryWashStart: tonalPalettes.primary[17], // #002F39 (deep cyan-slate wash)
   entryWashEnd: '#111418',
 };
