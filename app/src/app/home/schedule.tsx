@@ -23,6 +23,7 @@ import {
   RemovedFromTeamDialog,
   RemovedNoticeHostContext,
 } from '../../components/rota/people/RemovedFromTeamDialog';
+import { TeamlessEmptyState } from '../../components/rota/people/TeamlessEmptyState';
 import { TeamSwitcherSheet } from '../../components/rota/people/TeamSwitcherSheet';
 import { RequestSwapSheet } from '../../components/rota/scheduling/RequestSwapSheet';
 import { ShiftCard } from '../../components/rota/scheduling/ShiftCard';
@@ -78,7 +79,19 @@ export default function ScheduleScreen(): React.ReactElement | null {
   const hasNoticeHost = useContext(RemovedNoticeHostContext);
 
   if (hasNoTeams) {
-    return null;
+    return (
+      <>
+        <Screen
+          testID="schedule-screen"
+          includeBottomInset={false}
+          topAppBar={<TopAppBar testID="schedule-top-bar" title="Schedule" />}
+          scrollable
+        >
+          <TeamlessEmptyState fromTab="schedule" />
+        </Screen>
+        {!hasNoticeHost ? <RemovedFromTeamDialog /> : null}
+      </>
+    );
   }
 
   if (isPending && !meData) {

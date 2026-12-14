@@ -42,6 +42,24 @@ export interface AcceptInviteParams {
   now: Date;
 }
 
+export interface AcceptInviteByIdParams {
+  userId: string;
+  inviteId: string;
+  membershipId: string;
+  now: Date;
+}
+
+export interface UserPendingInviteRecord {
+  id: string;
+  teamName: string;
+  role: InviteRole;
+}
+
+export type ListUserPendingInvitesResult =
+  | { kind: 'USER_NOT_FOUND' }
+  | { kind: 'EMAIL_NOT_VERIFIED' }
+  | { kind: 'OK'; invites: UserPendingInviteRecord[] };
+
 export interface AcceptedMembershipRecord {
   id: string;
   teamId: string;
@@ -66,6 +84,30 @@ export type AcceptInviteResult =
       team: AcceptedTeamSummary;
       membershipCreated: boolean;
     };
+
+export type AcceptInviteByIdResult =
+  | { kind: 'USER_NOT_FOUND' }
+  | { kind: 'EMAIL_NOT_VERIFIED' }
+  | { kind: 'NOT_FOUND' }
+  | { kind: 'TOKEN_USED' }
+  | {
+      kind: 'OK';
+      membership: AcceptedMembershipRecord;
+      team: AcceptedTeamSummary;
+      membershipCreated: boolean;
+    };
+
+interface LockedInviteRow {
+  id: string;
+  teamId: string;
+  email: string;
+  role: Role;
+  expiresAt: Date;
+  acceptedAt: Date | null;
+  revokedAt: Date | null;
+}
+
+type GlobalTx = Parameters<Parameters<GlobalPrismaClient['$transaction']>[0]>[0];
 
 const INVITE_SELECT = {
   id: true,
@@ -271,6 +313,139 @@ export class InvitesRepository {
   }
 
   /**
+   * Lists active pending invites addressed to the verified caller's lowercased email, newest first.
+   */
+  async listUserPendingInvites(userId: string, now: Date): Promise<ListUserPendingInvitesResult> {
+    const user = await this.db.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        emailVerifiedAt: true,
+      },
+    });
+
+    if (!user) {
+      return { kind: 'USER_NOT_FOUND' };
+    }
+
+    if (!user.emailVerifiedAt) {
+      return { kind: 'EMAIL_NOT_VERIFIED' };
+    }
+
+    const invites = await this.db.invite.findMany({
+      where: {
+        email: user.email.trim().toLowerCase(),
+        acceptedAt: null,
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
+      select: {
+        id: true,
+        role: true,
+        team: {
+          select: {
+            name: true,
+          },
+        },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+
+    return {
+      kind: 'OK',
+      invites: invites.map((invite) => ({
+        id: invite.id,
+        teamName: invite.team.name,
+        role: invite.role as InviteRole,
+      })),
+    };
+  }
+
+  private async completeLockedInviteAccept(
+    tx: GlobalTx,
+    userId: string,
+    invite: LockedInviteRow,
+    membershipId: string,
+    now: Date,
+  ): Promise<
+    | { kind: 'TOKEN_USED' }
+    | {
+        kind: 'OK';
+        membership: AcceptedMembershipRecord;
+        team: AcceptedTeamSummary;
+        membershipCreated: boolean;
+      }
+  > {
+    const team = await tx.team.findUnique({
+      where: { id: invite.teamId },
+      select: { id: true, name: true },
+    });
+
+    if (!team) {
+      return { kind: 'TOKEN_USED' };
+    }
+
+    const existingMembership = await tx.membership.findUnique({
+      where: {
+        teamId_userId: {
+          teamId: invite.teamId,
+          userId,
+        },
+      },
+      select: {
+        id: true,
+        teamId: true,
+        userId: true,
+        role: true,
+        createdAt: true,
+      },
+    });
+
+    if (existingMembership) {
+      await tx.invite.update({
+        where: { id: invite.id },
+        data: { acceptedAt: now },
+      });
+      return {
+        kind: 'OK',
+        membership: existingMembership,
+        team,
+        membershipCreated: false,
+      };
+    }
+
+    const membership = await tx.membership.create({
+      data: {
+        id: membershipId,
+        teamId: invite.teamId,
+        userId,
+        role: invite.role,
+        createdAt: now,
+      },
+      select: {
+        id: true,
+        teamId: true,
+        userId: true,
+        role: true,
+        createdAt: true,
+      },
+    });
+
+    await tx.invite.update({
+      where: { id: invite.id },
+      data: { acceptedAt: now },
+    });
+
+    return {
+      kind: 'OK',
+      membership,
+      team,
+      membershipCreated: true,
+    };
+  }
+
+  /**
    * Atomically validates caller verification, locks the invite row by token hash, verifies the email
    * binding, and either preserves an existing membership or creates one while marking acceptedAt.
    */
@@ -295,17 +470,7 @@ export class InvitesRepository {
       }
 
       // Lock invite row first so parallel accept requests serialize cleanly on the same token.
-      const lockedInvites = await tx.$queryRaw<
-        Array<{
-          id: string;
-          teamId: string;
-          email: string;
-          role: Role;
-          expiresAt: Date;
-          acceptedAt: Date | null;
-          revokedAt: Date | null;
-        }>
-      >`
+      const lockedInvites = await tx.$queryRaw<LockedInviteRow[]>`
         SELECT
           id,
           team_id AS "teamId",
@@ -333,72 +498,62 @@ export class InvitesRepository {
         return { kind: 'WRONG_EMAIL' };
       }
 
-      const team = await tx.team.findUnique({
-        where: { id: invite.teamId },
-        select: { id: true, name: true },
+      return this.completeLockedInviteAccept(tx, user.id, invite, params.membershipId, params.now);
+    });
+  }
+
+  /**
+   * Atomically accepts an invite by id for the signed-in user when the invite belongs to their verified email.
+   * Returns NOT_FOUND for unseen/wrong-email invites and TOKEN_USED for own expired/used/revoked invites.
+   */
+  async acceptInviteById(params: AcceptInviteByIdParams): Promise<AcceptInviteByIdResult> {
+    return this.db.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { id: params.userId },
+        select: {
+          id: true,
+          email: true,
+          emailVerifiedAt: true,
+        },
       });
 
-      if (!team) {
+      if (!user) {
+        return { kind: 'USER_NOT_FOUND' };
+      }
+
+      if (!user.emailVerifiedAt) {
+        return { kind: 'EMAIL_NOT_VERIFIED' };
+      }
+
+      const lockedInvites = await tx.$queryRaw<LockedInviteRow[]>`
+        SELECT
+          id,
+          team_id AS "teamId",
+          email,
+          role,
+          expires_at AS "expiresAt",
+          accepted_at AS "acceptedAt",
+          revoked_at AS "revokedAt"
+        FROM invites
+        WHERE id = ${params.inviteId}
+        FOR UPDATE
+      `;
+
+      const invite = lockedInvites[0];
+      // Check ownership before status so callers never probe another user's invite state.
+      if (!invite || user.email.trim().toLowerCase() !== invite.email.trim().toLowerCase()) {
+        return { kind: 'NOT_FOUND' };
+      }
+
+      if (
+        invite.acceptedAt !== null ||
+        invite.revokedAt !== null ||
+        new Date(invite.expiresAt).getTime() <= params.now.getTime()
+      ) {
         return { kind: 'TOKEN_USED' };
       }
 
-      const existingMembership = await tx.membership.findUnique({
-        where: {
-          teamId_userId: {
-            teamId: invite.teamId,
-            userId: user.id,
-          },
-        },
-        select: {
-          id: true,
-          teamId: true,
-          userId: true,
-          role: true,
-          createdAt: true,
-        },
-      });
-
-      if (existingMembership) {
-        await tx.invite.update({
-          where: { id: invite.id },
-          data: { acceptedAt: params.now },
-        });
-        return {
-          kind: 'OK',
-          membership: existingMembership,
-          team,
-          membershipCreated: false,
-        };
-      }
-
-      const membership = await tx.membership.create({
-        data: {
-          id: params.membershipId,
-          teamId: invite.teamId,
-          userId: user.id,
-          role: invite.role,
-          createdAt: params.now,
-        },
-        select: {
-          id: true,
-          teamId: true,
-          userId: true,
-          role: true,
-          createdAt: true,
-        },
-      });
-
-      await tx.invite.update({
-        where: { id: invite.id },
-        data: { acceptedAt: params.now },
-      });
-
-      return {
-        kind: 'OK',
-        membership,
-        team,
-        membershipCreated: true,
-      };
+      return this.completeLockedInviteAccept(tx, user.id, invite, params.membershipId, params.now);
     });
   }
 }

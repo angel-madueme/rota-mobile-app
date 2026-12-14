@@ -33,6 +33,10 @@ export interface AuthState {
   accessToken: string | null;
   activeTeamId: string | null;
   teamSwitchEpoch: number;
+  /** Session-only in-memory marker when a teamless user chooses "Skip for now". */
+  firstRunSkippedUserId: string | null;
+  /** True after cold launch, login, or email verification until team membership is checked. */
+  needsFirstRunCheck: boolean;
 
   bootstrap: () => Promise<void>;
   setSession: (session: {
@@ -42,6 +46,9 @@ export interface AuthState {
   }) => Promise<void>;
   setAccessToken: (token: string) => void;
   setActiveTeamId: (teamId: string | null) => void;
+  skipFirstRun: () => void;
+  clearFirstRunSkip: () => void;
+  setNeedsFirstRunCheck: (needsCheck: boolean) => void;
   logout: (options?: LogoutOptions) => Promise<void>;
   logoutAll: (options?: LogoutOptions) => Promise<void>;
   clearSessionLocally: () => Promise<void>;
@@ -53,6 +60,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   accessToken: null,
   activeTeamId: null,
   teamSwitchEpoch: 0,
+  firstRunSkippedUserId: null,
+  needsFirstRunCheck: false,
 
   setActiveTeamId(activeTeamId: string | null) {
     set((state) => ({
@@ -62,6 +71,25 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           ? state.teamSwitchEpoch + 1
           : state.teamSwitchEpoch,
     }));
+  },
+
+  skipFirstRun() {
+    const userId = get().user?.id ?? null;
+    set({
+      firstRunSkippedUserId: userId,
+      needsFirstRunCheck: false,
+    });
+  },
+
+  clearFirstRunSkip() {
+    set({
+      firstRunSkippedUserId: null,
+      needsFirstRunCheck: false,
+    });
+  },
+
+  setNeedsFirstRunCheck(needsFirstRunCheck: boolean) {
+    set({ needsFirstRunCheck });
   },
 
   async bootstrap() {
@@ -77,12 +105,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           status: 'signedIn',
           user,
           accessToken: null, // Short-lived access token is refreshed on first API call
+          firstRunSkippedUserId: null,
+          needsFirstRunCheck: true,
         });
       } else {
         set({
           status: 'signedOut',
           user: null,
           accessToken: null,
+          firstRunSkippedUserId: null,
+          needsFirstRunCheck: false,
         });
       }
     } catch (error) {
@@ -91,6 +123,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         status: 'signedOut',
         user: null,
         accessToken: null,
+        firstRunSkippedUserId: null,
+        needsFirstRunCheck: false,
       });
     }
   },
@@ -105,6 +139,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       status: 'signedIn',
       user,
       accessToken,
+      firstRunSkippedUserId: null,
+      needsFirstRunCheck: true,
     });
   },
 
@@ -181,6 +217,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       accessToken: null,
       activeTeamId: null,
       teamSwitchEpoch: state.teamSwitchEpoch + 1,
+      firstRunSkippedUserId: null,
+      needsFirstRunCheck: false,
     }));
   },
 }));

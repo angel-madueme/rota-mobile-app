@@ -281,5 +281,17 @@ describe('Theme Design System Tokens Parity', () => {
       expect(darkColors.roleManagerBg).toBe(darkColorsCss['--md-sys-color-manager-container']);
       expect(darkColors.roleManagerFg).toBe(darkColorsCss['--md-sys-color-on-manager-container']);
     });
+
+    it('matches colors.css for light and dark entry wash gradient tokens', () => {
+      expect(lightColors.entryWashStart).toBe('#D2F3FF');
+      expect(lightColors.entryWashStart).toBe(colorsCss['--rota-entry-wash-start']);
+      expect(lightColors.entryWashEnd).toBe(colorsCss['--rota-entry-wash-end']);
+      expect(lightColors.entryWashEnd).toBe(lightColors.background);
+
+      expect(darkColors.entryWashStart).toBe('#002F39');
+      expect(darkColors.entryWashStart).toBe(darkColorsCss['--rota-entry-wash-start']);
+      expect(darkColors.entryWashEnd).toBe(darkColorsCss['--rota-entry-wash-end']);
+      expect(darkColors.entryWashEnd).toBe(darkColors.background);
+    });
   });
 });

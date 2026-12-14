@@ -13,6 +13,7 @@ import { Divider } from '../../components/containment/ListItem';
 import { ActivityRow } from '../../components/rota/scheduling/ActivityRow';
 import { TeamSwitcherSheet } from '../../components/rota/people/TeamSwitcherSheet';
 import { RemovedFromTeamDialog, RemovedNoticeHostContext } from '../../components/rota/people/RemovedFromTeamDialog';
+import { TeamlessEmptyState } from '../../components/rota/people/TeamlessEmptyState';
 import { useTeamRouteSync } from '../../lib/useTeamRouteSync';
 import { useAuthStore } from '../../lib/authStore';
 import { useTeamMembersQuery, type TeamMembership } from '../../lib/teams';
@@ -55,7 +56,21 @@ export default function ActivityScreen(): React.ReactElement | null {
   const sync = useTeamRouteSync();
   const epoch = useAuthStore((s) => s.teamSwitchEpoch);
   const hasNoticeHost = useContext(RemovedNoticeHostContext);
-  if (sync.hasNoTeams) return null;
+  if (sync.hasNoTeams) {
+    return (
+      <>
+        <Screen
+          testID="activity-screen"
+          includeBottomInset={false}
+          topAppBar={<TopAppBar testID="activity-top-bar" title="Activity" />}
+          scrollable
+        >
+          <TeamlessEmptyState fromTab="activity" />
+        </Screen>
+        {!hasNoticeHost ? <RemovedFromTeamDialog /> : null}
+      </>
+    );
+  }
   if (!sync.meData || !sync.activeMembership) {
     return <Screen includeBottomInset={false}>
       {sync.isError

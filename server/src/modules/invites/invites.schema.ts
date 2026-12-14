@@ -31,6 +31,19 @@ export const inviteTokenSchema = z
   })
   .strict();
 
+export const inviteIdParamSchema = z
+  .object({
+    inviteId: z
+      .string({ required_error: 'inviteId is required' })
+      .trim()
+      .min(1, 'inviteId cannot be empty')
+      .max(64, 'inviteId must be at most 64 characters'),
+  })
+  .strict();
+
+export const emptyInviteInputSchema = z.object({}).strict();
+
 export type CreateInviteInput = z.infer<typeof createInviteSchema>;
 export type InviteParamsInput = z.infer<typeof inviteParamsSchema>;
+export type InviteIdParamInput = z.infer<typeof inviteIdParamSchema>;
 export type InviteTokenInput = z.infer<typeof inviteTokenSchema>;

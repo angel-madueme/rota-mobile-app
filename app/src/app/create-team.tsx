@@ -4,13 +4,12 @@
  * Enforces API-CONTRACT.md §9 contract, validation, IANA time zones, and design system tokens.
  */
 
-import React, { useContext, useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { useRouter, type Href } from 'expo-router';
+import React, { useCallback, useContext, useState, useEffect, useMemo, useRef } from 'react';
+import { BackHandler, View, Text, StyleSheet } from 'react-native';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useTheme } from '../theme';
 import { KeyboardAwareScreen } from '../components/core/KeyboardAwareScreen';
-import { useScreenInsets } from '../components/layout/Screen';
-import { TOP_APP_BAR_HEIGHT } from '../components/navigation/TopAppBar';
+import { TopAppBar } from '../components/navigation/TopAppBar';
 import { TextField } from '../components/inputs/TextField';
 import { SelectField } from '../components/inputs/SelectField';
 import { Button } from '../components/actions/Button';
@@ -21,7 +20,6 @@ import {
 } from '../components/rota/people/RemovedFromTeamDialog';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
-import { useSignOut } from '../lib/useSignOut';
 import {
   isPendingInviteExpired,
   usePendingInviteStore,
@@ -35,13 +33,20 @@ import {
   useMeQuery,
 } from '../lib/teams';
 
+function getCloseFallbackHref(from: string | string[] | undefined): Href {
+  const source = Array.isArray(from) ? from[0] : from;
+  if (source === 'team') return '/home/team' as Href;
+  if (source === 'schedule') return '/home/schedule' as Href;
+  if (source === 'activity') return '/home/activity' as Href;
+  return '/start' as Href;
+}
+
 export default function CreateTeamScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ from?: string | string[] }>();
   const { theme } = useTheme();
-  const insets = useScreenInsets();
   const hasNoticeHost = useContext(RemovedNoticeHostContext);
   const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
-  const { loggingOut, handleLogout } = useSignOut();
   const pendingToken = usePendingInviteStore((s) => s.token);
   const pendingSavedAt = usePendingInviteStore((s) => s.savedAt);
   const pendingHydrated = usePendingInviteStore((s) => s.hydrated);
@@ -97,7 +102,26 @@ export default function CreateTeamScreen() {
   }, [nameTouched, hasAttemptedSubmit, trimmedName, serverNameError]);
 
   // Empty (trimmed) disables the button; >= 1 character enables tap validation
-  const isSubmitDisabled = trimmedName.length === 0 || !timeZone || loading || loggingOut;
+  const isSubmitDisabled = trimmedName.length === 0 || !timeZone || loading;
+
+  const handleClose = useCallback(() => {
+    const canGoBackFn = (router as { canGoBack?: () => boolean }).canGoBack;
+    if (typeof canGoBackFn === 'function' && canGoBackFn()) {
+      router.back();
+      return;
+    }
+    router.replace(getCloseFallbackHref(params.from));
+  }, [router, params.from]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!isSubmittingRef.current && !loading) {
+        handleClose();
+      }
+      return true;
+    });
+    return () => sub.remove();
+  }, [handleClose, loading]);
 
   const handleCreateTeam = async () => {
     setHasAttemptedSubmit(true);
@@ -108,7 +132,7 @@ export default function CreateTeamScreen() {
       return;
     }
 
-    if (isSubmittingRef.current || loading || loggingOut) {
+    if (isSubmittingRef.current || loading) {
       return;
     }
 
@@ -121,10 +145,11 @@ export default function CreateTeamScreen() {
         timeZone,
       });
 
-      // Update active team in store
+      // Clear session skip state and update active team in store
+      useAuthStore.getState().clearFirstRunSkip();
       setActiveTeamId(response.id);
 
-      // Invalidate and refetch GET /api/v1/me in query cache
+      // Invalidate GET /api/v1/me in query cache
       await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
 
       // Land on the signed-in home
@@ -168,28 +193,25 @@ export default function CreateTeamScreen() {
     <View style={styles.root}>
       <KeyboardAwareScreen
         baseBottomPadding={40}
+        topAppBar={
+          <TopAppBar
+            testID="create-team-top-bar"
+            title="Create team"
+            navIcon="close"
+            navLabel="Close"
+            navTestID="create-team-close-button"
+            onNav={loading ? undefined : handleClose}
+          />
+        }
         contentContainerStyle={[
           styles.container,
           {
             paddingHorizontal: theme.spacing.screenPadding,
-            paddingTop: (insets.top ?? 0) + TOP_APP_BAR_HEIGHT + 16,
+            paddingTop: theme.spacing.space16,
           },
         ]}
       >
       <View style={styles.header}>
-        <Text
-          style={[
-            styles.title,
-            {
-              fontFamily: theme.typography.headlineMedium.fontFamily,
-              fontSize: theme.typography.headlineMedium.fontSize,
-              lineHeight: theme.typography.headlineMedium.lineHeight,
-              color: theme.colors.onBackground,
-            },
-          ]}
-        >
-          Create your team
-        </Text>
         <Text
           style={[
             styles.subtitle,
@@ -228,7 +250,7 @@ export default function CreateTeamScreen() {
           placeholder="e.g. Harbour Street Café"
           error={nameError}
           supportingText={nameError ? undefined : '2 to 60 characters'}
-          disabled={loading || loggingOut}
+          disabled={loading}
           autoCapitalize="words"
           style={styles.field}
         />
@@ -240,7 +262,7 @@ export default function CreateTeamScreen() {
           value={timeZone}
           onChange={(tz) => setTimeZone(tz)}
           searchable
-          disabled={loading || loggingOut}
+          disabled={loading}
           placeholder="Search time zone"
           style={styles.field}
         />
@@ -257,39 +279,6 @@ export default function CreateTeamScreen() {
         >
           Create team
         </Button>
-
-        <View
-          style={[
-            styles.inviteSignOutSection,
-            { marginTop: theme.spacing.sectionGap, gap: theme.spacing.stackSm },
-          ]}
-        >
-          <Text
-            testID="create-team-invite-helper"
-            style={[
-              styles.inviteHelperText,
-              {
-                fontFamily: theme.typography.bodyMedium.fontFamily,
-                fontSize: theme.typography.bodyMedium.fontSize,
-                lineHeight: theme.typography.bodyMedium.lineHeight,
-                color: theme.colors.onSurfaceVariant,
-              },
-            ]}
-          >
-            Waiting for an invite? Open the invite link from your email and you will join that team.
-          </Text>
-
-          <Button
-            testID="create-team-signout-button"
-            variant="text"
-            size="medium"
-            onPress={handleLogout}
-            loading={loggingOut}
-            disabled={loading || loggingOut}
-          >
-            Sign out
-          </Button>
-        </View>
       </View>
       </KeyboardAwareScreen>
 
@@ -308,9 +297,6 @@ const styles = StyleSheet.create({
   header: {
     marginBottom: 24,
   },
-  title: {
-    marginBottom: 8,
-  },
   subtitle: {
     marginBottom: 8,
   },
@@ -325,11 +311,5 @@ const styles = StyleSheet.create({
   },
   button: {
     marginTop: 8,
-  },
-  inviteSignOutSection: {
-    alignItems: 'center',
-  },
-  inviteHelperText: {
-    textAlign: 'center',
   },
 });

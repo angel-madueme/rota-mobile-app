@@ -16,7 +16,6 @@ import renderer, { act } from 'react-test-renderer';
 import { useAuthStore } from '../src/lib/authStore';
 import { usePendingInviteStore } from '../src/lib/pendingInviteStore';
 import { useRemovedNoticeStore } from '../src/lib/removedNoticeStore';
-import { secureStore } from '../src/lib/secureStore';
 import { queryClient } from '../src/lib/queryClient';
 import { apiClient, ApiError } from '../src/lib/apiClient';
 import { ThemeProvider } from '../src/theme';
@@ -898,7 +897,7 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       expect(mockRouter.replace).toHaveBeenCalledWith('/home');
     });
 
-    it('redirects to /create-team on /home when memberships is empty', async () => {
+    it('renders Settings normally on /home when memberships is empty and user skipped first-run', async () => {
       queryClient.setQueryData(ME_QUERY_KEY, {
         user: { id: 'u1', email: 'owner@example.com' },
         memberships: [],
@@ -912,7 +911,9 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
         );
       });
 
-      expect(mockRouter.replace).toHaveBeenCalledWith('/create-team');
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/create-team');
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/start');
+      expect(activeComponent!.root.findByProps({ testID: 'home-logout-button' })).toBeDefined();
     });
 
     it('displays team name and user role on /home when memberships exist', async () => {
@@ -947,7 +948,7 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       expect(useAuthStore.getState().activeTeamId).toBe('team_alpha');
     });
 
-    it('routes to /create-team from IndexRoute when memberships is empty', async () => {
+    it('routes to /start from IndexRoute when memberships is empty', async () => {
       jest.useFakeTimers();
       queryClient.setQueryData(ME_QUERY_KEY, {
         user: { id: 'u1', email: 'new@example.com' },
@@ -966,7 +967,7 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
         jest.advanceTimersByTime(600);
       });
 
-      expect(mockRouter.replace).toHaveBeenCalledWith('/create-team');
+      expect(mockRouter.replace).toHaveBeenCalledWith('/start');
       await act(async () => {
         activeComponent?.unmount();
       });
@@ -1088,8 +1089,8 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
         jest.advanceTimersByTime(600);
       });
 
-      // User 2 is routed to /create-team and never sees User 1's team
-      expect(mockRouter.replace).toHaveBeenCalledWith('/create-team');
+      // User 2 is routed to /start and never sees User 1's team
+      expect(mockRouter.replace).toHaveBeenCalledWith('/start');
       expect(useAuthStore.getState().activeTeamId).toBeNull();
       await act(async () => {
         activeComponent?.unmount();
@@ -1183,8 +1184,8 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
     });
   });
 
-  describe('8. Helper Text & Sign Out Flow on Create Team (Phase 18b)', () => {
-    it('shows invite helper text and a text Sign out button below Create team', async () => {
+  describe('8. Create Team TopAppBar Close Button & Removed Dialog (Phase First-Run)', () => {
+    it('shows TopAppBar with close X returning to /start by default and omits old helper and Sign out button', async () => {
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
@@ -1193,63 +1194,23 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
         );
       });
 
-      const helper = activeComponent!.root.findByProps({ testID: 'create-team-invite-helper' });
-      expect(helper.props.children).toBe(
-        'Waiting for an invite? Open the invite link from your email and you will join that team.',
-      );
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'create-team-invite-helper' }),
+      ).toHaveLength(0);
+      expect(
+        activeComponent!.root.findAllByProps({ testID: 'create-team-signout-button' }),
+      ).toHaveLength(0);
 
-      const signOutBtn = activeComponent!.root.findByProps({
-        testID: 'create-team-signout-button',
+      const closeBtn = activeComponent!.root.findByProps({
+        testID: 'create-team-close-button',
       });
-      expect(signOutBtn.props.variant).toBe('text');
-      expect(signOutBtn.props.children).toBe('Sign out');
+      await act(async () => {
+        closeBtn.props.onPress();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/start');
     });
 
-    it('tapping Sign out triggers logout, wipes session/pending invite/cache, and navigates to /login', async () => {
-      await secureStore.setRefreshToken('refresh_tok_create_team');
-      await secureStore.setUser({ id: 'usr_owner_123', email: 'owner@example.com' });
-      queryClient.setQueryData(ME_QUERY_KEY, {
-        user: { id: 'usr_owner_123', email: 'owner@example.com', emailVerifiedAt: '2026-12-01T00:00:00Z', createdAt: '' },
-        memberships: [],
-      });
-
-      const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValue({});
-
-      await act(async () => {
-        activeComponent = renderer.create(
-          <ThemeProvider>
-            <CreateTeamScreen />
-          </ThemeProvider>,
-        );
-      });
-
-      const signOutBtn = activeComponent!.root.findByProps({
-        testID: 'create-team-signout-button',
-      });
-
-      await act(async () => {
-        await signOutBtn.props.onPress();
-      });
-
-      expect(postSpy).toHaveBeenCalledWith(
-        '/api/v1/auth/logout',
-        {},
-        expect.objectContaining({
-          skipAuth: true,
-          headers: { Authorization: 'Bearer valid_access_token' },
-        }),
-      );
-      expect(useAuthStore.getState().status).toBe('signedOut');
-      expect(useAuthStore.getState().accessToken).toBeNull();
-      expect(useAuthStore.getState().user).toBeNull();
-      expect(await secureStore.getRefreshToken()).toBeNull();
-      expect(await secureStore.getUser()).toBeNull();
-      expect(usePendingInviteStore.getState().token).toBeNull();
-      expect(queryClient.getQueryData(ME_QUERY_KEY)).toBeUndefined();
-      expect(mockRouter.replace).toHaveBeenCalledWith('/login');
-    });
-
-    it('renders RemovedFromTeamDialog cleanly alongside the helper text and Sign out button', async () => {
+    it('renders RemovedFromTeamDialog cleanly alongside the Create team form', async () => {
       useRemovedNoticeStore.getState().showNotice({
         removedTeamName: 'Harbour Cafe',
         nextTeamName: null,
@@ -1267,14 +1228,6 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
       expect(dialog.props.open).toBe(true);
       expect(dialog.props.title).toBe('You are no longer a member of Harbour Cafe');
 
-      expect(
-        activeComponent!.root.findByProps({ testID: 'create-team-invite-helper' }),
-      ).toBeDefined();
-      expect(
-        activeComponent!.root.findByProps({ testID: 'create-team-signout-button' }),
-      ).toBeDefined();
-
-      // Dismissing the dialog leaves Sign out interactive
       const confirmBtn = activeComponent!.root.findByProps({
         testID: 'removed-from-team-dialog-confirm',
       });

@@ -54,3 +54,43 @@ export function parseTokenParam(rawToken: unknown): TokenParamResult {
 export function isValidTokenFormat(rawToken: unknown): boolean {
   return parseTokenParam(rawToken).status === 'valid';
 }
+
+/**
+ * Extracts and validates an invite token from a pasted HTTPS link, rota:// deep link,
+ * query string, or raw token string. Never logs tokens.
+ */
+export function parseInviteLinkInput(rawInput: string): TokenParamResult {
+  const trimmed = rawInput.trim();
+  if (trimmed.length === 0) {
+    return { status: 'empty' };
+  }
+
+  let extractedToken: string | null = null;
+
+  try {
+    const parsedUrl = new URL(trimmed);
+    const paramToken = parsedUrl.searchParams.get('token');
+    if (paramToken !== null) {
+      extractedToken = paramToken;
+    } else if (trimmed.includes('://') || /^https?:\/\//i.test(trimmed)) {
+      return { status: 'missing' };
+    }
+  } catch {
+    const queryMatch = trimmed.match(/(?:^|[?&])token=([^&#\s]*)/i);
+    if (queryMatch) {
+      try {
+        extractedToken = decodeURIComponent(queryMatch[1]);
+      } catch {
+        return { status: 'invalid', reason: 'bad_characters' };
+      }
+    } else if (trimmed.includes('://') || trimmed.startsWith('/')) {
+      return { status: 'missing' };
+    }
+  }
+
+  if (extractedToken !== null) {
+    return parseTokenParam(extractedToken);
+  }
+
+  return parseTokenParam(trimmed);
+}

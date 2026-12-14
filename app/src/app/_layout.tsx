@@ -104,6 +104,8 @@ export default function RootLayout() {
   const showRemovalDialog =
     status === 'signedIn' &&
     (pathname === '/create-team' ||
+      pathname === '/start' ||
+      pathname === '/invites' ||
       pathname === '/swaps' ||
       pathname === '/home' ||
       pathname.startsWith('/home/'));
@@ -117,6 +119,8 @@ export default function RootLayout() {
               <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="index" />
                 <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+                <Stack.Screen name="start" options={{ headerShown: false }} />
+                <Stack.Screen name="invites" options={{ headerShown: false }} />
                 <Stack.Screen name="home" />
                 <Stack.Screen name="swaps" options={{ headerShown: false }} />
                 <Stack.Screen name="create-team" />

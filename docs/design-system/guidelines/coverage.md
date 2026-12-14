@@ -94,6 +94,10 @@ This matrix includes web specimens and app guidance. A web specimen does not mea
 | SwapRequestCard | single shift or "Shift no longer exists", status badge and "Offered to you", Avatar/email rows, requested time; at most two direct actions by role/requester, equal widths, stack with Approve first on wrap or font scale >= 1.3 | people card, app Swaps | Complete |
 | EmployeeRow | role badge (Owner, Manager), pending invite | people card, Team | ✅ |
 | TeamInviteCard | - | people card | ✅ |
+| GradientBackground | Static edge-to-edge soft top wash (`0%` `entryWashStart` to `45%` `entryWashEnd`, SVG LinearGradient) | app `/start`; [GradientBackground](../components/core/GradientBackground.prompt.md) | ✅ |
+| FirstRunChoiceScreen | Welcome fork with Create team, Join team (live count), accessible Skip for now on `GradientBackground` | [FirstRunChoiceScreen](../components/rota/people/FirstRunChoiceScreen.prompt.md) | ✅ |
+| YourInvitesScreen | Pending email invites list, `Accept`, empty state, `"Paste invite link"` | [YourInvitesScreen](../components/rota/people/YourInvitesScreen.prompt.md) | ✅ |
+| TeamlessEmptyState | Teamless Schedule, Team, and Activity tab empty state with `Create a team` and `Join a team` | [TeamlessEmptyState](../components/rota/people/TeamlessEmptyState.prompt.md) | ✅ |
 | Member detail (Owner only) | change role (Manager/Staff), remove with destructive confirmation | kit: Team → member | ✅ |
 | PlanCard, SeatUsage | pending payment, active, past-due, restricted, full; plan price + included seats + extra seat price (Owner only) | billing card | ✅ |
 | SeatStepper, change quote (ProrationSummary) | add, remove, max 200, disabled on Starter (“Starter is limited to 5 seats.”); quote applies now or at the end of this period; no refunds | billing card, Choose plan | ✅ |

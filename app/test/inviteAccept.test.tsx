@@ -1007,7 +1007,7 @@ describe('Phase 16b: Accept Invite Flow (App Only)', () => {
       expect(getSpy).toHaveBeenCalledWith('/api/v1/me');
       expect(usePendingInviteStore.getState().token).toBe(VALID_INVITE_TOKEN);
 
-      // Once /me resolves with 0 teams -> pending invite clears and CTA routes to /create-team
+      // Once /me resolves with 0 teams -> pending invite clears and CTA routes to /start
       await act(async () => {
         resolveMe(buildMe('u_ex', 'existing@example.com', []));
       });
@@ -1033,7 +1033,7 @@ describe('Phase 16b: Accept Invite Flow (App Only)', () => {
           .findByProps({ testID: 'invite-invalid-link-action-button' })
           .props.onPress();
       });
-      expect(mockRouter.replace).toHaveBeenCalledWith('/create-team');
+      expect(mockRouter.replace).toHaveBeenCalledWith('/start');
     });
 
     it('renders dead-link screen with "Continue" button routing to /home on 410 when signed in with a team', async () => {

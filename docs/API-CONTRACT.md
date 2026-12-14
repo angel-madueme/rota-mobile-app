@@ -1022,6 +1022,49 @@ Accepts a pending invite for the signed-in user in a single primary global-datab
   - `429 RATE_LIMITED` (too many requests): IP or user accept rate limit exceeded (includes `Retry-After` header).
   - `503 INTERNAL` (service temporarily unavailable): Redis unavailable on fail-closed rate limiter (`"Service temporarily unavailable"`).
 
+#### 10a. `GET /api/v1/invites/pending`
+Lists active pending (unaccepted, unrevoked, unexpired) invites addressed to the signed-in user's verified email address, ordered newest first, returning minimum fields for the first-run choice count and `"Your invites"` screen (Decision 0054).
+- **Minimum Role**: Authenticated user with verified email.
+- **Rate Limits**: 60 per hour per IP and 60 per hour per signed-in user (Redis-backed, fails closed with HTTP `503` service temporarily unavailable if Redis is down).
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Query Parameters**: None (unexpected query parameters rejected with `400 VALIDATION_ERROR`).
+- **Response** (`200 OK`):
+  ```json
+  {
+    "data": [
+      {
+        "id": "inv_abc123",
+        "teamName": "Harbour Street Cafe",
+        "role": "STAFF"
+      }
+    ]
+  }
+  ```
+- **Errors**:
+  - `400 VALIDATION_ERROR` (the request was invalid): Unexpected query parameters.
+  - `401 UNAUTHENTICATED` (not signed in): Missing, invalid, expired, or revoked bearer token, or user record missing.
+  - `403 EMAIL_NOT_VERIFIED` (signed in but email not verified): Caller's email has not been verified (`emailVerifiedAt` is null).
+  - `429 RATE_LIMITED` (too many requests): IP or user rate limit exceeded (includes `Retry-After` header).
+  - `503 INTERNAL` (service temporarily unavailable): Redis unavailable on fail-closed rate limiter (`"Service temporarily unavailable"`).
+
+#### 10b. `POST /api/v1/invites/:inviteId/accept`
+Accepts a pending invite by id for the signed-in user in a single primary global-database transaction with an invite row lock (`SELECT ... FOR UPDATE`). Checks fresh email verification before any invite lookup (Decision 0054).
+- **Minimum Role**: Authenticated user with verified email matching the invite email (lowercased).
+- **Rate Limits**: Shares `inviteAcceptRateLimit` (30 per hour per IP and 20 per hour per signed-in user, Redis-backed, fails closed with HTTP `503`).
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `inviteId` (non-empty string, max 64 chars).
+- **Request Body / Query**: Empty object (`{}`), unknown fields rejected with `400 VALIDATION_ERROR`.
+- **Difference from token accept (`POST /invites/accept`)**: When `:inviteId` does not exist or belongs to a different email address (even if expired or revoked), this endpoint returns `404 NOT_FOUND` (`"Invite not found"`) instead of `403 FORBIDDEN`, preventing callers from probing invite IDs.
+- **Response** (`200 OK`): Identical shape to `POST /api/v1/invites/accept` (`{ data: { membership, team } }`).
+- **Errors**:
+  - `400 VALIDATION_ERROR` (the request was invalid): Invalid `:inviteId` param or unexpected body/query keys.
+  - `401 UNAUTHENTICATED` (not signed in): Missing, invalid, expired, or revoked bearer token, or user record missing.
+  - `403 EMAIL_NOT_VERIFIED` (signed in but email not verified): Caller's email is not verified (checked before invite lookup).
+  - `404 NOT_FOUND` (does not exist or you cannot see it): Invite id does not exist or is addressed to a different email address.
+  - `410 TOKEN_USED` (this link is no longer valid): Caller's own invite is already accepted, revoked, expired, or the team no longer exists.
+  - `429 RATE_LIMITED` (too many requests): IP or user accept rate limit exceeded (includes `Retry-After` header).
+  - `503 INTERNAL` (service temporarily unavailable): Redis unavailable on fail-closed rate limiter (`"Service temporarily unavailable"`).
+
 #### 11. `PATCH /api/v1/teams/:teamId/members/:userId`
 Changes an active non-owner member's role to `MANAGER` or `STAFF` in a single primary global-database transaction with a `SELECT ... FOR UPDATE` lock on the target `memberships` row (Decision 0042). Setting the role a member already holds succeeds with `200 OK` and no change.
 - **Minimum Role**: `OWNER` only.

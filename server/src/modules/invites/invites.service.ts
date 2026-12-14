@@ -12,10 +12,13 @@ import { logger } from '../../lib/logger.js';
 import { INVITE_EXPIRY_MS, TEAM_ENTRY_PLAN_SEAT_LIMIT } from './invites.constants.js';
 import {
   InvitesRepository,
+  type AcceptInviteByIdResult,
+  type AcceptInviteResult,
   type AcceptedMembershipRecord,
   type InvitePreviewRecord,
   type InviteRole,
   type PendingInviteRecord,
+  type UserPendingInviteRecord,
 } from './invites.repository.js';
 import type { CreateInviteInput, InviteTokenInput } from './invites.schema.js';
 
@@ -159,6 +162,54 @@ export class InvitesService {
     return preview;
   }
 
+  private async finishInviteAcceptance(
+    result: Exclude<AcceptInviteResult | AcceptInviteByIdResult, { kind: 'WRONG_EMAIL' | 'NOT_FOUND' }>,
+    verificationErrorMessage: string,
+  ): Promise<AcceptInviteOutcome> {
+    if (result.kind === 'USER_NOT_FOUND') {
+      throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
+    }
+
+    if (result.kind === 'EMAIL_NOT_VERIFIED') {
+      throw new AppError('EMAIL_NOT_VERIFIED', 403, verificationErrorMessage);
+    }
+
+    if (result.kind === 'TOKEN_USED') {
+      throw new AppError('TOKEN_USED', 410, 'This link is no longer valid');
+    }
+
+    if (result.membershipCreated) {
+      await bumpCacheVersion(buildRosterVersionKey(result.team.id), this.cacheOptions);
+    }
+
+    return {
+      membership: result.membership,
+      team: result.team,
+    };
+  }
+
+  /**
+   * Lists pending, unrevoked, unexpired invites for the signed-in user's verified email, newest first.
+   */
+  async listUserPendingInvites(userId: string): Promise<UserPendingInviteRecord[]> {
+    const now = this.clock.now();
+    const result = await this.repo.listUserPendingInvites(userId, now);
+
+    if (result.kind === 'USER_NOT_FOUND') {
+      throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
+    }
+
+    if (result.kind === 'EMAIL_NOT_VERIFIED') {
+      throw new AppError(
+        'EMAIL_NOT_VERIFIED',
+        403,
+        'Email verification required to view invites',
+      );
+    }
+
+    return result.invites;
+  }
+
   /**
    * Accepts an invite for the verified signed-in user in a single locked transaction,
    * and bumps the team's roster cache version strictly after commit when a membership is created.
@@ -175,18 +226,6 @@ export class InvitesService {
       now,
     });
 
-    if (result.kind === 'USER_NOT_FOUND') {
-      throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
-    }
-
-    if (result.kind === 'EMAIL_NOT_VERIFIED') {
-      throw new AppError('EMAIL_NOT_VERIFIED', 403, 'Email verification required to accept an invite');
-    }
-
-    if (result.kind === 'TOKEN_USED') {
-      throw new AppError('TOKEN_USED', 410, 'This link is no longer valid');
-    }
-
     if (result.kind === 'WRONG_EMAIL') {
       throw new AppError(
         'FORBIDDEN',
@@ -195,13 +234,27 @@ export class InvitesService {
       );
     }
 
-    if (result.membershipCreated) {
-      await bumpCacheVersion(buildRosterVersionKey(result.team.id), this.cacheOptions);
+    return this.finishInviteAcceptance(result, 'Email verification required to accept an invite');
+  }
+
+  /**
+   * Accepts an invite by id for the signed-in verified user when the invite belongs to their email.
+   */
+  async acceptInviteById(userId: string, inviteId: string): Promise<AcceptInviteOutcome> {
+    const now = this.clock.now();
+    const membershipId = nanoid();
+
+    const result = await this.repo.acceptInviteById({
+      userId,
+      inviteId,
+      membershipId,
+      now,
+    });
+
+    if (result.kind === 'NOT_FOUND') {
+      throw new AppError('NOT_FOUND', 404, 'Invite not found');
     }
 
-    return {
-      membership: result.membership,
-      team: result.team,
-    };
+    return this.finishInviteAcceptance(result, 'Email verification required to accept an invite');
   }
 }

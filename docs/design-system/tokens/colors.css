@@ -351,6 +351,9 @@
   --rota-card-surface: var(--md-sys-color-surface);   /* outlined cards */
   --rota-button-destructive-bg: #B02B38;   /* error T40 — white label 6.46:1 */
   --rota-button-destructive-label: #FFFFFF;
+  /* Approved soft top wash for entry screens (decision 0054) */
+  --rota-entry-wash-start: #D2F3FF;
+  --rota-entry-wash-end: #F7FBFC;
 }
 
 /* ---- Dark scheme — tonal, not inverted ---- */
@@ -421,4 +424,7 @@
   --rota-card-surface: #191C20;   /* outlined cards lift off the T6 background */
   --rota-button-destructive-bg: #FFB3B2;
   --rota-button-destructive-label: #680014;
+  /* Approved soft top wash for entry screens (decision 0054) */
+  --rota-entry-wash-start: #002F39;
+  --rota-entry-wash-end: #111418;
 }

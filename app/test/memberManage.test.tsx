@@ -35,7 +35,6 @@ import {
   type TeamRole,
 } from '../src/lib/teams';
 import TeamScreen from '../src/app/home/team';
-import CreateTeamScreen from '../src/app/create-team';
 
 const mockRouter = {
   push: jest.fn(),
@@ -1022,7 +1021,7 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
       expect(isModalOpen(activeComponent!.root, 'removed-from-team-dialog')).toBe(false);
     });
 
-    it('when 404 + /me returns zero memberships, clears team state, closes sheets, routes to /create-team, and shows dialog on CreateTeamScreen with no create-team-snackbar', async () => {
+    it('when 404 + /me returns zero memberships, clears team state, closes sheets, stays in /home with teamless empty state, and shows RemovedFromTeamDialog', async () => {
       setSignedIn('u_owner_1', 'olivia.owner@example.com', 'team_harbour');
 
       let membershipRemoved = false;
@@ -1070,32 +1069,20 @@ describe('Phase 17b: Member role change, removal, and removed-member experience'
       expect(useAuthStore.getState().activeTeamId).toBeNull();
       expect(queryClient.getQueryData(teamQueryKeys.members('team_harbour'))).toBeUndefined();
       expect(queryClient.getQueryData(teamQueryKeys.invites('team_harbour'))).toBeUndefined();
-      expect(mockRouter.replace).toHaveBeenCalledWith('/create-team');
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/create-team');
+      expect(mockRouter.replace).not.toHaveBeenCalledWith('/start');
       expect(useToastStore.getState().message).toBeNull();
       expect(useRemovedNoticeStore.getState().notice).toEqual({
         removedTeamName: 'Harbour Cafe',
         nextTeamName: null,
       });
 
-      // Verify CreateTeamScreen displays the persistent dialog and does NOT render create-team-snackbar.
-      await act(async () => {
-        activeComponent?.unmount();
-      });
-      activeComponent = undefined;
-
-      await act(async () => {
-        activeComponent = renderScreen(<CreateTeamScreen />);
-      });
-      await settle();
-
-      expect(
-        activeComponent!.root.findAllByProps({ testID: 'create-team-snackbar' }),
-      ).toHaveLength(0);
+      expect(findTestNode(activeComponent!.root, 'team-teamless-empty-state')).toBeDefined();
       expect(isModalOpen(activeComponent!.root, 'removed-from-team-dialog')).toBe(true);
       const createDialog = findTestNode(activeComponent!.root, 'removed-from-team-dialog');
       expect(createDialog.props.title).toBe('You are no longer a member of Harbour Cafe');
       expect(collectText(createDialog)).toContain(
-        'You can create a team, or wait for a new invite.',
+        'You can create a team or join one with an invite.',
       );
       expect(collectText(createDialog)).toContain('Continue');
 

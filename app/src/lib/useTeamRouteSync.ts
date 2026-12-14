@@ -43,8 +43,30 @@ export function useTeamRouteSync() {
       return;
     }
 
+    if (meData?.memberships && meData.memberships.length > 0) {
+      const { firstRunSkippedUserId, needsFirstRunCheck, clearFirstRunSkip } =
+        useAuthStore.getState();
+      if (firstRunSkippedUserId || needsFirstRunCheck) {
+        clearFirstRunSkip();
+      }
+      return;
+    }
+
     if (meData?.memberships && meData.memberships.length === 0) {
-      router.replace('/create-team');
+      const {
+        needsFirstRunCheck,
+        firstRunSkippedUserId,
+        setNeedsFirstRunCheck,
+      } = useAuthStore.getState();
+      const confirmedTeam = useRemovedNoticeStore.getState().confirmedTeam;
+      if (
+        needsFirstRunCheck &&
+        firstRunSkippedUserId !== meData.user.id &&
+        !confirmedTeam
+      ) {
+        setNeedsFirstRunCheck(false);
+        router.replace('/start' as Href);
+      }
     }
   }, [pendingHydrated, pendingToken, pendingSavedAt, meData, router]);
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.20 (audited against Spikes S1–S4, M0 deploy results, preview build retest, and decision records 0001–0023, see Appendix C) |
+| Version | 1.21 (see Appendix C) |
 | Owner | Angel |
 | Project | Rota mobile app |
 | Repo | `rota-mobile-app` (monorepo) |
@@ -268,7 +268,7 @@ All emailed links (invite, magic link, password reset) are **HTTPS links on the 
 ### 8.3 Teams, invites, and members
 
 **FR-TEAM-01** (M) `Brief: F-01, F-02`
-After sign-up, a user can create a team (name, team time zone). They become the Owner. The team starts in `PENDING_PAYMENT` (see FR-BILL-01).
+After sign-up, login, or cold launch with a verified email and no team, the app presents a first-run choice screen (`Create a team`, `Join a team`, or session-only `Skip for now`, decision record 0054). A user can create a team (name, team time zone) from the fork screen or from a teamless tab empty state. They become the Owner. The team starts in `PENDING_PAYMENT` (see FR-BILL-01, temporarily `ACTIVE` in M2/M3 per decision 0035).
 - AC: Team name is 2 to 60 characters. Team time zone is a valid IANA zone.
 - AC: The caller must have a verified email (FR-AUTH-07).
 
@@ -284,7 +284,7 @@ The Owner invites a person by email as Staff or Manager. The Owner can also copy
 Accepting an invite lands the user in the right team.
 - AC: A new user opens the invite link, signs up (email prefilled and locked to the invited email), verifies the email, and arrives in the invited team with the invited role.
 - AC: The accepting account's email must equal the invited email and must be verified.
-- AC: An existing user opens the link, logs in, and joins.
+- AC: An existing user opens the link, logs in, and joins. Signed-in verified users without a team can also open `"Your invites"` from the first-run choice screen or teamless tab empty states to list and accept active invites addressed to their verified email (`GET /invites/pending`, `POST /invites/:inviteId/accept`) or paste an invite link (decision record 0054).
 - AC: An already-accepted, revoked, or expired invite shows a clear error screen with no data leak.
 - AC: The membership is created in the global database in one transaction with marking the invite accepted.
 
@@ -709,6 +709,8 @@ All routes live under `/api/v1`. All responses use the envelope `{ data }` or `{
 | | `GET /teams/:teamId/invites`, `DELETE .../:inviteId` | Owner | |
 | | `POST /invites/preview` | none | Rate limited. `410 TOKEN_USED` for any invalid token |
 | | `POST /invites/accept` | user | Token must match the account email. Verified email required |
+| | `GET /invites/pending` | user | Lists pending unexpired invites for verified account email |
+| | `POST /invites/:inviteId/accept` | user | Accepts invite by id for verified matching email (`404` on unseen or wrong email) |
 | Shifts | `GET /teams/:teamId/shifts?from&to` | member | Range max 31 days. Cached |
 | | `POST /teams/:teamId/shifts` | Manager | |
 | | `PATCH`, `DELETE /teams/:teamId/shifts/:shiftId` | Manager | Staff gets `403` |
@@ -728,7 +730,7 @@ All routes live under `/api/v1`. All responses use the envelope `{ data }` or `{
 | Webhooks | `POST /webhooks/flutterwave` | provider | Signature verified |
 | Links | `GET /l/invite`, `GET /l/magic`, `GET /l/reset`, `GET /l/pay-return` | none | HTML landing pages that open the app (`/l/magic` handles both magic link and email verification, decision record 0002) |
 
-Standard error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `TOKEN_REUSED` (401), `FORBIDDEN` (403), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `SWAP_NOT_ACCEPTED` (409, the target has not accepted yet), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500).
+Standard error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `TOKEN_REUSED` (401), `FORBIDDEN` (403), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `SWAP_NOT_ACCEPTED` (409, the target has not accepted yet), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500, or 503 when a fail-closed rate limiter loses Redis).
 
 ---
 
@@ -888,7 +890,8 @@ The design system (Angel's, in `docs/design-system/`) defines every color, type 
 | Group | Screens |
 |---|---|
 | Auth | Welcome, sign up, log in, magic link sent, magic link landing, forgot password, reset password |
-| Onboarding | Create team, choose plan and pay (checkout and result), accept invite |
+| Onboarding | First-run choice (`Welcome to Rota`), Your invites (pending list and paste link), Create team, choose plan and pay (checkout and result), accept invite |
+| Teamless home | Schedule, Team, and Activity tabs empty state (`You are not on a team yet` with Create a team and Join a team); Settings works normally |
 | Schedule | Week view with day strip, shift detail, create or edit shift (Manager), "My shifts" filter |
 | Swaps | Request swap (choose colleague), my requests, pending approvals (Manager) |
 | Activity | Feed with infinite scroll and pull to refresh |
@@ -905,7 +908,7 @@ Each data screen has: loading (skeleton), empty (designed), error with retry, an
 
 ### 14.3 Navigation and links
 
-- Expo Router. Tabs: Schedule, Team, Activity, Settings (Billing sits inside Team for the Owner). Tabs appear as their features ship. In Milestone 2 the tab bar shows Team and Settings. Schedule and Activity are added in Milestone 3 (decision 0038).
+- Expo Router. Tabs: Schedule, Team, Activity, Settings (Billing sits inside Team for the Owner). Tabs appear as their features ship. In Milestone 2 the tab bar shows Team and Settings. Schedule and Activity are added in Milestone 3 (decision 0038). Verified users without a team start on the first-run choice screen (`/start`), and can also enter the main four-tab shell via `"Skip for now"` (session-only) or stay in `/home` if their last team is removed while inside `/home` (decision 0054).
 - URL scheme `rota://`. Deep link routes: `invite`, `magic`, `reset`, `pay-return`, `shift/:id`, `swap/:id`, `billing`.
 - **Dev build, not Expo Go.** Push notifications need a development build made with EAS Build.
 - **SPIKE S2:** Android push needs Firebase Cloud Messaging credentials set up for the EAS build. Prove a real push reaches Angel's phone before building the notification features.
@@ -1286,3 +1289,4 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.18 | 2026-12-02 | Update FR-AUTH-01 and FR-AUTH-07 for unverified sign-up replacement: an existing unverified account replaces its password, invalidates prior verification and magic-link tokens, revokes sessions, and sends a fresh verification email, while existing verified accounts still receive only the notice email with identical API responses (decision record 0041). |
 | 1.19 | 2026-12-02 | Clarify FR-TEAM-04 Milestone 2 scope: member removal deletes only the membership row and frees the seat immediately, while unassigning future shifts, cancelling pending swaps, and writing activity events defer to Milestone 3 (decision record 0042). |
 | 1.20 | 2026-12-10 | Add target consent, response routes, acceptance idempotency and SWAP_NOT_ACCEPTED (decision 0053). |
+| 1.21 | 2026-12-14 | Add first-run choice screen, Your invites screen, pending invites endpoints (`GET /invites/pending`, `POST /invites/:inviteId/accept`), session-only skip into teamless tabs, and 503 note on `INTERNAL` in Section 11 (decision 0054). |

@@ -135,6 +135,8 @@ export const KNOWN_VALIDATED_ROUTES = new Set([
   'POST /api/v1/teams/:teamId/swaps/:swapId/cancel',
   'POST /api/v1/invites/preview',
   'POST /api/v1/invites/accept',
+  'GET /api/v1/invites/pending',
+  'POST /api/v1/invites/:inviteId/accept',
 ]);
 
 describe('FR-SEC-03: Route Table Zod Validation Audit', () => {
