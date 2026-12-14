@@ -24,6 +24,8 @@ export const teamQueryKeys = {
   me: ME_QUERY_KEY,
   members: (teamId: string) => ['teams', teamId, 'members'] as const,
   invites: (teamId: string) => ['teams', teamId, 'invites'] as const,
+  userPendingInvites: (userId: string | null | undefined) =>
+    ['invites', 'pending', userId ?? 'anon'] as const,
 };
 
 export type TeamRole = 'OWNER' | 'MANAGER' | 'STAFF';
@@ -82,6 +84,12 @@ export interface PendingInvite {
   role: InviteRole;
   expiresAt: string;
   createdAt: string;
+}
+
+export interface UserPendingInvite {
+  id: string;
+  teamName: string;
+  role: InviteRole;
 }
 
 export interface CreateInviteInput {
@@ -148,10 +156,27 @@ export function previewInvite(token: string): Promise<InvitePreview> {
 }
 
 /**
- * Accepts a pending invite for the signed-in user.
+ * Accepts a pending invite by token for the signed-in user.
  */
 export function acceptInvite(token: string): Promise<AcceptInviteResponse> {
   return apiClient.post<AcceptInviteResponse>('/api/v1/invites/accept', { token });
+}
+
+/**
+ * Fetches active pending invites addressed to the signed-in verified user's email.
+ */
+export function fetchUserPendingInvites(): Promise<UserPendingInvite[]> {
+  return apiClient.get<UserPendingInvite[]>('/api/v1/invites/pending');
+}
+
+/**
+ * Accepts a pending invite by inviteId for the signed-in verified user.
+ */
+export function acceptInviteById(inviteId: string): Promise<AcceptInviteResponse> {
+  return apiClient.post<AcceptInviteResponse>(
+    `/api/v1/invites/${encodeURIComponent(inviteId)}/accept`,
+    {},
+  );
 }
 
 const ROLE_SORT_ORDER: Record<TeamRole, number> = {
@@ -222,6 +247,24 @@ export function useMeQuery() {
       queryFn: fetchMe,
       enabled: status === 'signedIn',
       staleTime: 1000 * 60 * 5,
+    },
+    queryClient,
+  );
+}
+
+/**
+ * Hook to fetch pending invites addressed to the signed-in user's verified email.
+ */
+export function useUserPendingInvitesQuery(enabled: boolean = true) {
+  const status = useAuthStore((s) => s.status);
+  const userId = useAuthStore((s) => s.user?.id);
+  return useQuery<UserPendingInvite[]>(
+    {
+      queryKey: teamQueryKeys.userPendingInvites(userId),
+      queryFn: fetchUserPendingInvites,
+      enabled: status === 'signedIn' && enabled,
+      staleTime: 1000 * 30,
+      retry: false,
     },
     queryClient,
   );
