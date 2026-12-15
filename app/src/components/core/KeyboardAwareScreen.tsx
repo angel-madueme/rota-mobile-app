@@ -234,8 +234,13 @@ export interface KeyboardAwareScreenProps {
    * Optional TopAppBar to render fixed at top, outside of scrollable container.
    */
   topAppBar?: React.ReactNode;
+  /**
+   * Optional footer pinned to the bottom above the safe area and lifted above the soft keyboard.
+   */
+  footer?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   contentContainerStyle?: StyleProp<ViewStyle>;
+  footerStyle?: StyleProp<ViewStyle>;
   baseBottomPadding?: number;
   extraKeyboardMargin?: number;
   testID?: string;
@@ -245,8 +250,10 @@ export interface KeyboardAwareScreenProps {
 export function KeyboardAwareScreen({
   children,
   topAppBar,
+  footer,
   style,
   contentContainerStyle,
+  footerStyle,
   baseBottomPadding,
   extraKeyboardMargin = 24,
   testID,
@@ -274,10 +281,16 @@ export function KeyboardAwareScreen({
 
   const bottomInset = insets.bottom ?? 0;
   const basePadding = baseBottomPadding ?? theme.spacing.screenPadding;
-  const bottomPadding =
+  const hasFooter = footer !== undefined && footer !== null && footer !== false;
+  const bottomPadding = hasFooter
+    ? basePadding
+    : keyboardHeight > 0
+    ? basePadding + keyboardHeight + extraKeyboardMargin
+    : basePadding + bottomInset;
+  const footerBottomPadding =
     keyboardHeight > 0
-      ? basePadding + keyboardHeight + extraKeyboardMargin
-      : basePadding + bottomInset;
+      ? keyboardHeight + bottomInset + theme.spacing.space16
+      : Math.max(theme.spacing.space24, bottomInset + theme.spacing.space16);
 
   return (
     <KeyboardAwareContext.Provider
@@ -301,6 +314,7 @@ export function KeyboardAwareScreen({
         {topAppBar}
         <ScrollView
           ref={scrollViewRef}
+          style={styles.scrollView}
           scrollEnabled
           keyboardShouldPersistTaps="handled"
           scrollEventThrottle={16}
@@ -313,6 +327,22 @@ export function KeyboardAwareScreen({
         >
           {children}
         </ScrollView>
+        {hasFooter && (
+          <View
+            testID={testID ? `${testID}-footer` : 'keyboard-aware-footer'}
+            style={[
+              styles.footer,
+              {
+                paddingHorizontal: theme.spacing.screenPadding,
+                paddingTop: theme.spacing.space12,
+                paddingBottom: footerBottomPadding,
+              },
+              footerStyle,
+            ]}
+          >
+            {footer}
+          </View>
+        )}
       </View>
     </KeyboardAwareContext.Provider>
   );
@@ -321,5 +351,11 @@ export function KeyboardAwareScreen({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  footer: {
+    width: '100%',
   },
 });

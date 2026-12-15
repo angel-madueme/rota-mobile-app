@@ -5,11 +5,12 @@
  */
 
 import React, { useCallback, useContext, useState, useEffect, useMemo, useRef } from 'react';
-import { BackHandler, View, Text, StyleSheet } from 'react-native';
+import { BackHandler, View, StyleSheet } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useTheme } from '../theme';
 import { KeyboardAwareScreen } from '../components/core/KeyboardAwareScreen';
-import { TopAppBar } from '../components/navigation/TopAppBar';
+import { GradientBackground } from '../components/layout/GradientBackground';
+import { FirstRunHeader } from '../components/rota/people/FirstRunHeader';
 import { TextField } from '../components/inputs/TextField';
 import { SelectField } from '../components/inputs/SelectField';
 import { Button } from '../components/actions/Button';
@@ -190,126 +191,105 @@ export default function CreateTeamScreen() {
   };
 
   return (
-    <View style={styles.root}>
+    <GradientBackground testID="create-team-screen">
       <KeyboardAwareScreen
-        baseBottomPadding={40}
-        topAppBar={
-          <TopAppBar
-            testID="create-team-top-bar"
-            title="Create team"
-            navIcon="close"
-            navLabel="Close"
-            navTestID="create-team-close-button"
-            onNav={loading ? undefined : handleClose}
-          />
-        }
+        testID="create-team-keyboard-screen"
+        style={styles.transparentScreen}
+        baseBottomPadding={theme.spacing.space24}
         contentContainerStyle={[
           styles.container,
           {
             paddingHorizontal: theme.spacing.screenPadding,
-            paddingTop: theme.spacing.space16,
+            gap: theme.spacing.space24,
           },
         ]}
+        footer={
+          <Button
+            testID="create-team-submit-button"
+            variant="filled"
+            size="large"
+            fullWidth
+            onPress={handleCreateTeam}
+            disabled={isSubmitDisabled}
+            loading={loading}
+          >
+            Create team
+          </Button>
+        }
       >
-      <View style={styles.header}>
-        <Text
-          style={[
-            styles.subtitle,
-            {
-              fontFamily: theme.typography.bodyMedium.fontFamily,
-              fontSize: theme.typography.bodyMedium.fontSize,
-              lineHeight: theme.typography.bodyMedium.lineHeight,
-              color: theme.colors.onSurfaceVariant,
-            },
-          ]}
-        >
-          Name your team and set its time zone. Shifts show in this time zone for everyone.
-        </Text>
-      </View>
-
-      {generalError && (
-        <Alert
-          tone="error"
-          style={styles.alert}
-          testID="create-team-alert"
-        >
-          {generalError}
-        </Alert>
-      )}
-
-      <View style={styles.form}>
-        <TextField
-          testID="create-team-name-input"
-          label="Team name"
-          value={name}
-          onChangeText={(text) => {
-            setName(text);
-            if (serverNameError) setServerNameError(null);
-          }}
-          onBlur={() => setNameTouched(true)}
-          placeholder="e.g. Harbour Street Café"
-          error={nameError}
-          supportingText={nameError ? undefined : '2 to 60 characters'}
-          disabled={loading}
-          autoCapitalize="words"
-          style={styles.field}
+        <FirstRunHeader
+          title="Create team"
+          subtitle="Name your team and set its time zone. Shifts show in this time zone for everyone."
+          onClose={handleClose}
+          closeDisabled={loading}
+          closeTestID="create-team-close-button"
+          titleTestID="create-team-title"
+          subtitleTestID="create-team-subtitle"
         />
 
-        <SelectField
-          testID="create-team-timezone-select"
-          label="Time zone"
-          options={timeZoneOptions}
-          value={timeZone}
-          onChange={(tz) => setTimeZone(tz)}
-          searchable
-          disabled={loading}
-          placeholder="Search time zone"
-          style={styles.field}
-        />
+        {generalError && (
+          <Alert
+            tone="error"
+            style={styles.alert}
+            testID="create-team-alert"
+          >
+            {generalError}
+          </Alert>
+        )}
 
-        <Button
-          testID="create-team-submit-button"
-          variant="filled"
-          size="large"
-          fullWidth
-          onPress={handleCreateTeam}
-          disabled={isSubmitDisabled}
-          loading={loading}
-          style={styles.button}
-        >
-          Create team
-        </Button>
-      </View>
+        <View style={styles.form}>
+          <TextField
+            testID="create-team-name-input"
+            label="Team name"
+            value={name}
+            onChangeText={(text) => {
+              setName(text);
+              if (serverNameError) setServerNameError(null);
+            }}
+            onBlur={() => setNameTouched(true)}
+            placeholder="e.g. Harbour Street Café"
+            error={nameError}
+            supportingText={nameError ? undefined : '2 to 60 characters'}
+            disabled={loading}
+            autoCapitalize="words"
+            onGradient
+            style={styles.field}
+          />
+
+          <SelectField
+            testID="create-team-timezone-select"
+            label="Time zone"
+            options={timeZoneOptions}
+            value={timeZone}
+            onChange={(tz) => setTimeZone(tz)}
+            searchable
+            disabled={loading}
+            placeholder="Search time zone"
+            onGradient
+            style={styles.field}
+          />
+        </View>
       </KeyboardAwareScreen>
 
       {!hasNoticeHost ? <RemovedFromTeamDialog /> : null}
-    </View>
+    </GradientBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
+  transparentScreen: {
+    backgroundColor: 'transparent',
   },
   container: {
-    paddingBottom: 40,
-  },
-  header: {
-    marginBottom: 24,
-  },
-  subtitle: {
-    marginBottom: 8,
+    flexGrow: 1,
   },
   alert: {
-    marginBottom: 16,
+    marginBottom: 8,
   },
   form: {
     width: '100%',
   },
   field: {
     marginBottom: 20,
-  },
-  button: {
-    marginTop: 8,
   },
 });
