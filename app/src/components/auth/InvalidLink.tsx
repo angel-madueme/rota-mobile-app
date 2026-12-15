@@ -40,6 +40,7 @@ export function InvalidLink({
         icon={icon}
         tone={tone}
         title={title}
+        style={styles.emptyState}
         actions={
           <View style={styles.actions}>
             {actionLabel && onAction && (
@@ -79,6 +80,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 16,
     width: '100%',
+  },
+  emptyState: {
+    paddingHorizontal: 0,
   },
   actions: {
     width: '100%',

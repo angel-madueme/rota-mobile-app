@@ -72,6 +72,7 @@ type FormModalState =
   | { open: true; mode: 'edit'; initialShift: Shift };
 
 export default function ScheduleScreen(): React.ReactElement | null {
+  const { theme } = useTheme();
   const { isPending, isFetching, isError, meData, activeMembership, hasNoTeams, refetch } =
     useTeamRouteSync();
   const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
@@ -109,25 +110,29 @@ export default function ScheduleScreen(): React.ReactElement | null {
   if (isError && !meData) {
     return (
       <Screen testID="schedule-screen" includeBottomInset={false}>
-        <EmptyState
-          testID="schedule-me-error-state"
-          tone="error"
-          icon="error"
-          title="Could not load your schedule"
-          actions={
-            <Button
-              testID="schedule-retry-button"
-              variant="filled"
-              onPress={() => {
-                void refetch();
-              }}
-            >
-              Retry
-            </Button>
-          }
-        >
-          Check your connection and try again.
-        </EmptyState>
+        <View style={[styles.meErrorContainer, { paddingHorizontal: theme.spacing.screenPadding }]}>
+          <EmptyState
+            testID="schedule-me-error-state"
+            tone="error"
+            icon="error"
+            title="Could not load your schedule"
+            style={styles.emptyState}
+            actions={
+              <Button
+                testID="schedule-retry-button"
+                variant="filled"
+                fullWidth
+                onPress={() => {
+                  void refetch();
+                }}
+              >
+                Retry
+              </Button>
+            }
+          >
+            Check your connection and try again.
+          </EmptyState>
+        </View>
         {!hasNoticeHost ? <RemovedFromTeamDialog /> : null}
       </Screen>
     );
@@ -542,10 +547,12 @@ function ScheduleScreenContent({
               tone="error"
               icon="error"
               title="Could not load schedule"
+              style={styles.emptyState}
               actions={
                 <Button
                   testID="schedule-retry-button"
                   variant="filled"
+                  fullWidth
                   onPress={() => {
                     void shiftsQuery.refetch();
                   }}
@@ -562,10 +569,12 @@ function ScheduleScreenContent({
                 testID="schedule-empty-my-shifts"
                 icon="event_busy"
                 title="No shifts for you on this day"
+                style={styles.emptyState}
                 actions={
                   <Button
                     testID="schedule-clear-filter-button"
                     variant="outlined"
+                    fullWidth
                     onPress={() => setMyShiftsOnly(false)}
                   >
                     Show all shifts
@@ -579,11 +588,13 @@ function ScheduleScreenContent({
                 testID="schedule-empty-day"
                 icon="calendar"
                 title="No shifts scheduled"
+                style={styles.emptyState}
                 actions={
                   canManage ? (
                     <Button
                       testID="schedule-empty-add-button"
                       variant="filled"
+                      fullWidth
                       leadingIcon="add"
                       onPress={() =>
                         setFormState({ open: true, mode: 'create', initialShift: null })
@@ -755,6 +766,13 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+  },
+  meErrorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  emptyState: {
+    paddingHorizontal: 0,
   },
   skeletonStack: {
     gap: 12,
