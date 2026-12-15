@@ -166,6 +166,37 @@ describe('Email Service Tests (Phase 2)', () => {
       expect(rendered.html).toContain('Plus Jakarta Sans');
     });
 
+    it('renders pill-shaped (border-radius: 9999px) CTA buttons across all email templates while keeping non-invite fallback text unchanged', () => {
+      const inviteExpectedFallback =
+        "If the button above does not work, copy the link below. Paste it into the Paste invite link box in Rota, or into your phone's browser:";
+      const defaultHtmlFallback =
+        "If the button above does not work, copy and paste this link into your phone's browser:";
+
+      for (const type of [
+        'VERIFY_EMAIL',
+        'MAGIC_LINK',
+        'PASSWORD_RESET',
+        'SIGNUP_EXISTING_ACCOUNT',
+      ] as const) {
+        const rendered = renderEmailTemplate(type, testToken, baseUrl);
+        expect(rendered.html).toContain('border-radius: 9999px;');
+        expect(rendered.html).toContain('background-color: #0EACCC; color: #FFFFFF; padding: 12px 24px; border-radius: 9999px;');
+        expect(rendered.html).toContain(defaultHtmlFallback);
+        expect(rendered.text).toContain('Open this link on your phone:');
+      }
+
+      const inviteRendered = renderEmailTemplate('TEAM_INVITE', testToken, baseUrl, {
+        teamName: 'Harbour Bistro',
+        inviterEmail: 'owner@harbour.test',
+        role: 'STAFF',
+      });
+      expect(inviteRendered.html).toContain('border-radius: 9999px;');
+      expect(inviteRendered.html).toContain('Accept Invite');
+      expect(inviteRendered.html).toContain(inviteExpectedFallback);
+      expect(inviteRendered.html).toContain(`${baseUrl}/l/invite?token=${testToken}`);
+      expect(inviteRendered.text).toContain(`${inviteExpectedFallback}\n${inviteRendered.link}`);
+    });
+
     it('safely encodes tokens with special characters in link', () => {
       const specialToken = 'token+with/special=chars?&';
       const link = buildEmailLink('MAGIC_LINK', specialToken, baseUrl);
