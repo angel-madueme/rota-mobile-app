@@ -19,11 +19,11 @@ Date: 2026-12-15
   - Decodes URL-encoded full URLs (`https%3A%2F%2F...`) and unwraps Google/Gmail redirect parameters (`q`, `url`, `u`, `target`, `redirect`, `dest`) recursively up to depth 3 without relying on host `URL` implementations stripping line breaks identically across Node and Hermes/React Native.
   - Returns `{ status: 'missing' }` when `?token=` is present with an empty value.
 
-### 2. Paste card vertical spacing measurement (`app/src/app/invites.tsx`)
-- Measured current vertical gaps inside `paste-invite-card` (kept unchanged):
-  - Label `"Paste invite link"` to input field box: `4 dp` (`TextField.styles.labelRow` `marginBottom: 4`).
-  - Paste input field (`TextField`) to `"Continue"` button: `12 dp` card flex `gap` (`PASTE_CARD_FIELD_GAP = spacing.space12`) plus `4 dp` bottom `marginVertical` on `TextField`'s outer wrapper = `16 dp` total visual gap between the input box and button.
-- Extracted `PASTE_CARD_FIELD_GAP` as a named exported constant referencing `spacing.space12`.
+### 2. Paste card vertical spacing (`app/src/app/invites.tsx`)
+- Vertical gaps inside `paste-invite-card`:
+  - Label `"Paste invite link"` to input field box: `4 dp` (`TextField.styles.labelRow` `marginBottom: 4`, unchanged).
+  - Paste input field (`TextField`) border to `"Continue"` button: `20 dp` card flex `gap` (`PASTE_CARD_FIELD_GAP = spacing.space20`) plus `4 dp` bottom `marginVertical` on `TextField`'s outer wrapper = `24 dp` total visual gap between the input box and button.
+- Named exported constant `PASTE_CARD_FIELD_GAP` references `spacing.space20`.
 
 ### 3. Full-width `16 dp` rule for lone screen buttons
 - Any lone button sitting directly on a screen (not inside a card, not inside a bottom sheet, not in a multi-button horizontal row, and excluding plain text-style links) spans full screen width minus `16 dp` horizontal margin per side (`theme.spacing.screenPadding`).

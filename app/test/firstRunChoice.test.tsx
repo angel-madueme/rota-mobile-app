@@ -563,8 +563,8 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
 
       const pasteCard = activeComponent!.root.findByProps({ testID: 'paste-invite-card' });
       const pasteCardStyle = StyleSheet.flatten(pasteCard.props.style);
-      expect(PASTE_CARD_FIELD_GAP).toBe(12);
-      expect(pasteCardStyle.gap).toBe(12);
+      expect(PASTE_CARD_FIELD_GAP).toBe(20);
+      expect(pasteCardStyle.gap).toBe(20);
       expect(pasteCardStyle.backgroundColor).toBe(lightColors.cardSurface);
       expect(pasteCardStyle.borderColor).toBe(lightColors.outlineVariant);
       expect(collectText(pasteCard)).toContain('Paste invite link');

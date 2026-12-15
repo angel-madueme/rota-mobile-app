@@ -35,8 +35,8 @@ import {
   type UserPendingInvite,
 } from '../lib/teams';
 
-/** Vertical gap between the Paste invite link TextField and Continue button inside paste-invite-card (12dp + TextField 4dp marginVertical = 16dp visual box-to-button gap). */
-export const PASTE_CARD_FIELD_GAP = spacing.space12;
+/** Vertical gap between the Paste invite link TextField and Continue button inside paste-invite-card (20dp + TextField 4dp marginVertical = 24dp visual box-to-button gap). */
+export const PASTE_CARD_FIELD_GAP = spacing.space20;
 
 function getBackFallbackHref(from: string | string[] | undefined): Href {
   const source = Array.isArray(from) ? from[0] : from;
