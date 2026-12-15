@@ -38,6 +38,8 @@ import {
   usePendingInviteStore,
 } from '../src/lib/pendingInviteStore';
 import { ME_QUERY_KEY, type MeData, type TeamMember } from '../src/lib/teams';
+import { EmptyState } from '../src/components/feedback/EmptyState';
+import { InvalidLink } from '../src/components/auth/InvalidLink';
 import InviteScreen from '../src/app/invite';
 import IndexScreen from '../src/app/index';
 import SignUpScreen from '../src/app/signup';
@@ -632,6 +634,12 @@ describe('Phase 16b: Accept Invite Flow (App Only)', () => {
         'This invite may have expired or been cancelled. Ask the team Owner to send you a new one.',
       );
       expect(signedOut410Text).toContain('Continue');
+      const invalidComp = activeComponent!.root.findByType(InvalidLink);
+      expect(StyleSheet.flatten(invalidComp.findByType(EmptyState).props.style).paddingHorizontal).toBe(0);
+      expect(
+        activeComponent!.root.findByProps({ testID: 'invite-invalid-link-action-button' }).props
+          .fullWidth,
+      ).toBe(true);
       expect(
         activeComponent!.root.findByProps({ testID: 'invite-invalid-link-action-button' }).props
           .children,
@@ -1020,6 +1028,12 @@ describe('Phase 16b: Accept Invite Flow (App Only)', () => {
       expect(signedIn410NoTeamText).toContain(
         'This invite may have expired or been cancelled. Ask the team Owner to send you a new one.',
       );
+      const invalidComp = activeComponent!.root.findByType(InvalidLink);
+      expect(StyleSheet.flatten(invalidComp.findByType(EmptyState).props.style).paddingHorizontal).toBe(0);
+      expect(
+        activeComponent!.root.findByProps({ testID: 'invite-invalid-link-action-button' }).props
+          .fullWidth,
+      ).toBe(true);
       expect(
         activeComponent!.root.findByProps({ testID: 'invite-invalid-link-action-button' }).props
           .children,
@@ -1067,6 +1081,12 @@ describe('Phase 16b: Accept Invite Flow (App Only)', () => {
       expect(signedIn410TeamText).toContain(
         'This invite may have expired or been cancelled. Ask the team Owner to send you a new one.',
       );
+      const invalidComp = activeComponent!.root.findByType(InvalidLink);
+      expect(StyleSheet.flatten(invalidComp.findByType(EmptyState).props.style).paddingHorizontal).toBe(0);
+      expect(
+        activeComponent!.root.findByProps({ testID: 'invite-invalid-link-action-button' }).props
+          .fullWidth,
+      ).toBe(true);
       expect(
         activeComponent!.root.findByProps({ testID: 'invite-invalid-link-action-button' }).props
           .children,

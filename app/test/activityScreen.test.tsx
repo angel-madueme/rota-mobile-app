@@ -180,6 +180,7 @@ describe('Activity tab', () => {
     await act(async () => { list().props.onEndReached(); }); await settle();
     expect(ids()).toEqual(['one']);
     expect(root().findAllByProps({ testID: 'activity-next-error' }).length).toBeGreaterThan(0);
+    expect(root().findByProps({ testID: 'activity-next-retry' }).props.fullWidth).toBe(false);
     const calls = feedCalls().length;
     await act(async () => { list().props.onEndReached(); });
     expect(feedCalls()).toHaveLength(calls);
@@ -239,6 +240,9 @@ describe('Activity tab', () => {
     await render();
     expect(JSON.stringify(component!.toJSON())).toContain(copy);
     expect(JSON.stringify(component!.toJSON())).not.toContain('Private');
+    const actErr = root().findByProps({ testID: 'activity-error' });
+    expect(StyleSheet.flatten(actErr.props.style).paddingHorizontal).toBe(0);
+    expect(root().findByProps({ testID: 'activity-retry' }).props.fullWidth).toBe(true);
     fails = false;
     await press('activity-retry');
     expect(ids()).toEqual(['A']);

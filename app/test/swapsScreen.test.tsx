@@ -333,6 +333,9 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
       await renderElement(<SwapsScreen />);
 
       // TopAppBar title is "Swaps" for Owner
+      const errState = activeComponent!.root.findByProps({ testID: 'swaps-error-state' });
+      expect(StyleSheet.flatten(errState.props.style).paddingHorizontal).toBe(0);
+      expect(activeComponent!.root.findByProps({ testID: 'swaps-list-retry-button' }).props.fullWidth).toBe(true);
       const errTree = collectText(activeComponent!.toJSON());
       expect(errTree).toContain('Swaps');
       expect(errTree).toContain('Could not load swap requests');
