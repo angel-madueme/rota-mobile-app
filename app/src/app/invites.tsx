@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useTheme } from '../theme';
+import { spacing, useTheme } from '../theme';
 import { KeyboardAwareScreen } from '../components/core/KeyboardAwareScreen';
 import { GradientBackground } from '../components/layout/GradientBackground';
 import { FirstRunHeader } from '../components/rota/people/FirstRunHeader';
@@ -34,6 +34,9 @@ import {
   useUserPendingInvitesQuery,
   type UserPendingInvite,
 } from '../lib/teams';
+
+/** Vertical gap between the Paste invite link TextField and Continue button inside paste-invite-card (20dp + TextField 4dp marginVertical = 24dp visual box-to-button gap). */
+export const PASTE_CARD_FIELD_GAP = spacing.space20;
 
 function getBackFallbackHref(from: string | string[] | undefined): Href {
   const source = Array.isArray(from) ? from[0] : from;
@@ -344,7 +347,7 @@ export default function YourInvitesScreen(): React.ReactElement {
               borderColor: theme.colors.outlineVariant,
               borderRadius: theme.components.cardRadius,
               padding: theme.spacing.cardPadding,
-              gap: theme.spacing.space12,
+              gap: PASTE_CARD_FIELD_GAP,
             },
           ]}
         >

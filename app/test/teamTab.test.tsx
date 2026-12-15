@@ -11,7 +11,7 @@
  */
 
 import React from 'react';
-import { RefreshControl } from 'react-native';
+import { RefreshControl, StyleSheet } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { ThemeProvider } from '../src/theme';
 import { useAuthStore } from '../src/lib/authStore';
@@ -465,10 +465,13 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
       });
 
       await renderWithTheme(<TeamScreen />);
-      expect(activeComponent!.root.findByProps({ testID: 'team-error-state' })).toBeDefined();
+      const teamErr = activeComponent!.root.findByProps({ testID: 'team-error-state' });
+      expect(teamErr).toBeDefined();
+      expect(StyleSheet.flatten(teamErr.props.style).paddingHorizontal).toBe(0);
 
       shouldFail = false;
       const retryBtn = activeComponent!.root.findByProps({ testID: 'team-retry-button' });
+      expect(retryBtn.props.fullWidth).toBe(true);
       await act(async () => {
         await retryBtn.props.onPress();
       });

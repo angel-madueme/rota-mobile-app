@@ -9,7 +9,7 @@ Layout from top to bottom inside `<GradientBackground>` and `<KeyboardAwareScree
    - Error (non-blocking above paste card): compact `EmptyState` (`onGradient`, `tone="error"`, `title="Could not load invites"`, `"Retry"` button).
    - Empty list: compact `EmptyState` (`onGradient` with `cardSurface` icon circle and `onPrimaryContainer` description, `icon="mail"`, `title="No invites yet"`, body `"Invites sent to your email show up here. Ask your manager to send one."`).
    - Invite row card (`cardSurface`, `outlineVariant` border, `cardRadius` `16 dp`): team name (`titleMedium`), role `StatusBadge` (`manager` or `staff`), and `"Accept"` `Button` (single-flight double-tap guard).
-3. No divider above paste section. Paste invite card (`cardSurface`, `1 dp` `outlineVariant` border, `cardRadius` `16 dp`, `cardPadding` `16 dp`, `12 dp` gap):
-   - `TextField` labeled `"Paste invite link"` (default opaque card tokens, without `onGradient`).
-   - Full-width `size="sheet"` (`48 dp`) `variant="tonal"` `"Continue"` button reusing `parseInviteLinkInput` and `/invite`.
+3. No divider above paste section. Paste invite card (`cardSurface`, `1 dp` `outlineVariant` border, `cardRadius` `16 dp`, `cardPadding` `16 dp`, `20 dp` gap `PASTE_CARD_FIELD_GAP`):
+   - `TextField` labeled `"Paste invite link"` (`4 dp` label-to-input gap; `20 dp` gap plus `4 dp` `TextField` `marginVertical` = `24 dp` visual box-to-button gap; default opaque card tokens without `onGradient`).
+   - Full-width `size="sheet"` (`48 dp`) `variant="tonal"` `"Continue"` button reusing `parseInviteLinkInput` (extracting only `[A-Za-z0-9_-]{1,128}` tokens from wrapped/punctuated/URL-encoded/redirect email links without contacting pasted hosts) and `/invite`.
 4. `Snackbar` for `404` (`"That invite is no longer available."`) and `410` (`"This invite link is no longer valid."`) accept outcomes after refreshing the list.

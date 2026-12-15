@@ -184,6 +184,7 @@ export default function CheckEmailScreen() {
         icon="mark_email_read"
         tone="primary"
         title="Check your email"
+        style={styles.emptyState}
         actions={
           <View style={styles.actions}>
             {/* Decision B: If store is empty, hide Resend button */}
@@ -228,6 +229,9 @@ const styles = StyleSheet.create({
   },
   alertWrapper: {
     marginBottom: 20,
+  },
+  emptyState: {
+    paddingHorizontal: 0,
   },
   actions: {
     gap: 12,

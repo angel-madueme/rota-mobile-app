@@ -72,6 +72,7 @@ const useSwapsFocusEffect =
     : noopFocusEffect;
 
 export default function SwapsScreen(): React.ReactElement | null {
+  const { theme } = useTheme();
   const { isPending, isError, meData, activeMembership, hasNoTeams, refetch } =
     useTeamRouteSync();
   const setActiveTeamId = useAuthStore((s) => s.setActiveTeamId);
@@ -112,25 +113,29 @@ export default function SwapsScreen(): React.ReactElement | null {
     return (
       <Screen testID="swaps-screen" includeBottomInset>
         <TopAppBar title="Swaps" navIcon="arrow_back" navLabel="Back" onNav={navigateBackToSchedule} />
-        <EmptyState
-          testID="swaps-me-error-state"
-          tone="error"
-          icon="error"
-          title="Could not load swap requests"
-          actions={
-            <Button
-              testID="swaps-retry-button"
-              variant="filled"
-              onPress={() => {
-                void refetch();
-              }}
-            >
-              Retry
-            </Button>
-          }
-        >
-          Check your connection and try again.
-        </EmptyState>
+        <View style={[styles.meErrorContainer, { paddingHorizontal: theme.spacing.screenPadding }]}>
+          <EmptyState
+            testID="swaps-me-error-state"
+            tone="error"
+            icon="error"
+            title="Could not load swap requests"
+            style={styles.emptyState}
+            actions={
+              <Button
+                testID="swaps-retry-button"
+                variant="filled"
+                fullWidth
+                onPress={() => {
+                  void refetch();
+                }}
+              >
+                Retry
+              </Button>
+            }
+          >
+            Check your connection and try again.
+          </EmptyState>
+        </View>
         {!hasNoticeHost ? <RemovedFromTeamDialog /> : null}
       </Screen>
     );
@@ -413,10 +418,12 @@ function SwapsScreenContent({
               tone="error"
               icon="error"
               title="Could not load swap requests"
+              style={styles.emptyState}
               actions={
                 <Button
                   testID="swaps-list-retry-button"
                   variant="filled"
+                  fullWidth
                   onPress={() => {
                     void swapsQuery.refetch();
                   }}
@@ -492,6 +499,13 @@ const styles = StyleSheet.create({
   },
   listContent: {
     flexGrow: 1,
+  },
+  meErrorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  emptyState: {
+    paddingHorizontal: 0,
   },
   skeletonList: {
     gap: 12,

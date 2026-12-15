@@ -31,7 +31,8 @@ import ResetScreen from '../src/app/reset';
 import NotFoundScreen from '../src/app/+not-found';
 import RootLayout from '../src/app/_layout';
 import * as queryClientModule from '../src/lib/queryClient';
-import { TopAppBar, TOP_APP_BAR_HEIGHT } from '../src/components';
+import { EmptyState, TopAppBar, TOP_APP_BAR_HEIGHT } from '../src/components';
+import { InvalidLink } from '../src/components/auth/InvalidLink';
 
 // In-memory mock storage
 const mockSecureStorage = new Map<string, string>();
@@ -1300,7 +1301,13 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
 
+      const checkScroll = activeComponent!.root.findByType(ScrollView);
+      expect(StyleSheet.flatten(checkScroll.props.contentContainerStyle).paddingHorizontal).toBe(16);
+      const checkEmpty = activeComponent!.root.findByType(EmptyState);
+      expect(StyleSheet.flatten(checkEmpty.props.style).paddingHorizontal).toBe(0);
+
       const resendBtn = activeComponent!.root.findByProps({ testID: 'check-email-resend-button' });
+      expect(resendBtn.props.fullWidth).toBe(true);
       await act(async () => {
         resendBtn.props.onPress();
       });
@@ -1368,7 +1375,13 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(json).toContain('We sent a password reset link to reset@example.com.');
       expect(json).toContain('The link works for 30 minutes.');
 
+      const checkScroll = activeComponent!.root.findByType(ScrollView);
+      expect(StyleSheet.flatten(checkScroll.props.contentContainerStyle).paddingHorizontal).toBe(16);
+      const checkEmpty = activeComponent!.root.findByType(EmptyState);
+      expect(StyleSheet.flatten(checkEmpty.props.style).paddingHorizontal).toBe(0);
+
       const resendBtn = activeComponent!.root.findByProps({ testID: 'check-email-resend-button' });
+      expect(resendBtn.props.fullWidth).toBe(true);
       await act(async () => {
         resendBtn.props.onPress();
       });
@@ -1400,7 +1413,13 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
         );
       });
 
+      const checkScroll = activeComponent!.root.findByType(ScrollView);
+      expect(StyleSheet.flatten(checkScroll.props.contentContainerStyle).paddingHorizontal).toBe(16);
+      const checkEmpty = activeComponent!.root.findByType(EmptyState);
+      expect(StyleSheet.flatten(checkEmpty.props.style).paddingHorizontal).toBe(0);
+
       const resendBtn = activeComponent!.root.findByProps({ testID: 'check-email-resend-button' });
+      expect(resendBtn.props.fullWidth).toBe(true);
       await act(async () => {
         resendBtn.props.onPress();
       });
@@ -1821,7 +1840,11 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       expect(mockFetch).not.toHaveBeenCalled();
       let json = JSON.stringify(activeComponent!.toJSON());
       expect(json).toContain('This link is no longer valid');
+      const invalidLinkComp = activeComponent!.root.findByType(InvalidLink);
+      const invalidInnerEmpty = invalidLinkComp.findByType(EmptyState);
+      expect(StyleSheet.flatten(invalidInnerEmpty.props.style).paddingHorizontal).toBe(0);
       const actionBtn = activeComponent!.root.findByProps({ testID: 'magic-invalid-link-action-button' });
+      expect(actionBtn.props.fullWidth).toBe(true);
       await act(async () => {
         actionBtn.props.onPress();
       });

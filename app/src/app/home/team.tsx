@@ -514,10 +514,12 @@ function TeamScreenContent({
             tone="error"
             icon="alert-circle"
             title="Could not load team"
+            style={styles.emptyState}
             actions={
               <Button
                 testID="team-retry-button"
                 variant="filled"
+                fullWidth
                 onPress={handleRetry}
               >
                 Retry
@@ -864,6 +866,9 @@ const styles = StyleSheet.create({
   },
   container: {
     flexGrow: 1,
+  },
+  emptyState: {
+    paddingHorizontal: 0,
   },
   body: {
     gap: 24,

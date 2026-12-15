@@ -44,12 +44,38 @@ function ActivityLoading(): React.ReactElement {
 function ActivityError({ error, onRetry, footer = false }: {
   error: unknown; onRetry: () => void; footer?: boolean;
 }): React.ReactElement {
-  return <EmptyState testID={footer ? 'activity-next-error' : 'activity-error'}
-    tone="error" icon="error" title="Could not load activity" compact={footer}
-    actions={<Button testID={footer ? 'activity-next-retry' : 'activity-retry'}
-      onPress={onRetry}>Retry</Button>}>
-    {activityErrorMessage(error)}
-  </EmptyState>;
+  const { theme } = useTheme();
+  const emptyState = (
+    <EmptyState
+      testID={footer ? 'activity-next-error' : 'activity-error'}
+      tone="error"
+      icon="error"
+      title="Could not load activity"
+      compact={footer}
+      style={footer ? undefined : { paddingHorizontal: 0 }}
+      actions={
+        <Button
+          testID={footer ? 'activity-next-retry' : 'activity-retry'}
+          fullWidth={!footer}
+          onPress={onRetry}
+        >
+          Retry
+        </Button>
+      }
+    >
+      {activityErrorMessage(error)}
+    </EmptyState>
+  );
+
+  if (footer) {
+    return emptyState;
+  }
+
+  return (
+    <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: theme.spacing.screenPadding }}>
+      {emptyState}
+    </View>
+  );
 }
 
 export default function ActivityScreen(): React.ReactElement | null {

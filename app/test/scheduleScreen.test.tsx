@@ -508,7 +508,10 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
       });
 
       await renderScreen();
-      expect(activeComponent!.root.findByProps({ testID: 'schedule-error-state' })).toBeDefined();
+      const errEmpty = activeComponent!.root.findByProps({ testID: 'schedule-error-state' });
+      expect(errEmpty).toBeDefined();
+      expect(StyleSheet.flatten(errEmpty.props.style).paddingHorizontal).toBe(0);
+      expect(activeComponent!.root.findByProps({ testID: 'schedule-retry-button' }).props.fullWidth).toBe(true);
       expect(collectText(activeComponent!.toJSON())).toContain('Schedule service is waking up.');
 
       shouldFail = false;
@@ -525,6 +528,15 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
         await refreshCtrl.props.onRefresh();
       });
       expect(getSpy.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+
+    it('renders full-width Retry with 16dp horizontal margin on schedule /me error', async () => {
+      jest.spyOn(apiClient, 'get').mockRejectedValue(new Error('Offline'));
+      await renderScreen();
+      const meErr = activeComponent!.root.findByProps({ testID: 'schedule-me-error-state' });
+      expect(StyleSheet.flatten(meErr.props.style).paddingHorizontal).toBe(0);
+      expect(StyleSheet.flatten(meErr.parent?.props.style).paddingHorizontal).toBe(16);
+      expect(activeComponent!.root.findByProps({ testID: 'schedule-retry-button' }).props.fullWidth).toBe(true);
     });
   });
 
@@ -642,7 +654,12 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
           .findByProps({ testID: 'schedule-week-selector-day-2026-12-10' })
           .props.onPress();
       });
-      expect(activeComponent!.root.findByProps({ testID: 'schedule-empty-my-shifts' })).toBeDefined();
+      const myEmpty = activeComponent!.root.findByProps({ testID: 'schedule-empty-my-shifts' });
+      expect(myEmpty).toBeDefined();
+      expect(StyleSheet.flatten(myEmpty.props.style).paddingHorizontal).toBe(0);
+      expect(
+        activeComponent!.root.findByProps({ testID: 'schedule-clear-filter-button' }).props.fullWidth,
+      ).toBe(true);
 
       // Tap "Show all shifts" -> reveals Closing Dish with zero extra network calls
       await act(async () => {
@@ -695,6 +712,17 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
       expect(
         activeComponent!.root.findByProps({ testID: 'shift-detail-delete-button' }),
       ).toBeDefined();
+
+      // Switch to empty Friday 2026-12-11 -> Manager sees full-width Add shift in 16dp EmptyState
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-detail-sheet' }).props.onClose();
+        activeComponent!.root
+          .findByProps({ testID: 'schedule-week-selector-day-2026-12-11' })
+          .props.onPress();
+      });
+      const dayEmpty = activeComponent!.root.findByProps({ testID: 'schedule-empty-day' });
+      expect(StyleSheet.flatten(dayEmpty.props.style).paddingHorizontal).toBe(0);
+      expect(activeComponent!.root.findByProps({ testID: 'schedule-empty-add-button' }).props.fullWidth).toBe(true);
     });
   });
 

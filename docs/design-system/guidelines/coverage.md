@@ -7,7 +7,7 @@ This matrix includes web specimens and app guidance. A web specimen does not mea
 ## Actions
 | Component | Type | Variants | States | Visual | Status |
 |---|---|---|---|---|---|
-| Button | M3 | filled, tonal, elevated, outlined, text; small/medium/large; leading/trailing icon; destructive; full-width | enabled, hover, focus, pressed, disabled, loading | actions card | ✅ |
+| Button | M3 | filled, tonal, elevated, outlined, text; small/medium/large/sheet; leading/trailing icon; destructive; full-width (`16 dp` lone-screen rule) | enabled, hover, focus, pressed, disabled, loading | actions card | ✅ |
 | Icon button | M3 | standard, filled, tonal, outlined; toggle | enabled, selected, unselected, disabled, hover/focus/pressed | actions card | ✅ |
 | FAB | M3 | small, regular, large, extended; primary/secondary/tertiary/surface | enabled, hover, focus, pressed | actions card | ✅ |
 | Segmented button | M3 | single, multi, with icons | selected, unselected, disabled, focus | actions card | ✅ |
@@ -100,6 +100,7 @@ This matrix includes web specimens and app guidance. A web specimen does not mea
 | CreateTeamScreen | `GradientBackground`, right `48 dp` circular `X`, `FirstRunHeader`, `onGradient` inputs, pinned bottom CTA | [CreateTeamScreen](../components/rota/people/CreateTeamScreen.prompt.md) | ✅ |
 | YourInvitesScreen | `GradientBackground`, right `48 dp` circular `X`, pending list, `onGradient` empty/error, white `paste-invite-card` with tonal `"Continue"` | [YourInvitesScreen](../components/rota/people/YourInvitesScreen.prompt.md) | ✅ |
 | TeamlessEmptyState | Team (`"No team yet"`), Schedule (`"No schedule yet"`), Activity (`"No activity yet"`) with full-width buttons at `16 dp` margin | [TeamlessEmptyState](../components/rota/people/TeamlessEmptyState.prompt.md) | ✅ |
+| Auth screens (`InvalidLink`, `CheckEmail`, `Login`, `SignUp`, `Magic`, `Reset`, `Invite`) | `16 dp` screen margins, `fullWidth` `56 dp` lone CTAs, `EmptyState` `paddingHorizontal: 0` inside auth screens | [AuthScreens](../components/rota/people/AuthScreens.prompt.md) | ✅ |
 | Member detail (Owner only) | change role (Manager/Staff), remove with destructive confirmation | kit: Team → member | ✅ |
 | PlanCard, SeatUsage | pending payment, active, past-due, restricted, full; plan price + included seats + extra seat price (Owner only) | billing card | ✅ |
 | SeatStepper, change quote (ProrationSummary) | add, remove, max 200, disabled on Starter (“Starter is limited to 5 seats.”); quote applies now or at the end of this period; no refunds | billing card, Choose plan | ✅ |

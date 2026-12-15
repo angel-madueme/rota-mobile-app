@@ -20,7 +20,7 @@ import { GradientBackground } from '../src/components/layout/GradientBackground'
 import { TopAppBar } from '../src/components/navigation/TopAppBar';
 import { RemovedFromTeamDialog } from '../src/components/rota/people/RemovedFromTeamDialog';
 import FirstRunChoiceScreen from '../src/app/start';
-import YourInvitesScreen from '../src/app/invites';
+import YourInvitesScreen, { PASTE_CARD_FIELD_GAP } from '../src/app/invites';
 import CreateTeamScreen from '../src/app/create-team';
 import HomeTabsLayout, { HOME_TABS } from '../src/app/home/_layout';
 import ScheduleScreen from '../src/app/home/schedule';
@@ -563,6 +563,8 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
 
       const pasteCard = activeComponent!.root.findByProps({ testID: 'paste-invite-card' });
       const pasteCardStyle = StyleSheet.flatten(pasteCard.props.style);
+      expect(PASTE_CARD_FIELD_GAP).toBe(20);
+      expect(pasteCardStyle.gap).toBe(20);
       expect(pasteCardStyle.backgroundColor).toBe(lightColors.cardSurface);
       expect(pasteCardStyle.borderColor).toBe(lightColors.outlineVariant);
       expect(collectText(pasteCard)).toContain('Paste invite link');
@@ -600,6 +602,31 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
       });
       expect(continueBtn).toBeDefined();
       expect(usePendingInviteStore.getState().token).toBe('pasted_tok_123');
+      expect(mockRouter.push).toHaveBeenCalledWith('/invite');
+
+      // Real-world email pastes on YourInvitesScreen (Gmail wrapped line breaks + Google redirect)
+      mockRouter.push.mockClear();
+      const emailToken = 'lPB081qO_hBhWsMaKkoPa8fCtTgbJmUj5Sukx-cM7o0';
+      const gmailWrapped =
+        'https://rota-api-g0ec.onrender.com/l/in\r\n vite?token=lPB081qO_hBhWsMaKkoPa\r\n 8fCtTgbJmUj5Sukx-cM7o0.';
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'paste-invite-link-input' }).props.onChangeText(gmailWrapped);
+      });
+      await act(async () => {
+        await activeComponent!.root.findByProps({ testID: 'paste-invite-continue-button' }).props.onPress();
+      });
+      expect(usePendingInviteStore.getState().token).toBe(emailToken);
+      expect(mockRouter.push).toHaveBeenCalledWith('/invite');
+
+      mockRouter.push.mockClear();
+      const googleRedirect = `https://www.google.com/url?q=${encodeURIComponent(`https://rota-api-g0ec.onrender.com/l/invite?token=${emailToken}`)}&sa=D`;
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'paste-invite-link-input' }).props.onChangeText(googleRedirect);
+      });
+      await act(async () => {
+        await activeComponent!.root.findByProps({ testID: 'paste-invite-continue-button' }).props.onPress();
+      });
+      expect(usePendingInviteStore.getState().token).toBe(emailToken);
       expect(mockRouter.push).toHaveBeenCalledWith('/invite');
     });
   });
