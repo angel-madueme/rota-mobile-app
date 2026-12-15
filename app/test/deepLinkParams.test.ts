@@ -5,7 +5,11 @@
  * Never logs or prints tokens.
  */
 
-import { parseTokenParam, isValidTokenFormat } from '../src/lib/deepLinkParams';
+import {
+  parseTokenParam,
+  isValidTokenFormat,
+  parseInviteLinkInput,
+} from '../src/lib/deepLinkParams';
 
 describe('deepLinkParams (parseTokenParam & isValidTokenFormat)', () => {
   describe('1. Missing / Nil Values', () => {
@@ -134,6 +138,71 @@ describe('deepLinkParams (parseTokenParam & isValidTokenFormat)', () => {
         reason: 'bad_characters',
       });
       expect(isValidTokenFormat({})).toBe(false);
+    });
+  });
+
+  describe('5. parseInviteLinkInput real-world email & redirect pastes', () => {
+    // Realistic 43-char server token (crypto.randomBytes(32).toString('base64url')) with letters, digits, _ and -
+    const emailToken = 'lPB081qO_hBhWsMaKkoPa8fCtTgbJmUj5Sukx-cM7o0';
+    const emailUrl = `https://rota-api-g0ec.onrender.com/l/invite?token=${emailToken}`;
+
+    it('extracts 43-char token from exact email link, surrounding whitespace, and trailing newline', () => {
+      expect(emailToken.length).toBe(43);
+      expect(parseInviteLinkInput(emailUrl)).toEqual({ status: 'valid', token: emailToken });
+      expect(parseInviteLinkInput(`   ${emailUrl}   `)).toEqual({ status: 'valid', token: emailToken });
+      expect(parseInviteLinkInput(`${emailUrl}\n`)).toEqual({ status: 'valid', token: emailToken });
+      expect(parseInviteLinkInput(`${emailUrl}\r\n`)).toEqual({ status: 'valid', token: emailToken });
+    });
+
+    it('extracts token when Gmail text wrapping inserts line breaks, spaces, or soft breaks', () => {
+      const bareBreak =
+        'https://rota-api-g0ec.onrender.com/l/in\nvite?token=lPB081qO_hBhWsMaKkoPa\n8fCtTgbJmUj5Sukx-cM7o0';
+      const crlfSpaceWrap =
+        'https://rota-api-g0ec.onrender.com/l/in\r\n vite?token=lPB081qO_hBhWsMaKkoPa\r\n 8fCtTgbJmUj5Sukx-cM7o0';
+      const tokenSpaceWrap =
+        'https://rota-api-g0ec.onrender.com/l/invite?token=lPB081qO_hBhWsMaKkoPa 8fCtTgbJmUj5Sukx-cM7o0';
+      const zeroWidthWrap =
+        'https://rota-api-g0ec.onrender.com/l/invite?token=lPB081qO_hBhWsMaKkoPa\u200B8fCtTgbJmUj5Sukx-cM7o0';
+
+      expect(parseInviteLinkInput(bareBreak)).toEqual({ status: 'valid', token: emailToken });
+      expect(parseInviteLinkInput(crlfSpaceWrap)).toEqual({ status: 'valid', token: emailToken });
+      expect(parseInviteLinkInput(tokenSpaceWrap)).toEqual({ status: 'valid', token: emailToken });
+      expect(parseInviteLinkInput(zeroWidthWrap)).toEqual({ status: 'valid', token: emailToken });
+    });
+
+    it('strips trailing full stop or comma punctuation copied with the link', () => {
+      expect(parseInviteLinkInput(`${emailUrl}.`)).toEqual({ status: 'valid', token: emailToken });
+      expect(parseInviteLinkInput(`${emailUrl},`)).toEqual({ status: 'valid', token: emailToken });
+      expect(parseInviteLinkInput(`<${emailUrl}>.`)).toEqual({ status: 'valid', token: emailToken });
+    });
+
+    it('handles URL-encoded token, URL-encoded full URL, and Google/Gmail redirect links without connecting to any pasted host', () => {
+      const encodedTokenUrl = `https://rota-api-g0ec.onrender.com/l/invite?token=${encodeURIComponent(emailToken)}`;
+      const encodedFullUrl = encodeURIComponent(emailUrl);
+      const googleRedirectQ = `https://www.google.com/url?q=${encodeURIComponent(emailUrl)}&source=gmail&ust=1797292051495000`;
+      const googleRedirectUrl = `https://www.google.com/url?url=${encodeURIComponent(emailUrl)}`;
+
+      expect(parseInviteLinkInput(encodedTokenUrl)).toEqual({ status: 'valid', token: emailToken });
+      expect(parseInviteLinkInput(encodedFullUrl)).toEqual({ status: 'valid', token: emailToken });
+      expect(parseInviteLinkInput(googleRedirectQ)).toEqual({ status: 'valid', token: emailToken });
+      expect(parseInviteLinkInput(googleRedirectUrl)).toEqual({ status: 'valid', token: emailToken });
+    });
+
+    it('accepts rota:// deep link and raw token containing underscore and hyphen', () => {
+      expect(parseInviteLinkInput(`rota://invite?token=${emailToken}`)).toEqual({
+        status: 'valid',
+        token: emailToken,
+      });
+      expect(parseInviteLinkInput(emailToken)).toEqual({ status: 'valid', token: emailToken });
+    });
+
+    it('still rejects truly invalid text, missing tokens, and bad characters', () => {
+      expect(parseInviteLinkInput('   ').status).toBe('empty');
+      expect(parseInviteLinkInput('https://rota-api-g0ec.onrender.com/l/invite').status).toBe('missing');
+      expect(parseInviteLinkInput('https://rota-api-g0ec.onrender.com/l/invite?token=').status).toBe('missing');
+      expect(parseInviteLinkInput('https://www.google.com/url?q=https%3A%2F%2Fexample.com').status).toBe('missing');
+      expect(parseInviteLinkInput('https://rota-api-g0ec.onrender.com/l/invite?token=bad!tok').status).toBe('invalid');
+      expect(parseInviteLinkInput('not a valid link').status).toBe('invalid');
     });
   });
 });
