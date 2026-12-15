@@ -284,7 +284,7 @@ The Owner invites a person by email as Staff or Manager. The Owner can also copy
 Accepting an invite lands the user in the right team.
 - AC: A new user opens the invite link, signs up (email prefilled and locked to the invited email), verifies the email, and arrives in the invited team with the invited role.
 - AC: The accepting account's email must equal the invited email and must be verified.
-- AC: An existing user opens the link, logs in, and joins. Signed-in verified users without a team can also open `"Your invites"` from the first-run choice screen or teamless tab empty states to list and accept active invites addressed to their verified email (`GET /invites/pending`, `POST /invites/:inviteId/accept`) or paste an invite link (decision record 0054).
+- AC: An existing user opens the link, logs in, and joins. Signed-in verified users without a team can also open `"Your invites"` from the first-run choice screen or teamless tab empty states to list and accept active invites addressed to their verified email (`GET /invites/pending`, `POST /invites/:inviteId/accept`) or paste an invite code (decision record 0054).
 - AC: An already-accepted, revoked, or expired invite shows a clear error screen with no data leak.
 - AC: The membership is created in the global database in one transaction with marking the invite accepted.
 
@@ -890,7 +890,7 @@ The design system (Angel's, in `docs/design-system/`) defines every color, type 
 | Group | Screens |
 |---|---|
 | Auth | Welcome, sign up, log in, magic link sent, magic link landing, forgot password, reset password |
-| Onboarding | First-run choice (`Welcome to Rota`), Your invites (pending list and paste link), Create team, choose plan and pay (checkout and result), accept invite |
+| Onboarding | First-run choice (`Welcome to Rota`), Your invites (pending list and paste invite code), Create team, choose plan and pay (checkout and result), accept invite |
 | Teamless home | Schedule, Team, and Activity tabs empty state (`No team yet` on Team, `No schedule yet` on Schedule, `No activity yet` on Activity, with Create a team and Join a team); Settings works normally |
 | Schedule | Week view with day strip, shift detail, create or edit shift (Manager), "My shifts" filter |
 | Swaps | Request swap (choose colleague), my requests, pending approvals (Manager) |
