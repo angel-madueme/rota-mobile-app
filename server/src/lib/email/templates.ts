@@ -121,27 +121,52 @@ export function renderEmailTemplate(
   const safeButtonLabel = escapeHtml(buttonLabel);
   const safeReasonText = escapeHtml(reasonText);
   const safeLink = escapeHtml(link);
+  const safeToken = escapeHtml(token.trim());
 
   const fallbackTextLine =
     type === 'TEAM_INVITE'
-      ? 'If the button above does not work, copy the link below. Paste it into the "Paste invite link" box in the Rota app, or into your phone\'s browser:'
+      ? 'If the button above does not work, copy the code below and paste it into the "Paste invite code" box in the Rota app.'
       : 'Open this link on your phone:';
 
   const fallbackHtmlLine =
     type === 'TEAM_INVITE'
-      ? "If the button above does not work, copy the link below. Paste it into the &quot;Paste invite link&quot; box in the Rota app, or into your phone's browser:"
+      ? 'If the button above does not work, copy the code below and paste it into the &quot;Paste invite code&quot; box in the Rota app.'
       : "If the button above does not work, copy and paste this link into your phone's browser:";
 
-  const text = [
-    `Rota: ${headline}`,
-    '',
-    bodyText,
-    '',
-    fallbackTextLine,
-    link,
-    '',
-    reasonText,
-  ].join('\n');
+  const text =
+    type === 'TEAM_INVITE'
+      ? [
+          `Rota: ${headline}`,
+          '',
+          bodyText,
+          '',
+          fallbackTextLine,
+          '',
+          token.trim(),
+          '',
+          reasonText,
+        ].join('\n')
+      : [
+          `Rota: ${headline}`,
+          '',
+          bodyText,
+          '',
+          fallbackTextLine,
+          link,
+          '',
+          reasonText,
+        ].join('\n');
+
+  const htmlFallbackContent =
+    type === 'TEAM_INVITE'
+      ? `<div style="margin: 0 0 24px; padding: 16px; background-color: #F2F3FA; border: 1px solid #E2E8F0; border-radius: 12px; text-align: left;">
+                <span style="display: block; font-family: 'Courier New', Courier, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 16px; line-height: 1.4; font-weight: 600; color: #0F172A; word-break: break-all; user-select: all; -webkit-user-select: all;">${safeToken}</span>
+              </div>`
+      : `<p style="margin: 0 0 24px; font-size: 13px; word-break: break-all; color: #0EACCC;">
+                <a href="${safeLink}" style="color: #0EACCC; text-decoration: underline;">
+                  ${safeLink}
+                </a>
+              </p>`;
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -171,11 +196,7 @@ export function renderEmailTemplate(
               <p style="margin: 24px 0 8px; font-size: 13px; color: #64748B;">
                 ${fallbackHtmlLine}
               </p>
-              <p style="margin: 0 0 24px; font-size: 13px; word-break: break-all; color: #0EACCC;">
-                <a href="${safeLink}" style="color: #0EACCC; text-decoration: underline;">
-                  ${safeLink}
-                </a>
-              </p>
+              ${htmlFallbackContent}
               <hr style="border: none; border-top: 1px solid #E2E8F0; margin: 24px 0 16px;">
               <p style="margin: 0; font-size: 12px; line-height: 1.4; color: #64748B;">
                 ${safeReasonText}

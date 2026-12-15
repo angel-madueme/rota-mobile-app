@@ -1,7 +1,7 @@
 /**
  * ROTA - Your Invites Screen (/invites, Decision 0054)
  * Displays pending invites sent to the signed-in user's verified email,
- * supports accepting an invite by id, and lets the user paste an invite link or token.
+ * supports accepting an invite by id, and lets the user paste an invite code or link.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -35,7 +35,7 @@ import {
   type UserPendingInvite,
 } from '../lib/teams';
 
-/** Vertical gap between the Paste invite link TextField and Continue button inside paste-invite-card (20dp + TextField 4dp marginVertical = 24dp visual box-to-button gap). */
+/** Vertical gap between the Paste invite code TextField and Continue button inside paste-invite-card (20dp + TextField 4dp marginVertical = 24dp visual box-to-button gap). */
 export const PASTE_CARD_FIELD_GAP = spacing.space20;
 
 function getBackFallbackHref(from: string | string[] | undefined): Href {
@@ -58,8 +58,8 @@ export default function YourInvitesScreen(): React.ReactElement {
   const [acceptingInviteId, setAcceptingInviteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
-  const [linkInput, setLinkInput] = useState('');
-  const [linkError, setLinkError] = useState<string | null>(null);
+  const [codeInput, setCodeInput] = useState('');
+  const [codeError, setCodeError] = useState<string | null>(null);
 
   const isAcceptingRef = useRef(false);
 
@@ -179,20 +179,20 @@ export default function YourInvitesScreen(): React.ReactElement {
       return;
     }
 
-    const parsed = parseInviteLinkInput(linkInput);
+    const parsed = parseInviteLinkInput(codeInput);
     if (parsed.status === 'empty') {
-      setLinkError('Paste an invite link to continue.');
+      setCodeError('Paste an invite code to continue.');
       return;
     }
     if (parsed.status !== 'valid') {
-      setLinkError('Enter a valid invite link.');
+      setCodeError('Enter a valid invite code.');
       return;
     }
 
-    setLinkError(null);
+    setCodeError(null);
     await savePendingInvite(parsed.token);
     router.push('/invite' as Href);
-  }, [acceptingInviteId, linkInput, router]);
+  }, [acceptingInviteId, codeInput, router]);
 
   const invites = invitesQuery.data ?? [];
   const showInitialLoading = invitesQuery.isLoading && !invitesQuery.data;
@@ -352,16 +352,16 @@ export default function YourInvitesScreen(): React.ReactElement {
           ]}
         >
           <TextField
-            testID="paste-invite-link-input"
-            label="Paste invite link"
-            value={linkInput}
+            testID="paste-invite-code-input"
+            label="Paste invite code"
+            value={codeInput}
             onChangeText={(text) => {
-              setLinkInput(text);
-              if (linkError) setLinkError(null);
+              setCodeInput(text);
+              if (codeError) setCodeError(null);
             }}
-            placeholder="https://... or invite code"
+            placeholder="Paste or enter invite code"
             autoCapitalize="none"
-            error={linkError}
+            error={codeError}
             disabled={Boolean(acceptingInviteId)}
           />
 
