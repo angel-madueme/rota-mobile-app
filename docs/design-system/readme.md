@@ -39,7 +39,7 @@ See [ActivityScreen](components/rota/scheduling/ActivityScreen.prompt.md) and [S
   - `overlays/`: Dialog (also BottomSheet), Menu (also Tooltip), DatePicker (also TimePicker)
   - `feedback/`: Alert (also Banner), Snackbar, Badge, LinearProgress (also CircularProgress), Skeleton (also EmptyState)
   - `rota/scheduling/`: StatusBadge (`STATUS` map), WeekSelector (also TimeRange), ShiftCard (also ShiftBlock; StatCard is out of scope), ScheduleScreen, SwapsScreen, ActivityScreen (Android app guide), ShiftDetailSheet, ShiftFormModal, RequestSwapSheet
-  - `rota/people/`: SwapRequestCard (also EmployeeRow and TeamInviteCard), TeamSwitcherSheet, ManageMemberSheet, RemovedFromTeamDialog, FirstRunChoiceScreen, YourInvitesScreen, CreateTeamScreen, TeamlessEmptyState
+  - `rota/people/`: SwapRequestCard (also EmployeeRow and TeamInviteCard), TeamSwitcherSheet, ManageMemberSheet, RemovedFromTeamDialog, FirstRunChoiceScreen, YourInvitesScreen, CreateTeamScreen, TeamlessEmptyState, AuthScreens
   - `rota/billing/`: PlanCard (also SeatUsage, SeatStepper and ProrationSummary)
   - `rota/sync/`: SyncStatus (also LastUpdated)
   - `_preview.js`: renders cards and kits from source when the compiled bundle isn't present
