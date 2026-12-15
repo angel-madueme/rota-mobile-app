@@ -167,8 +167,10 @@ describe('Email Service Tests (Phase 2)', () => {
     });
 
     it('renders pill-shaped (border-radius: 9999px) CTA buttons across all email templates while keeping non-invite fallback text unchanged', () => {
-      const inviteExpectedFallback =
-        "If the button above does not work, copy the link below. Paste it into the Paste invite link box in Rota, or into your phone's browser:";
+      const inviteExpectedTextFallback =
+        'If the button above does not work, copy the link below. Paste it into the "Paste invite link" box in the Rota app, or into your phone\'s browser:';
+      const inviteExpectedHtmlFallback =
+        "If the button above does not work, copy the link below. Paste it into the &quot;Paste invite link&quot; box in the Rota app, or into your phone's browser:";
       const defaultHtmlFallback =
         "If the button above does not work, copy and paste this link into your phone's browser:";
 
@@ -192,9 +194,9 @@ describe('Email Service Tests (Phase 2)', () => {
       });
       expect(inviteRendered.html).toContain('border-radius: 9999px;');
       expect(inviteRendered.html).toContain('Accept Invite');
-      expect(inviteRendered.html).toContain(inviteExpectedFallback);
+      expect(inviteRendered.html).toContain(inviteExpectedHtmlFallback);
       expect(inviteRendered.html).toContain(`${baseUrl}/l/invite?token=${testToken}`);
-      expect(inviteRendered.text).toContain(`${inviteExpectedFallback}\n${inviteRendered.link}`);
+      expect(inviteRendered.text).toContain(`${inviteExpectedTextFallback}\n${inviteRendered.link}`);
     });
 
     it('safely encodes tokens with special characters in link', () => {

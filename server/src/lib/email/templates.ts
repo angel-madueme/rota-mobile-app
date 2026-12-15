@@ -124,12 +124,12 @@ export function renderEmailTemplate(
 
   const fallbackTextLine =
     type === 'TEAM_INVITE'
-      ? "If the button above does not work, copy the link below. Paste it into the Paste invite link box in Rota, or into your phone's browser:"
+      ? 'If the button above does not work, copy the link below. Paste it into the "Paste invite link" box in the Rota app, or into your phone\'s browser:'
       : 'Open this link on your phone:';
 
   const fallbackHtmlLine =
     type === 'TEAM_INVITE'
-      ? "If the button above does not work, copy the link below. Paste it into the Paste invite link box in Rota, or into your phone's browser:"
+      ? "If the button above does not work, copy the link below. Paste it into the &quot;Paste invite link&quot; box in the Rota app, or into your phone's browser:"
       : "If the button above does not work, copy and paste this link into your phone's browser:";
 
   const text = [
