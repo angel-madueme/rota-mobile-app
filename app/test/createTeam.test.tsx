@@ -1248,6 +1248,9 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
         testID: 'create-team-close-button',
       });
       expect(closeBtn.props.accessibilityLabel).toBe('Close');
+      const closeRowStyle = StyleSheet.flatten(closeBtn.parent?.props.style);
+      expect(closeRowStyle.flexDirection).toBe('row');
+      expect(closeRowStyle.justifyContent).toBe('flex-end');
       const closeBtnStyle = StyleSheet.flatten(closeBtn.props.style({ pressed: false }));
       expect(closeBtnStyle.width).toBe(48);
       expect(closeBtnStyle.height).toBe(48);

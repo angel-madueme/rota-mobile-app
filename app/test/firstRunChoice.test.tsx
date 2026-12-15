@@ -409,6 +409,9 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
 
       const closeBtn = activeComponent!.root.findByProps({ testID: 'your-invites-close-button' });
       expect(closeBtn.props.accessibilityLabel).toBe('Close');
+      const closeRowStyle = StyleSheet.flatten(closeBtn.parent?.props.style);
+      expect(closeRowStyle.flexDirection).toBe('row');
+      expect(closeRowStyle.justifyContent).toBe('flex-end');
       const closeBtnStyle = StyleSheet.flatten(
         closeBtn.props.style({ pressed: false }),
       );
@@ -421,6 +424,32 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
         closeBtn.props.onPress();
       });
       expect(mockRouter.replace).toHaveBeenCalledWith('/start');
+
+      // Also verify caller return to /home/team and hardware back on Your invites
+      await act(async () => {
+        activeComponent?.unmount();
+        queryClient.clear();
+        mockRouter.replace.mockClear();
+      });
+      activeComponent = undefined;
+      mockSearchParams = { from: 'team' };
+      let invitesBackCb: (() => boolean) | undefined;
+      const backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_evt, cb) => {
+        invitesBackCb = cb as () => boolean;
+        return { remove: jest.fn() };
+      });
+      await renderNode(<YourInvitesScreen />);
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'your-invites-close-button' }).props.onPress();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home/team');
+      mockRouter.replace.mockClear();
+      await act(async () => {
+        expect(invitesBackCb?.()).toBe(true);
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home/team');
+      backSpy.mockRestore();
+      mockSearchParams = { from: 'start' };
 
       await act(async () => {
         activeComponent?.unmount();
@@ -537,6 +566,24 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
       expect(pasteCardStyle.backgroundColor).toBe(lightColors.cardSurface);
       expect(pasteCardStyle.borderColor).toBe(lightColors.outlineVariant);
       expect(collectText(pasteCard)).toContain('Paste invite link');
+
+      // Confirm no divider sibling or top-border divider sits above paste-invite-card,
+      // and verify the order inside the card: Paste invite link label/input then Continue button.
+      const cardHost = pasteCard.children[0] as renderer.ReactTestInstance;
+      const scrollContentChildren = (pasteCard.parent?.children ?? []).filter(
+        (child): child is renderer.ReactTestInstance => typeof child !== 'string',
+      );
+      const pasteCardIdx = scrollContentChildren.indexOf(pasteCard);
+      expect(pasteCardIdx).toBeGreaterThan(0);
+      const prevSibling = scrollContentChildren[pasteCardIdx - 1];
+      const prevStyle = StyleSheet.flatten(prevSibling.props?.style);
+      expect(prevStyle?.borderTopWidth).toBeUndefined();
+
+      const cardItems = cardHost.children.filter(
+        (child): child is renderer.ReactTestInstance => typeof child !== 'string',
+      );
+      expect(cardItems[0].findAllByProps({ testID: 'paste-invite-link-input' }).length).toBeGreaterThan(0);
+      expect(cardItems[1].props.testID).toBe('paste-invite-continue-button');
 
       const input = activeComponent!.root.findByProps({ testID: 'paste-invite-link-input' });
       expect(input.props.onGradient).toBeUndefined();

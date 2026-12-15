@@ -640,6 +640,9 @@ describe('Base Components Render Tests', () => {
         )
       ).toBe(true);
       expect(texts.some((t) => t.props.children === 'Add shift')).toBe(true);
+      const emptyJson = component!.toJSON() as renderer.ReactTestRendererJSON;
+      const actionsRowJson = emptyJson.children![emptyJson.children!.length - 1] as renderer.ReactTestRendererJSON;
+      expect(StyleSheet.flatten(actionsRowJson.props.style).width).toBe('100%');
     });
 
     it('uses cardSurface icon circle and onPrimaryContainer description only when onGradient is enabled', async () => {
