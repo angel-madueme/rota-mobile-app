@@ -56,6 +56,8 @@ export interface TextFieldProps {
   autoFocus?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
+  /** Opt-in high-contrast color (onPrimaryContainer) for text outside the input box over GradientBackground */
+  onGradient?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -95,6 +97,7 @@ export function TextField({
   autoFocus = false,
   onFocus,
   onBlur,
+  onGradient = false,
   style,
   testID,
 }: TextFieldProps): React.ReactElement | null {
@@ -113,10 +116,14 @@ export function TextField({
     onChange?.(text);
   };
 
+  const restingOuterTextColor = onGradient
+    ? theme.colors.onPrimaryContainer
+    : theme.colors.onSurfaceVariant;
+
   // Determine border and label colors
   let borderColor = theme.colors.outlineVariant; // AX-02 resting border
   let borderWidth = 1;
-  let labelColor = theme.colors.onSurfaceVariant;
+  let labelColor = restingOuterTextColor;
 
   if (isError) {
     borderColor = theme.colors.error;
@@ -161,7 +168,7 @@ export function TextField({
             {label}
             {required && <Text style={{ color: theme.colors.textError }}> *</Text>}
             {optional && (
-              <Text style={{ color: theme.colors.onSurfaceVariant }}> (optional)</Text>
+              <Text style={{ color: restingOuterTextColor }}> (optional)</Text>
             )}
           </Text>
         </View>
@@ -317,7 +324,7 @@ export function TextField({
                 lineHeight: theme.typography.bodySmall.lineHeight,
                 color: isError
                   ? theme.colors.textError
-                  : theme.colors.onSurfaceVariant,
+                  : restingOuterTextColor,
               },
             ]}
           >
@@ -332,7 +339,7 @@ export function TextField({
                   fontFamily: theme.typography.bodySmall.fontFamily,
                   fontSize: theme.typography.bodySmall.fontSize,
                   lineHeight: theme.typography.bodySmall.lineHeight,
-                  color: theme.colors.onSurfaceVariant,
+                  color: restingOuterTextColor,
                 },
               ]}
             >
