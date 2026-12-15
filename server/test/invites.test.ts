@@ -205,10 +205,12 @@ describe('Phase 14 Invites Server Integration Tests (FR-TEAM-02, FR-PERM-01/02, 
         role: job.data.role,
       });
       expect(rendered.link).toBe(`https://api.rota.test/l/invite?token=${encodeURIComponent(job.data.token)}`);
-      expect(rendered.text).toContain(rendered.link);
+      expect(rendered.text).toContain(job.data.token);
+      expect(rendered.text).not.toContain(rendered.link);
       expect(rendered.text).toContain('Cedar Grill');
       expect(rendered.text).toContain(owner.email);
       expect(rendered.html).toContain('Accept Invite');
+      expect(rendered.html).toContain(`href="${rendered.link}"`);
     });
   });
 

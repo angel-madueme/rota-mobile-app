@@ -166,11 +166,11 @@ describe('Email Service Tests (Phase 2)', () => {
       expect(rendered.html).toContain('Plus Jakarta Sans');
     });
 
-    it('renders pill-shaped (border-radius: 9999px) CTA buttons across all email templates while keeping non-invite fallback text unchanged', () => {
+    it('renders pill-shaped (border-radius: 9999px) CTA buttons across all email templates, shows the plain invite code fallback in TEAM_INVITE, and keeps other templates unchanged', () => {
       const inviteExpectedTextFallback =
-        'If the button above does not work, copy the link below. Paste it into the "Paste invite link" box in the Rota app, or into your phone\'s browser:';
+        'If the button above does not work, copy the code below and paste it into the "Paste invite code" box in the Rota app.';
       const inviteExpectedHtmlFallback =
-        "If the button above does not work, copy the link below. Paste it into the &quot;Paste invite link&quot; box in the Rota app, or into your phone's browser:";
+        'If the button above does not work, copy the code below and paste it into the &quot;Paste invite code&quot; box in the Rota app.';
       const defaultHtmlFallback =
         "If the button above does not work, copy and paste this link into your phone's browser:";
 
@@ -194,9 +194,26 @@ describe('Email Service Tests (Phase 2)', () => {
       });
       expect(inviteRendered.html).toContain('border-radius: 9999px;');
       expect(inviteRendered.html).toContain('Accept Invite');
+      expect(inviteRendered.html).toContain(`href="${inviteRendered.link}"`);
       expect(inviteRendered.html).toContain(inviteExpectedHtmlFallback);
-      expect(inviteRendered.html).toContain(`${baseUrl}/l/invite?token=${testToken}`);
-      expect(inviteRendered.text).toContain(`${inviteExpectedTextFallback}\n${inviteRendered.link}`);
+      expect(inviteRendered.html).toContain(`>${testToken}<`);
+      expect(inviteRendered.html).toContain('background-color: #F2F3FA; border: 1px solid #E2E8F0; border-radius: 12px; text-align: left;');
+      expect(inviteRendered.html).toContain('user-select: all;');
+      expect(inviteRendered.html).toContain('word-break: break-all;');
+
+      // Ensure code is not wrapped in an anchor, no printed fallback link or old wording remains, and no icon/image appears
+      const anchorCount = (inviteRendered.html.match(/<a\b/g) ?? []).length;
+      expect(anchorCount).toBe(1);
+      expect(inviteRendered.html).not.toContain(`>${inviteRendered.link}<`);
+      expect(inviteRendered.html).not.toContain('<img');
+      expect(inviteRendered.html).not.toContain('<svg');
+      expect(inviteRendered.html).not.toContain("phone's browser");
+      expect(inviteRendered.html).not.toContain('Paste invite link');
+
+      expect(inviteRendered.text).toContain(`\n\n${inviteExpectedTextFallback}\n\n${testToken}\n\n`);
+      expect(inviteRendered.text).not.toContain(inviteRendered.link);
+      expect(inviteRendered.text).not.toContain("phone's browser");
+      expect(inviteRendered.text).not.toContain('Paste invite link');
     });
 
     it('safely encodes tokens with special characters in link', () => {
