@@ -361,7 +361,7 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
     });
   });
 
-  describe('3. Your invites screen (/invites) and paste link parsing', () => {
+  describe('3. Your invites screen (/invites) and paste invite code parsing', () => {
     it('parses https links, rota:// links, and raw invite tokens cleanly', () => {
       expect(parseInviteLinkInput('https://api.rota.app/l/invite?token=abc_DEF-123')).toEqual({
         status: 'valid',
@@ -526,7 +526,7 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
       expect(mockRouter.replace).toHaveBeenCalledWith('/home');
     });
 
-    it('handles paste invite link Continue and refreshes on 404/410 accept failures', async () => {
+    it('handles paste invite code Continue (empty, invalid, raw code, wrapped/redirect links) and refreshes on 404/410 accept failures', async () => {
       const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValue([
         { id: 'inv_old', teamName: 'Old Cafe', role: 'STAFF' },
       ]);
@@ -567,10 +567,10 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
       expect(pasteCardStyle.gap).toBe(20);
       expect(pasteCardStyle.backgroundColor).toBe(lightColors.cardSurface);
       expect(pasteCardStyle.borderColor).toBe(lightColors.outlineVariant);
-      expect(collectText(pasteCard)).toContain('Paste invite link');
+      expect(collectText(pasteCard)).toContain('Paste invite code');
 
       // Confirm no divider sibling or top-border divider sits above paste-invite-card,
-      // and verify the order inside the card: Paste invite link label/input then Continue button.
+      // and verify the order inside the card: Paste invite code label/input then Continue button.
       const cardHost = pasteCard.children[0] as renderer.ReactTestInstance;
       const scrollContentChildren = (pasteCard.parent?.children ?? []).filter(
         (child): child is renderer.ReactTestInstance => typeof child !== 'string',
@@ -584,18 +584,49 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
       const cardItems = cardHost.children.filter(
         (child): child is renderer.ReactTestInstance => typeof child !== 'string',
       );
-      expect(cardItems[0].findAllByProps({ testID: 'paste-invite-link-input' }).length).toBeGreaterThan(0);
+      expect(cardItems[0].findAllByProps({ testID: 'paste-invite-code-input' }).length).toBeGreaterThan(0);
       expect(cardItems[1].props.testID).toBe('paste-invite-continue-button');
 
-      const input = activeComponent!.root.findByProps({ testID: 'paste-invite-link-input' });
+      const input = activeComponent!.root.findByProps({ testID: 'paste-invite-code-input' });
       expect(input.props.onGradient).toBeUndefined();
       const continueBtn = activeComponent!.root.findByProps({ testID: 'paste-invite-continue-button' });
       expect(continueBtn.props.variant).toBe('tonal');
       expect(continueBtn.props.size).toBe('sheet');
       expect(continueBtn.props.fullWidth).toBe(true);
 
+      // Empty submission shows empty-code error
       await act(async () => {
-        input.props.onChangeText('https://api.rota.app/l/invite?token=pasted_tok_123');
+        await activeComponent!.root.findByProps({ testID: 'paste-invite-continue-button' }).props.onPress();
+      });
+      expect(collectText(pasteCard)).toContain('Paste an invite code to continue.');
+
+      // Invalid submission shows invalid-code error, then typing clears it
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'paste-invite-code-input' }).props.onChangeText('not a valid code');
+      });
+      await act(async () => {
+        await activeComponent!.root.findByProps({ testID: 'paste-invite-continue-button' }).props.onPress();
+      });
+      expect(collectText(pasteCard)).toContain('Enter a valid invite code.');
+
+      // Raw invite code first-class path
+      const rawCode = 'raw_invite_code_ABC-123';
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'paste-invite-code-input' }).props.onChangeText(rawCode);
+      });
+      expect(collectText(pasteCard)).not.toContain('Enter a valid invite code.');
+      await act(async () => {
+        await activeComponent!.root.findByProps({ testID: 'paste-invite-continue-button' }).props.onPress();
+      });
+      expect(usePendingInviteStore.getState().token).toBe(rawCode);
+      expect(mockRouter.push).toHaveBeenCalledWith('/invite');
+
+      // Tolerant HTTPS link and real-world email pastes (Gmail wrapped line breaks + Google redirect)
+      mockRouter.push.mockClear();
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'paste-invite-code-input' }).props.onChangeText(
+          'https://api.rota.app/l/invite?token=pasted_tok_123',
+        );
       });
       await act(async () => {
         await activeComponent!.root.findByProps({ testID: 'paste-invite-continue-button' }).props.onPress();
@@ -604,13 +635,12 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
       expect(usePendingInviteStore.getState().token).toBe('pasted_tok_123');
       expect(mockRouter.push).toHaveBeenCalledWith('/invite');
 
-      // Real-world email pastes on YourInvitesScreen (Gmail wrapped line breaks + Google redirect)
       mockRouter.push.mockClear();
       const emailToken = 'lPB081qO_hBhWsMaKkoPa8fCtTgbJmUj5Sukx-cM7o0';
       const gmailWrapped =
         'https://rota-api-g0ec.onrender.com/l/in\r\n vite?token=lPB081qO_hBhWsMaKkoPa\r\n 8fCtTgbJmUj5Sukx-cM7o0.';
       await act(async () => {
-        activeComponent!.root.findByProps({ testID: 'paste-invite-link-input' }).props.onChangeText(gmailWrapped);
+        activeComponent!.root.findByProps({ testID: 'paste-invite-code-input' }).props.onChangeText(gmailWrapped);
       });
       await act(async () => {
         await activeComponent!.root.findByProps({ testID: 'paste-invite-continue-button' }).props.onPress();
@@ -621,7 +651,7 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
       mockRouter.push.mockClear();
       const googleRedirect = `https://www.google.com/url?q=${encodeURIComponent(`https://rota-api-g0ec.onrender.com/l/invite?token=${emailToken}`)}&sa=D`;
       await act(async () => {
-        activeComponent!.root.findByProps({ testID: 'paste-invite-link-input' }).props.onChangeText(googleRedirect);
+        activeComponent!.root.findByProps({ testID: 'paste-invite-code-input' }).props.onChangeText(googleRedirect);
       });
       await act(async () => {
         await activeComponent!.root.findByProps({ testID: 'paste-invite-continue-button' }).props.onPress();

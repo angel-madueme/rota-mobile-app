@@ -205,4 +205,56 @@ describe('deepLinkParams (parseTokenParam & isValidTokenFormat)', () => {
       expect(parseInviteLinkInput('not a valid link').status).toBe('invalid');
     });
   });
+
+  describe('6. Simulated phone runtime (broken URL and URLSearchParams)', () => {
+    const emailToken = 'lPB081qO_hBhWsMaKkoPa8fCtTgbJmUj5Sukx-cM7o0';
+    const emailUrl = `https://rota-api-g0ec.onrender.com/l/invite?token=${emailToken}`;
+    const gmailWrapped =
+      'https://rota-api-g0ec.onrender.com/l/in\r\n vite?token=lPB081qO_hBhWsMaKkoPa\r\n 8fCtTgbJmUj5Sukx-cM7o0';
+    const googleRedirect = `https://www.google.com/url?q=${encodeURIComponent(emailUrl)}&source=gmail`;
+    const deepLink = `rota://invite?token=${emailToken}`;
+
+    it('parses all invite shapes when global URL and URLSearchParams throw', () => {
+      const originalURL = globalThis.URL;
+      const originalURLSearchParams = globalThis.URLSearchParams;
+      (globalThis as unknown as { URL: unknown }).URL = function ThrowingURL() {
+        throw new TypeError('URL is not supported');
+      };
+      (globalThis as unknown as { URLSearchParams: unknown }).URLSearchParams =
+        function ThrowingURLSearchParams() {
+          throw new TypeError('URLSearchParams is not implemented');
+        };
+
+      try {
+        expect(parseInviteLinkInput(emailUrl)).toEqual({ status: 'valid', token: emailToken });
+        expect(parseInviteLinkInput(gmailWrapped)).toEqual({ status: 'valid', token: emailToken });
+        expect(parseInviteLinkInput(googleRedirect)).toEqual({ status: 'valid', token: emailToken });
+        expect(parseInviteLinkInput(deepLink)).toEqual({ status: 'valid', token: emailToken });
+        expect(parseInviteLinkInput(emailToken)).toEqual({ status: 'valid', token: emailToken });
+      } finally {
+        globalThis.URL = originalURL;
+        globalThis.URLSearchParams = originalURLSearchParams;
+      }
+    });
+
+    it('parses all invite shapes when global URL returns undefined searchParams', () => {
+      const originalURL = globalThis.URL;
+      const originalURLSearchParams = globalThis.URLSearchParams;
+      (globalThis as unknown as { URL: unknown }).URL = function PartialURL() {
+        return { searchParams: undefined };
+      };
+      (globalThis as unknown as { URLSearchParams: unknown }).URLSearchParams = undefined;
+
+      try {
+        expect(parseInviteLinkInput(emailUrl)).toEqual({ status: 'valid', token: emailToken });
+        expect(parseInviteLinkInput(gmailWrapped)).toEqual({ status: 'valid', token: emailToken });
+        expect(parseInviteLinkInput(googleRedirect)).toEqual({ status: 'valid', token: emailToken });
+        expect(parseInviteLinkInput(deepLink)).toEqual({ status: 'valid', token: emailToken });
+        expect(parseInviteLinkInput(emailToken)).toEqual({ status: 'valid', token: emailToken });
+      } finally {
+        globalThis.URL = originalURL;
+        globalThis.URLSearchParams = originalURLSearchParams;
+      }
+    });
+  });
 });
