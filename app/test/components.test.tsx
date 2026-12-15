@@ -23,7 +23,7 @@ import {
   KeyboardAwareScreen,
 } from '../src/components';
 import { ThemeProvider, componentTokens, shape } from '../src/theme';
-import { lightColors } from '../src/theme/colors';
+import { lightColors, darkColors } from '../src/theme/colors';
 import { SheetActions } from '../src/components/overlays/SheetActions';
 
 describe('Base Components Render Tests', () => {
@@ -399,6 +399,52 @@ describe('Base Components Render Tests', () => {
       const counter = texts.find((t) => t.props.children?.join?.('') === '5/100');
       expect(counter).toBeDefined();
     });
+
+    it('uses onPrimaryContainer for outer text only when onGradient is enabled', async () => {
+      let defaultComp: renderer.ReactTestRenderer | undefined;
+      let gradComp: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        defaultComp = renderer.create(
+          <ThemeProvider>
+            <TextField
+              label="Team name"
+              supportingText="2 to 60 characters"
+              maxLength={60}
+              showCounter
+            />
+          </ThemeProvider>
+        );
+        gradComp = renderer.create(
+          <ThemeProvider>
+            <TextField
+              label="Team name"
+              supportingText="2 to 60 characters"
+              maxLength={60}
+              showCounter
+              onGradient
+            />
+          </ThemeProvider>
+        );
+      });
+
+      const defaultTexts = defaultComp!.root.findAllByType(Text);
+      const gradTexts = gradComp!.root.findAllByType(Text);
+      expect(
+        StyleSheet.flatten(defaultTexts[0].props.style).color
+      ).toBe(lightColors.onSurfaceVariant);
+      expect(
+        StyleSheet.flatten(defaultTexts[1].props.style).color
+      ).toBe(lightColors.onSurfaceVariant);
+      expect(
+        StyleSheet.flatten(gradTexts[0].props.style).color
+      ).toBe(lightColors.onPrimaryContainer);
+      expect(
+        StyleSheet.flatten(gradTexts[1].props.style).color
+      ).toBe(lightColors.onPrimaryContainer);
+      expect(
+        StyleSheet.flatten(gradTexts[2].props.style).color
+      ).toBe(lightColors.onPrimaryContainer);
+    });
   });
 
   describe('TopAppBar Component', () => {
@@ -594,6 +640,52 @@ describe('Base Components Render Tests', () => {
         )
       ).toBe(true);
       expect(texts.some((t) => t.props.children === 'Add shift')).toBe(true);
+      const emptyJson = component!.toJSON() as renderer.ReactTestRendererJSON;
+      const actionsRowJson = emptyJson.children![emptyJson.children!.length - 1] as renderer.ReactTestRendererJSON;
+      expect(StyleSheet.flatten(actionsRowJson.props.style).width).toBe('100%');
+    });
+
+    it('uses cardSurface icon circle and onPrimaryContainer description only when onGradient is enabled', async () => {
+      let defaultComp: renderer.ReactTestRenderer | undefined;
+      let gradComp: renderer.ReactTestRenderer | undefined;
+      await act(async () => {
+        defaultComp = renderer.create(
+          <ThemeProvider>
+            <EmptyState testID="es-default" icon="mail" title="No invites yet">
+              Ask your manager to send one.
+            </EmptyState>
+          </ThemeProvider>
+        );
+        gradComp = renderer.create(
+          <ThemeProvider initialMode="dark">
+            <EmptyState testID="es-grad" icon="mail" title="No invites yet" onGradient>
+              Ask your manager to send one.
+            </EmptyState>
+          </ThemeProvider>
+        );
+      });
+
+      const defaultCircle = StyleSheet.flatten(
+        defaultComp!.root.findByProps({ testID: 'es-default-icon-circle' }).props.style
+      );
+      expect(defaultCircle.backgroundColor).toBe(lightColors.surfaceContainerHigh);
+      const defaultDesc = defaultComp!.root
+        .findAllByType(Text)
+        .find((t) => t.props.children === 'Ask your manager to send one.');
+      expect(StyleSheet.flatten(defaultDesc!.props.style).color).toBe(
+        lightColors.onSurfaceVariant
+      );
+
+      const gradCircle = StyleSheet.flatten(
+        gradComp!.root.findByProps({ testID: 'es-grad-icon-circle' }).props.style
+      );
+      expect(gradCircle.backgroundColor).toBe(darkColors.cardSurface);
+      const gradDesc = gradComp!.root
+        .findAllByType(Text)
+        .find((t) => t.props.children === 'Ask your manager to send one.');
+      expect(StyleSheet.flatten(gradDesc!.props.style).color).toBe(
+        darkColors.onPrimaryContainer
+      );
     });
   });
 

@@ -22,6 +22,8 @@ export interface EmptyStateProps {
   actions?: React.ReactNode;
   tone?: 'neutral' | 'primary' | 'error';
   compact?: boolean;
+  /** Opt-in high-contrast styling when rendered directly over GradientBackground wash */
+  onGradient?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -33,6 +35,7 @@ export function EmptyState({
   actions,
   tone = 'neutral',
   compact = false,
+  onGradient = false,
   style,
   testID,
 }: EmptyStateProps): React.ReactElement | null {
@@ -41,7 +44,7 @@ export function EmptyState({
   // Tone colors for circle container and icon
   const toneMap = {
     neutral: {
-      bg: theme.colors.surfaceContainerHigh,
+      bg: onGradient ? theme.colors.cardSurface : theme.colors.surfaceContainerHigh,
       fg: theme.colors.onSurfaceVariant,
     },
     primary: {
@@ -76,6 +79,7 @@ export function EmptyState({
     >
       {/* Tonal circle icon */}
       <View
+        testID={testID ? `${testID}-icon-circle` : undefined}
         style={[
           styles.circle,
           {
@@ -113,7 +117,9 @@ export function EmptyState({
               fontFamily: theme.typography.bodyMedium.fontFamily,
               fontSize: theme.typography.bodyMedium.fontSize,
               lineHeight: theme.typography.bodyMedium.lineHeight,
-              color: theme.colors.onSurfaceVariant,
+              color: onGradient
+                ? theme.colors.onPrimaryContainer
+                : theme.colors.onSurfaceVariant,
             },
           ]}
         >
@@ -147,6 +153,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   actionsRow: {
+    width: '100%',
     flexDirection: 'row',
     gap: 8,
     marginTop: 8,

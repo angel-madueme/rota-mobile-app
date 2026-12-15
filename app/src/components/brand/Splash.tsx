@@ -6,9 +6,9 @@
 
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import { useTheme } from '../../theme';
 import { BrandMark } from './BrandMark';
 import { Alert } from '../feedback/Alert';
+import { GradientBackground } from '../layout/GradientBackground';
 import { useServerWakeNotice } from '../../lib/useServerWakeNotice';
 
 export interface SplashProps {
@@ -18,17 +18,10 @@ export interface SplashProps {
 }
 
 export function Splash({ isWaking = false, testID = 'splash-screen' }: SplashProps): React.ReactElement {
-  const { theme } = useTheme();
   const wakingServer = useServerWakeNotice(isWaking);
 
   return (
-    <View
-      testID={testID}
-      style={[
-        styles.container,
-        { backgroundColor: theme.colors.background },
-      ]}
-    >
+    <GradientBackground testID={testID} style={styles.container}>
       <View style={styles.brandWrapper}>
         <BrandMark size={72} testID="splash-brand-mark" />
       </View>
@@ -40,7 +33,7 @@ export function Splash({ isWaking = false, testID = 'splash-screen' }: SplashPro
           </Alert>
         </View>
       )}
-    </View>
+    </GradientBackground>
   );
 }
 

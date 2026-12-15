@@ -18,19 +18,39 @@ export interface TeamlessEmptyStateProps {
   testID?: string;
 }
 
+const TEAMLESS_COPY: Record<TeamlessTabSource, { title: string; body: string }> = {
+  team: {
+    title: 'No team yet',
+    body: 'Create a team or join one with an invite.',
+  },
+  schedule: {
+    title: 'No schedule yet',
+    body: 'Once you have a team, your shifts will show up here.',
+  },
+  activity: {
+    title: 'No activity yet',
+    body: 'Once you have a team, updates will show up here.',
+  },
+};
+
 export function TeamlessEmptyState({
   fromTab,
   testID = `${fromTab}-teamless-empty-state`,
 }: TeamlessEmptyStateProps): React.ReactElement {
   const router = useRouter();
   const { theme } = useTheme();
+  const copy = TEAMLESS_COPY[fromTab];
 
   return (
-    <View style={[styles.container, { paddingHorizontal: theme.spacing.screenPadding }]}>
+    <View
+      testID={`${fromTab}-teamless-wrapper`}
+      style={[styles.container, { paddingHorizontal: theme.spacing.screenPadding }]}
+    >
       <EmptyState
         testID={testID}
         icon="users"
-        title="You are not on a team yet"
+        title={copy.title}
+        style={styles.emptyState}
         actions={
           <View style={[styles.actions, { gap: theme.spacing.space12 }]}>
             <Button
@@ -54,7 +74,7 @@ export function TeamlessEmptyState({
           </View>
         }
       >
-        Create a team or join one with an invite.
+        {copy.body}
       </EmptyState>
     </View>
   );
@@ -64,6 +84,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     justifyContent: 'center',
+  },
+  emptyState: {
+    paddingHorizontal: 0,
   },
   actions: {
     width: '100%',

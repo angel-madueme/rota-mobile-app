@@ -891,7 +891,7 @@ The design system (Angel's, in `docs/design-system/`) defines every color, type 
 |---|---|
 | Auth | Welcome, sign up, log in, magic link sent, magic link landing, forgot password, reset password |
 | Onboarding | First-run choice (`Welcome to Rota`), Your invites (pending list and paste link), Create team, choose plan and pay (checkout and result), accept invite |
-| Teamless home | Schedule, Team, and Activity tabs empty state (`You are not on a team yet` with Create a team and Join a team); Settings works normally |
+| Teamless home | Schedule, Team, and Activity tabs empty state (`No team yet` on Team, `No schedule yet` on Schedule, `No activity yet` on Activity, with Create a team and Join a team); Settings works normally |
 | Schedule | Week view with day strip, shift detail, create or edit shift (Manager), "My shifts" filter |
 | Swaps | Request swap (choose colleague), my requests, pending approvals (Manager) |
 | Activity | Feed with infinite scroll and pull to refresh |

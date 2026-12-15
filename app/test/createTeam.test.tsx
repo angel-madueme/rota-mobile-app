@@ -11,14 +11,15 @@
  */
 
 import React from 'react';
-import { StyleSheet, ScrollView, Keyboard } from 'react-native';
+import { StyleSheet, ScrollView, Keyboard, Platform } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { useAuthStore } from '../src/lib/authStore';
 import { usePendingInviteStore } from '../src/lib/pendingInviteStore';
 import { useRemovedNoticeStore } from '../src/lib/removedNoticeStore';
 import { queryClient } from '../src/lib/queryClient';
 import { apiClient, ApiError } from '../src/lib/apiClient';
-import { ThemeProvider } from '../src/theme';
+import { ThemeProvider, lightColors } from '../src/theme';
+import { TopAppBar } from '../src/components/navigation/TopAppBar';
 import {
   CURATED_TIME_ZONES,
   formatFallbackTimeZoneLabel,
@@ -320,14 +321,21 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
         showCbs.forEach((cb) => cb({ endCoordinates: { height: 300 } }));
       });
 
-      const updatedScrollView = activeComponent!.root.findByType(ScrollView);
-      const flatContentStyle = StyleSheet.flatten(updatedScrollView.props.contentContainerStyle);
-      expect(flatContentStyle.paddingBottom).toBeGreaterThanOrEqual(300);
+      const footerView = activeComponent!.root.findByProps({
+        testID: 'create-team-keyboard-screen-footer',
+      });
+      const flatFooterStyle = StyleSheet.flatten(footerView.props.style);
+      expect(flatFooterStyle.paddingBottom).toBeGreaterThanOrEqual(300);
 
       const hideCbs = listeners.keyboardDidHide ?? listeners.keyboardWillHide ?? [];
       await act(async () => {
         hideCbs.forEach((cb) => cb({}));
       });
+
+      const restoredFooterStyle = StyleSheet.flatten(
+        activeComponent!.root.findByProps({ testID: 'create-team-keyboard-screen-footer' }).props.style,
+      );
+      expect(restoredFooterStyle.paddingBottom).toBe(24);
 
       addListenerSpy.mockRestore();
     });
@@ -1184,8 +1192,18 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
     });
   });
 
-  describe('8. Create Team TopAppBar Close Button & Removed Dialog (Phase First-Run)', () => {
-    it('shows TopAppBar with close X returning to /start by default and omits old helper and Sign out button', async () => {
+  describe('8. Create Team Gradient Header, Pinned Footer & Removed Dialog', () => {
+    it('renders GradientBackground without TopAppBar, right circular close X returning to /start, onPrimaryContainer subtitle, and pinned button lifting with keyboard', async () => {
+      const keyboardListeners: Record<string, ((e: { endCoordinates: { height: number } }) => void)[]> = {};
+      const kbSpy = jest.spyOn(Keyboard, 'addListener').mockImplementation(((
+        evt: string,
+        cb: (e: { endCoordinates: { height: number } }) => void,
+      ) => {
+        keyboardListeners[evt] = keyboardListeners[evt] ?? [];
+        keyboardListeners[evt].push(cb);
+        return { remove: jest.fn() } as unknown as ReturnType<typeof Keyboard.addListener>;
+      }) as typeof Keyboard.addListener);
+
       await act(async () => {
         activeComponent = renderer.create(
           <ThemeProvider>
@@ -1194,6 +1212,8 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
         );
       });
 
+      expect(activeComponent!.root.findAllByType(TopAppBar)).toHaveLength(0);
+      expect(activeComponent!.root.findByProps({ testID: 'gradient-background-svg' })).toBeDefined();
       expect(
         activeComponent!.root.findAllByProps({ testID: 'create-team-invite-helper' }),
       ).toHaveLength(0);
@@ -1201,13 +1221,47 @@ describe('Phase 13: Create Team Screen & Post-Auth Routing', () => {
         activeComponent!.root.findAllByProps({ testID: 'create-team-signout-button' }),
       ).toHaveLength(0);
 
+      const subtitleNode = activeComponent!.root.findByProps({ testID: 'create-team-subtitle' });
+      expect(StyleSheet.flatten(subtitleNode.props.style).color).toBe(lightColors.onPrimaryContainer);
+
+      const nameInput = activeComponent!.root.findByProps({ testID: 'create-team-name-input' });
+      const tzSelect = activeComponent!.root.findByProps({ testID: 'create-team-timezone-select' });
+      expect(nameInput.props.onGradient).toBe(true);
+      expect(tzSelect.props.onGradient).toBe(true);
+
+      const footer = activeComponent!.root.findByProps({
+        testID: 'create-team-keyboard-screen-footer',
+      });
+      const submitInFooter = footer.findByProps({ testID: 'create-team-submit-button' });
+      expect(submitInFooter).toBeDefined();
+      expect(StyleSheet.flatten(footer.props.style).paddingBottom).toBe(24);
+
+      const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+      await act(async () => {
+        for (const cb of keyboardListeners[showEvt] ?? []) {
+          cb({ endCoordinates: { height: 280 } });
+        }
+      });
+      expect(StyleSheet.flatten(footer.props.style).paddingBottom).toBe(296);
+
       const closeBtn = activeComponent!.root.findByProps({
         testID: 'create-team-close-button',
       });
+      expect(closeBtn.props.accessibilityLabel).toBe('Close');
+      const closeRowStyle = StyleSheet.flatten(closeBtn.parent?.props.style);
+      expect(closeRowStyle.flexDirection).toBe('row');
+      expect(closeRowStyle.justifyContent).toBe('flex-end');
+      const closeBtnStyle = StyleSheet.flatten(closeBtn.props.style({ pressed: false }));
+      expect(closeBtnStyle.width).toBe(48);
+      expect(closeBtnStyle.height).toBe(48);
+      expect(closeBtnStyle.backgroundColor).toBe(lightColors.cardSurface);
+      expect(closeBtnStyle.borderColor).toBe(lightColors.outlineVariant);
+
       await act(async () => {
         closeBtn.props.onPress();
       });
       expect(mockRouter.replace).toHaveBeenCalledWith('/start');
+      kbSpy.mockRestore();
     });
 
     it('renders RemovedFromTeamDialog cleanly alongside the Create team form', async () => {

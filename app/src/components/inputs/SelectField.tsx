@@ -42,6 +42,8 @@ export interface SelectFieldProps {
   searchable?: boolean;
   placeholder?: string;
   containerColor?: string;
+  /** Opt-in high-contrast color (onPrimaryContainer) for text outside the input box over GradientBackground */
+  onGradient?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -88,6 +90,7 @@ export function SelectField({
   searchable = false,
   placeholder,
   containerColor,
+  onGradient = false,
   style,
   testID,
 }: SelectFieldProps): React.ReactElement | null {
@@ -253,6 +256,7 @@ export function SelectField({
           trailingIcon={open ? 'arrow_drop_up' : 'arrow_drop_down'}
           onTrailingClick={handleToggle}
           trailingLabel={open ? 'Close options' : 'Show options'}
+          onGradient={onGradient}
         />
 
         {/* Touch interceptor for non-searchable mode so clicking anywhere on the field opens dropdown */}

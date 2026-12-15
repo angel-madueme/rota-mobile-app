@@ -135,7 +135,7 @@ describe('Phase 10b-6: Splash and Onboarding', () => {
       expect(textStyle.fontWeight).toBe('700');
     });
 
-    it('renders Splash component centering BrandMark on app background', async () => {
+    it('renders Splash component centering BrandMark on GradientBackground', async () => {
       await act(async () => {
         activeComponent = renderer.create(
           <TestWrapper>
@@ -147,7 +147,8 @@ describe('Phase 10b-6: Splash and Onboarding', () => {
       const splashInstance = activeComponent!.root.findByProps({ testID: 'test-splash' });
       const splashView = splashInstance.findByType(View);
       const flatStyle = StyleSheet.flatten(splashView.props.style);
-      expect(flatStyle.backgroundColor).toBe(lightTheme.colors.background);
+      expect(flatStyle.backgroundColor).toBe(lightTheme.colors.entryWashEnd);
+      expect(activeComponent!.root.findByProps({ testID: 'gradient-background-svg' })).toBeDefined();
 
       const brand = activeComponent!.root.findByProps({ testID: 'splash-brand-mark' });
       expect(brand).toBeDefined();

@@ -9,7 +9,8 @@ import { BackHandler, RefreshControl, StyleSheet, Text, View } from 'react-nativ
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useTheme } from '../theme';
 import { KeyboardAwareScreen } from '../components/core/KeyboardAwareScreen';
-import { TopAppBar } from '../components/navigation/TopAppBar';
+import { GradientBackground } from '../components/layout/GradientBackground';
+import { FirstRunHeader } from '../components/rota/people/FirstRunHeader';
 import { Button } from '../components/actions/Button';
 import { TextField } from '../components/inputs/TextField';
 import { Alert } from '../components/feedback/Alert';
@@ -195,20 +196,11 @@ export default function YourInvitesScreen(): React.ReactElement {
   const showLoadError = invitesQuery.isError && !invitesQuery.data;
 
   return (
-    <View style={styles.root}>
+    <GradientBackground testID="your-invites-screen">
       <KeyboardAwareScreen
-        testID="your-invites-screen"
+        testID="your-invites-keyboard-screen"
+        style={styles.transparentScreen}
         baseBottomPadding={theme.spacing.space32}
-        topAppBar={
-          <TopAppBar
-            testID="your-invites-top-bar"
-            title="Your invites"
-            navIcon="arrow_back"
-            navLabel="Back"
-            navTestID="your-invites-back-button"
-            onNav={acceptingInviteId ? undefined : handleBack}
-          />
-        }
         scrollViewProps={{
           refreshControl: (
             <RefreshControl
@@ -225,11 +217,20 @@ export default function YourInvitesScreen(): React.ReactElement {
           styles.content,
           {
             paddingHorizontal: theme.spacing.screenPadding,
-            paddingTop: theme.spacing.space16,
             gap: theme.spacing.sectionGap,
           },
         ]}
       >
+        <FirstRunHeader
+          title="Your invites"
+          subtitle="Accept an invite to join a team."
+          onClose={handleBack}
+          closeDisabled={Boolean(acceptingInviteId)}
+          closeTestID="your-invites-close-button"
+          titleTestID="your-invites-title"
+          subtitleTestID="your-invites-subtitle"
+        />
+
         {actionError ? (
           <Alert
             testID="your-invites-action-error"
@@ -249,6 +250,7 @@ export default function YourInvitesScreen(): React.ReactElement {
           <EmptyState
             testID="your-invites-error"
             compact
+            onGradient
             tone="error"
             icon="error"
             title="Could not load invites"
@@ -270,6 +272,7 @@ export default function YourInvitesScreen(): React.ReactElement {
           <EmptyState
             testID="your-invites-empty"
             compact
+            onGradient
             icon="mail"
             title="No invites yet"
           >
@@ -333,11 +336,14 @@ export default function YourInvitesScreen(): React.ReactElement {
         )}
 
         <View
+          testID="paste-invite-card"
           style={[
-            styles.pasteSection,
+            styles.pasteCard,
             {
-              borderTopColor: theme.colors.outlineVariant,
-              paddingTop: theme.spacing.sectionGap,
+              backgroundColor: theme.colors.cardSurface,
+              borderColor: theme.colors.outlineVariant,
+              borderRadius: theme.components.cardRadius,
+              padding: theme.spacing.cardPadding,
               gap: theme.spacing.space12,
             },
           ]}
@@ -358,8 +364,8 @@ export default function YourInvitesScreen(): React.ReactElement {
 
           <Button
             testID="paste-invite-continue-button"
-            variant="outlined"
-            size="large"
+            variant="tonal"
+            size="sheet"
             fullWidth
             disabled={Boolean(acceptingInviteId)}
             onPress={() => {
@@ -377,13 +383,13 @@ export default function YourInvitesScreen(): React.ReactElement {
         message={snackbarMessage ?? ''}
         onClose={() => setSnackbarMessage(null)}
       />
-    </View>
+    </GradientBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
+  transparentScreen: {
+    backgroundColor: 'transparent',
   },
   content: {
     flexGrow: 1,
@@ -402,7 +408,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 8,
   },
-  pasteSection: {
-    borderTopWidth: 1,
+  pasteCard: {
+    borderWidth: 1,
   },
 });

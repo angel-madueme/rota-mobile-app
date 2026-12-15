@@ -17,6 +17,7 @@ import { queryClient } from '../src/lib/queryClient';
 import { parseInviteLinkInput } from '../src/lib/deepLinkParams';
 import { ME_QUERY_KEY, teamQueryKeys, type MeData } from '../src/lib/teams';
 import { GradientBackground } from '../src/components/layout/GradientBackground';
+import { TopAppBar } from '../src/components/navigation/TopAppBar';
 import { RemovedFromTeamDialog } from '../src/components/rota/people/RemovedFromTeamDialog';
 import FirstRunChoiceScreen from '../src/app/start';
 import YourInvitesScreen from '../src/app/invites';
@@ -380,7 +381,7 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
       expect(parseInviteLinkInput('   ')).toEqual({ status: 'empty' });
     });
 
-    it('renders empty state, accepts pending invite with double-tap guard, clears skip, and handles back arrow', async () => {
+    it('renders empty state, accepts pending invite with double-tap guard, clears skip, and handles right close X', async () => {
       mockSearchParams = { from: 'start' };
       jest.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
         if (url === '/api/v1/invites/pending') return [];
@@ -389,15 +390,66 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
 
       await renderNode(<YourInvitesScreen />);
 
+      expect(activeComponent!.root.findAllByType(TopAppBar)).toHaveLength(0);
+      expect(activeComponent!.root.findByProps({ testID: 'gradient-background-svg' })).toBeDefined();
+
       const emptyText = collectText(activeComponent!.toJSON());
       expect(emptyText).toContain('Your invites');
+      expect(emptyText).toContain('Accept an invite to join a team.');
       expect(emptyText).toContain('No invites yet');
       expect(emptyText).toContain('Invites sent to your email show up here. Ask your manager to send one.');
 
+      const subtitleNode = activeComponent!.root.findByProps({ testID: 'your-invites-subtitle' });
+      expect(StyleSheet.flatten(subtitleNode.props.style).color).toBe(lightColors.onPrimaryContainer);
+
+      const emptyCircleStyle = StyleSheet.flatten(
+        activeComponent!.root.findByProps({ testID: 'your-invites-empty-icon-circle' }).props.style,
+      );
+      expect(emptyCircleStyle.backgroundColor).toBe(lightColors.cardSurface);
+
+      const closeBtn = activeComponent!.root.findByProps({ testID: 'your-invites-close-button' });
+      expect(closeBtn.props.accessibilityLabel).toBe('Close');
+      const closeRowStyle = StyleSheet.flatten(closeBtn.parent?.props.style);
+      expect(closeRowStyle.flexDirection).toBe('row');
+      expect(closeRowStyle.justifyContent).toBe('flex-end');
+      const closeBtnStyle = StyleSheet.flatten(
+        closeBtn.props.style({ pressed: false }),
+      );
+      expect(closeBtnStyle.width).toBe(48);
+      expect(closeBtnStyle.height).toBe(48);
+      expect(closeBtnStyle.backgroundColor).toBe(lightColors.cardSurface);
+      expect(closeBtnStyle.borderColor).toBe(lightColors.outlineVariant);
+
       await act(async () => {
-        activeComponent!.root.findByProps({ testID: 'your-invites-back-button' }).props.onPress();
+        closeBtn.props.onPress();
       });
       expect(mockRouter.replace).toHaveBeenCalledWith('/start');
+
+      // Also verify caller return to /home/team and hardware back on Your invites
+      await act(async () => {
+        activeComponent?.unmount();
+        queryClient.clear();
+        mockRouter.replace.mockClear();
+      });
+      activeComponent = undefined;
+      mockSearchParams = { from: 'team' };
+      let invitesBackCb: (() => boolean) | undefined;
+      const backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_evt, cb) => {
+        invitesBackCb = cb as () => boolean;
+        return { remove: jest.fn() };
+      });
+      await renderNode(<YourInvitesScreen />);
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'your-invites-close-button' }).props.onPress();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home/team');
+      mockRouter.replace.mockClear();
+      await act(async () => {
+        expect(invitesBackCb?.()).toBe(true);
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home/team');
+      backSpy.mockRestore();
+      mockSearchParams = { from: 'start' };
 
       await act(async () => {
         activeComponent?.unmount();
@@ -509,8 +561,36 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
         'This invite link is no longer valid.',
       );
 
+      const pasteCard = activeComponent!.root.findByProps({ testID: 'paste-invite-card' });
+      const pasteCardStyle = StyleSheet.flatten(pasteCard.props.style);
+      expect(pasteCardStyle.backgroundColor).toBe(lightColors.cardSurface);
+      expect(pasteCardStyle.borderColor).toBe(lightColors.outlineVariant);
+      expect(collectText(pasteCard)).toContain('Paste invite link');
+
+      // Confirm no divider sibling or top-border divider sits above paste-invite-card,
+      // and verify the order inside the card: Paste invite link label/input then Continue button.
+      const cardHost = pasteCard.children[0] as renderer.ReactTestInstance;
+      const scrollContentChildren = (pasteCard.parent?.children ?? []).filter(
+        (child): child is renderer.ReactTestInstance => typeof child !== 'string',
+      );
+      const pasteCardIdx = scrollContentChildren.indexOf(pasteCard);
+      expect(pasteCardIdx).toBeGreaterThan(0);
+      const prevSibling = scrollContentChildren[pasteCardIdx - 1];
+      const prevStyle = StyleSheet.flatten(prevSibling.props?.style);
+      expect(prevStyle?.borderTopWidth).toBeUndefined();
+
+      const cardItems = cardHost.children.filter(
+        (child): child is renderer.ReactTestInstance => typeof child !== 'string',
+      );
+      expect(cardItems[0].findAllByProps({ testID: 'paste-invite-link-input' }).length).toBeGreaterThan(0);
+      expect(cardItems[1].props.testID).toBe('paste-invite-continue-button');
+
       const input = activeComponent!.root.findByProps({ testID: 'paste-invite-link-input' });
+      expect(input.props.onGradient).toBeUndefined();
       const continueBtn = activeComponent!.root.findByProps({ testID: 'paste-invite-continue-button' });
+      expect(continueBtn.props.variant).toBe('tonal');
+      expect(continueBtn.props.size).toBe('sheet');
+      expect(continueBtn.props.fullWidth).toBe(true);
 
       await act(async () => {
         input.props.onChangeText('https://api.rota.app/l/invite?token=pasted_tok_123');
@@ -556,10 +636,28 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
       await renderNode(<HomeTabsLayout />);
       expect(activeComponent!.root.findByProps({ testID: 'home-tab-bar' })).toBeDefined();
 
-      for (const { ScreenComp, tabKey, testID } of [
-        { ScreenComp: ScheduleScreen, tabKey: 'schedule', testID: 'schedule-teamless-empty-state' },
-        { ScreenComp: TeamScreen, tabKey: 'team', testID: 'team-teamless-empty-state' },
-        { ScreenComp: ActivityScreen, tabKey: 'activity', testID: 'activity-teamless-empty-state' },
+      for (const { ScreenComp, tabKey, testID, expectedTitle, expectedLine } of [
+        {
+          ScreenComp: ScheduleScreen,
+          tabKey: 'schedule',
+          testID: 'schedule-teamless-empty-state',
+          expectedTitle: 'No schedule yet',
+          expectedLine: 'Once you have a team, your shifts will show up here.',
+        },
+        {
+          ScreenComp: TeamScreen,
+          tabKey: 'team',
+          testID: 'team-teamless-empty-state',
+          expectedTitle: 'No team yet',
+          expectedLine: 'Create a team or join one with an invite.',
+        },
+        {
+          ScreenComp: ActivityScreen,
+          tabKey: 'activity',
+          testID: 'activity-teamless-empty-state',
+          expectedTitle: 'No activity yet',
+          expectedLine: 'Once you have a team, updates will show up here.',
+        },
       ]) {
         await act(async () => {
           activeComponent?.unmount();
@@ -568,15 +666,21 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
         mockRouter.push.mockClear();
 
         await renderNode(<ScreenComp />);
+        const wrapper = activeComponent!.root.findByProps({ testID: `${tabKey}-teamless-wrapper` });
+        expect(StyleSheet.flatten(wrapper.props.style).paddingHorizontal).toBe(16);
+
         const empty = activeComponent!.root.findByProps({ testID });
+        expect(StyleSheet.flatten(empty.props.style).paddingHorizontal).toBe(0);
         const emptyText = collectText(empty);
-        expect(emptyText).toContain('You are not on a team yet');
-        expect(emptyText).toContain('Create a team or join one with an invite.');
+        expect(emptyText).toContain(expectedTitle);
+        expect(emptyText).toContain(expectedLine);
 
         const createBtn = activeComponent!.root.findByProps({ testID: `${tabKey}-teamless-create-button` });
         const joinBtn = activeComponent!.root.findByProps({ testID: `${tabKey}-teamless-join-button` });
         expect(createBtn.props.size).toBe('large');
+        expect(createBtn.props.fullWidth).toBe(true);
         expect(joinBtn.props.size).toBe('large');
+        expect(joinBtn.props.fullWidth).toBe(true);
 
         await act(async () => {
           createBtn.props.onPress();

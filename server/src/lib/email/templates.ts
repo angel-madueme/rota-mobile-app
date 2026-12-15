@@ -122,12 +122,22 @@ export function renderEmailTemplate(
   const safeReasonText = escapeHtml(reasonText);
   const safeLink = escapeHtml(link);
 
+  const fallbackTextLine =
+    type === 'TEAM_INVITE'
+      ? "If the button above does not work, copy the link below. Paste it into the Paste invite link box in Rota, or into your phone's browser:"
+      : 'Open this link on your phone:';
+
+  const fallbackHtmlLine =
+    type === 'TEAM_INVITE'
+      ? "If the button above does not work, copy the link below. Paste it into the Paste invite link box in Rota, or into your phone's browser:"
+      : "If the button above does not work, copy and paste this link into your phone's browser:";
+
   const text = [
     `Rota: ${headline}`,
     '',
     bodyText,
     '',
-    `Open this link on your phone:`,
+    fallbackTextLine,
     link,
     '',
     reasonText,
@@ -154,12 +164,12 @@ export function renderEmailTemplate(
                 ${safeBodyText}
               </p>
               <div style="margin: 28px 0;">
-                <a href="${safeLink}" style="display: inline-block; background-color: #0EACCC; color: #FFFFFF; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-size: 15px; font-weight: 600; text-align: center;">
+                <a href="${safeLink}" style="display: inline-block; background-color: #0EACCC; color: #FFFFFF; padding: 12px 24px; border-radius: 9999px; text-decoration: none; font-size: 15px; font-weight: 600; text-align: center;">
                   ${safeButtonLabel}
                 </a>
               </div>
               <p style="margin: 24px 0 8px; font-size: 13px; color: #64748B;">
-                If the button above does not work, copy and paste this link into your phone's browser:
+                ${fallbackHtmlLine}
               </p>
               <p style="margin: 0 0 24px; font-size: 13px; word-break: break-all; color: #0EACCC;">
                 <a href="${safeLink}" style="color: #0EACCC; text-decoration: underline;">
