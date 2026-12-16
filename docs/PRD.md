@@ -730,7 +730,7 @@ All routes live under `/api/v1`. All responses use the envelope `{ data }` or `{
 | Webhooks | `POST /webhooks/flutterwave` | provider | Signature verified |
 | Links | `GET /l/invite`, `GET /l/magic`, `GET /l/reset`, `GET /l/pay-return` | none | HTML landing pages that open the app (`/l/magic` handles both magic link and email verification, decision record 0002) |
 
-Standard error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `TOKEN_REUSED` (401), `FORBIDDEN` (403), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `SWAP_NOT_ACCEPTED` (409, the target has not accepted yet), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500, or 503 when a fail-closed rate limiter loses Redis).
+Standard error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `TOKEN_REUSED` (401), `FORBIDDEN` (403), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `SWAP_NOT_ACCEPTED` (409, the target has not accepted yet), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `PLAN_NO_EXTRA_SEATS` (409, Starter plan cannot add extra seats), `SEATS_EXCEED_TARGET` (409, current and invited seats exceed target plan limit), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500, or 503 when a fail-closed rate limiter loses Redis).
 
 ---
 
