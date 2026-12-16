@@ -1,4 +1,5 @@
 import { resolveMemberLabel } from './memberLabel';
+import { DEFAULT_FALLBACK_TIME_ZONE, formatActivityShiftWhen } from './shiftTime';
 
 export interface ActivityEvent {
   id: string;
@@ -21,6 +22,7 @@ function text(value: unknown, fallback: string): string {
 export function describeActivity(
   event: ActivityEvent,
   rosterEmails?: ReadonlyMap<string, string>,
+  teamTimeZone: string = DEFAULT_FALLBACK_TIME_ZONE,
 ): { sentence: string; actor: string } {
   const p = record(event.payload);
   const person = (value: unknown): string => {
@@ -33,8 +35,12 @@ export function describeActivity(
   const actor = person(p.actorEmail);
   const requester = person(p.requesterEmail);
   const target = person(p.targetEmail);
+  const owner = person(p.ownerEmail ?? p.actorEmail);
+  const offerer = person(p.offererEmail);
   const title = text(p.title, 'the shift');
   const swapTitle = text(p.shiftTitle, 'the shift');
+  const coverWhen = formatActivityShiftWhen(p.shiftStartsAt, p.shiftEndsAt, teamTimeZone)
+    ?? 'the scheduled time';
   const generic = 'Something changed in your team.';
   let sentence: string;
   switch (event.type) {
@@ -80,8 +86,47 @@ export function describeActivity(
         default: sentence = generic;
       }
       break;
+    case 'COVER_REQUESTED':
+      sentence = `${owner} asked for cover on ${swapTitle}, ${coverWhen}.`;
+      break;
+    case 'COVER_OFFERED':
+      sentence = `${offerer} offered to cover ${swapTitle}, ${coverWhen}.`;
+      break;
+    case 'COVER_APPROVED':
+      sentence = `${actor} approved ${offerer} to cover ${swapTitle}, ${coverWhen}.`;
+      break;
+    case 'COVER_DECLINED':
+      sentence = `${actor} declined the offer to cover ${swapTitle}, ${coverWhen}.`;
+      break;
+    case 'COVER_CANCELLED':
+      switch (p.cause) {
+        case 'REQUESTER':
+          sentence = `${owner} cancelled the cover request for ${swapTitle}, ${coverWhen}.`;
+          break;
+        case 'OFFERER':
+          sentence = `${offerer} withdrew the offer to cover ${swapTitle}, ${coverWhen}.`;
+          break;
+        case 'SHIFT_CHANGED':
+          sentence = `The cover request for ${swapTitle}, ${coverWhen} ended because the shift changed.`;
+          break;
+        case 'SHIFT_DELETED':
+          sentence = `The cover request for ${swapTitle}, ${coverWhen} ended because the shift was deleted.`;
+          break;
+        case 'MEMBER_REMOVED':
+          sentence = `The cover request for ${swapTitle}, ${coverWhen} ended because a team member was removed.`;
+          break;
+        default: sentence = generic;
+      }
+      break;
     default: sentence = generic;
   }
-  return { sentence, actor: event.type === 'SWAP_REQUESTED' ? requester
-    : event.type === 'SWAP_ACCEPTED' || event.type === 'SWAP_DECLINED' ? target : actor };
+  const displayActor =
+    event.type === 'SWAP_REQUESTED' ? requester
+      : event.type === 'SWAP_ACCEPTED' || event.type === 'SWAP_DECLINED' ? target
+        : event.type === 'COVER_OFFERED' ? offerer
+          : event.type === 'COVER_REQUESTED' ? owner
+            : event.type === 'COVER_CANCELLED' && p.cause === 'OFFERER' ? offerer
+              : event.type === 'COVER_CANCELLED' && p.cause === 'REQUESTER' ? owner
+                : actor;
+  return { sentence, actor: displayActor };
 }

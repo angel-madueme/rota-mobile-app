@@ -11,7 +11,7 @@ export function ActivityRow({ event, rosterEmails, timeZone }: {
   timeZone: string;
 }): React.ReactElement {
   const { theme } = useTheme();
-  const { sentence, actor } = describeActivity(event, rosterEmails);
+  const { sentence, actor } = describeActivity(event, rosterEmails, timeZone);
   const time = formatActivityOccurredAt(event.occurredAt, timeZone);
   return (
     <View testID={`activity-row-${event.id}`} accessible

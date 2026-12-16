@@ -88,6 +88,13 @@ export function mapSwapMutationError(
       };
     }
 
+    if (err.code === 'SHIFT_HAS_PENDING_COVER') {
+      return {
+        kind: 'conflict',
+        message: 'This shift is waiting for cover. Cancel the cover request first.',
+      };
+    }
+
     if (err.code === 'REQUEST_IN_PROGRESS' || err.status === 409) {
       return {
         kind: 'conflict',
