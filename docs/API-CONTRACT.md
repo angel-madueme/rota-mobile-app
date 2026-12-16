@@ -1158,6 +1158,8 @@ Lists all team shifts overlapping the requested half-open UTC range `[from, to)`
         "startsAt": "2026-12-10T09:00:00.000Z",
         "endsAt": "2026-12-10T17:00:00.000Z",
         "assigneeUserId": "usr_xyz789",
+        "needsCover": false,
+        "pendingCoverOffer": null,
         "note": "Opening prep",
         "createdBy": "usr_owner123",
         "createdAt": "2026-12-05T14:00:00.000Z",
@@ -1243,7 +1245,7 @@ Partially updates an existing shift under a row lock (`SELECT ... FOR UPDATE`) a
   - `429 RATE_LIMITED`: Exceeded `300/min` per IP or `600/min` per user limit (includes `Retry-After` header).
 
 #### 4. `DELETE /api/v1/teams/:teamId/shifts/:shiftId`
-Hard-deletes an existing shift under `FOR UPDATE`, writes `SHIFT_DELETED` with pre-delete snapshot values in the same shard transaction, and bumps `calver:<teamId>` after commit.
+Hard-deletes an existing shift under `FOR UPDATE`, cascades any `swap_requests` rows, explicitly cancels any `PENDING` `cover_offers` row before delete, writes `SHIFT_DELETED` (plus `SWAP_CANCELLED` and `COVER_CANCELLED` with `cause: "SHIFT_DELETED"` when active requests existed) in `activity_events`, and bumps `calver:<teamId>` after commit.
 - **Minimum Role**: `OWNER` or `MANAGER`.
 - **Request Headers**: `Authorization: Bearer <accessToken>`
 - **Path Parameters**: `teamId` (String), `shiftId` (String).
@@ -1263,6 +1265,14 @@ Hard-deletes an existing shift under `FOR UPDATE`, writes `SHIFT_DELETED` with p
   - `403 FORBIDDEN`: Caller is `STAFF` (`"Insufficient permissions"`). Shift remains untouched.
   - `404 NOT_FOUND`: Team does not exist, caller is not a member, or `:shiftId` does not exist in `:teamId` (another team's `shiftId` returns `404`).
   - `429 RATE_LIMITED`: Exceeded `300/min` per IP or `600/min` per user limit (includes `Retry-After` header).
+
+#### 5. `GET /api/v1/teams/:teamId/shifts/:shiftId`
+Returns one shift from the verified team's shard (`read` client by default, or `write` client while `ryow:<userId>` is active), enriched with `needsCover` and `pendingCoverOffer` (`null` or `{ id, offererUserId, offererEmail, status }`).
+- **Minimum Role**: Any team member (`OWNER`, `MANAGER`, `STAFF`).
+- **Request Headers**: `Authorization: Bearer <accessToken>`
+- **Path Parameters**: `teamId`, `shiftId` (Strings).
+- **Response** (`200 OK`): `{ "data": <ShiftObject> }`.
+- **Errors**: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `404 NOT_FOUND` (non-member or shift not in team), `429 RATE_LIMITED`.
 
 ---
 
@@ -1317,6 +1327,7 @@ Requests a one-shift swap for a future shift currently assigned to the caller (a
   - `401 UNAUTHENTICATED`: Missing, invalid, expired, or revoked bearer token.
   - `403 FORBIDDEN`: Shift is unassigned or caller is not its current assignee.
   - `404 NOT_FOUND`: Team does not exist, caller is not a member, or `shiftId` does not belong to `:teamId`.
+  - `409 SHIFT_HAS_PENDING_COVER`: `"This shift already has an active cover request or pending cover offer"`.
   - `409 SHIFT_OVERLAP`: `"This person already has a shift at that time"`.
   - `429 RATE_LIMITED`: Exceeded `300/min` per IP or `600/min` per user limit (`Retry-After`).
 
@@ -1388,7 +1399,7 @@ Returns the team's activity newest first using keyset pagination on created_at D
 - **Pagination:** Fetches limit + 1, returns limit, and sets nextCursor from the last returned item only if an extra row exists. Empty and final pages have nextCursor null. Newer events inserted after page one do not shift the following page.
 - **Cursor scope:** Carries only timestamp and id with an integrity signature, never a team id or event payload. An intact cursor from another team is valid as a position on the requested team's URL. Membership and team scoping still apply. Secret rotation invalidates existing cursors.
 - **Payloads:** Returns stored JSON unchanged with its email snapshots. Does not look up users or resolve names. Removed people keep the emails stored at event time.
-- **Event types:** SHIFT_CREATED, SHIFT_UPDATED, SHIFT_DELETED, SWAP_REQUESTED, SWAP_ACCEPTED, SWAP_DECLINED, SWAP_APPROVED, SWAP_REJECTED, SWAP_CANCELLED. Nine types in total with the three shift types (decision 0053).
+- **Event types:** SHIFT_CREATED, SHIFT_UPDATED, SHIFT_DELETED, SWAP_REQUESTED, SWAP_ACCEPTED, SWAP_DECLINED, SWAP_APPROVED, SWAP_REJECTED, SWAP_CANCELLED, COVER_REQUESTED, COVER_OFFERED, COVER_APPROVED, COVER_DECLINED, COVER_CANCELLED. Fourteen types in total (decisions 0053, 0058). Cover events carry `{ offerId?, shiftId, shiftTitle, shiftStartsAt, shiftEndsAt, ownerEmail, offererEmail, actorEmail }`, with `cause` (`REQUESTER`, `OFFERER`, `SHIFT_CHANGED`, `SHIFT_DELETED`, or `MEMBER_REMOVED`) on `COVER_CANCELLED`.
 - **Storage and cache:** Reads only the verified team's shard primary in M3, using activity_events_team_id_created_at_id_idx. No feed cache. First-page caching and read routing remain in M6 (Decision 0046).
 - **Success:** 200 OK (the request succeeded), with X-Request-Id and the existing data envelope:
 
@@ -1426,3 +1437,85 @@ An empty response is data containing items as an empty array and nextCursor as n
 - 500 INTERNAL (unexpected server error): Generic message without SQL, stack or stored payload.
 
 Evidence: server/test/activity.test.ts covers pagination, timestamp ties, defaults and bounds, tampering, cross-team positions, membership before events access, role visibility on both shards, stored snapshots, empty feed, rate limits and safe errors. Decision 0050 contains the local seed commands and raw before/after plans.
+
+---
+
+## 13. Milestone 4: Shift Cover (Part A)
+
+### 13.1 Shard Storage, Lock Order, and Rate Limits
+- **Source of truth**: `shifts.cover_requested_at` (`coverRequestedAt`) and `cover_offers` rows reside on the team's shard (`rota_shard_0` / `rota_shard_1`) routed via `team.shardIndex` (`TeamScope`). Partial unique index `cover_offers_shift_id_pending_key` enforces at most one `PENDING` cover offer per shift.
+- **Lock order**: Contended shard transactions lock rows in strict order `(1) shift FOR UPDATE -> (2) assignee/offerer advisory lock -> (3) swap_requests / cover_offers FOR UPDATE` with `SHARD_TRANSACTION_OPTIONS`.
+- **Rate limits & team status gate**: Executed after `...requireAuthChain()` (`600/min` per user) and `requireTeamContext()`. Restricted teams reject write routes with `402 TEAM_RESTRICTED`.
+
+### 13.2 CoverOffer Object Shape
+```json
+{
+  "id": "cov_abc123",
+  "shiftId": "shf_abc123",
+  "offererUserId": "usr_staffB",
+  "status": "PENDING",
+  "createdAt": "2026-12-16T09:00:00.000Z",
+  "updatedAt": "2026-12-16T09:00:00.000Z",
+  "decidedAt": null,
+  "decidedByUserId": null,
+  "shift": {
+    "id": "shf_abc123",
+    "title": "Evening Kitchen",
+    "startsAt": "2026-12-17T17:00:00.000Z",
+    "endsAt": "2026-12-17T22:00:00.000Z",
+    "assigneeUserId": "usr_staffA",
+    "needsCover": true
+  }
+}
+```
+
+### 13.3 Endpoints
+
+#### 1. `POST /api/v1/teams/:teamId/shifts/:shiftId/cover`
+Marks an assigned future shift as needing cover (`coverRequestedAt = now`), writes `COVER_REQUESTED` activity, and bumps `calver:<teamId>`.
+- **Minimum Role**: Current shift assignee only (any role). Empty request body `.strict()`.
+- **Response** (`200 OK`): `{ "data": <ShiftObject> }` (`needsCover: true`).
+- **Errors**:
+  - `400 VALIDATION_ERROR`: Shift already started (`"Shift has already started"`) or starts in less than 1 hour (`"Cover requests must be made at least 1 hour before the shift starts"`), or unexpected body fields.
+  - `401 UNAUTHENTICATED`, `404 NOT_FOUND` (team or shift not in team), `402 TEAM_RESTRICTED`.
+  - `403 FORBIDDEN`: Unassigned shift or caller is not current assignee.
+  - `409 COVER_ALREADY_REQUESTED`: Cover is already active on this shift.
+  - `409 SHIFT_HAS_PENDING_SWAP`: A pending swap request exists on this shift.
+
+#### 2. `DELETE /api/v1/teams/:teamId/shifts/:shiftId/cover`
+Clears `coverRequestedAt`, cancels any `PENDING` cover offer on the shift (`cause: "REQUESTER"`), writes `COVER_CANCELLED`, and bumps `calver:<teamId>`.
+- **Minimum Role**: Current shift assignee only (any role).
+- **Response** (`200 OK`): `{ "data": <ShiftObject> }` (`needsCover: false`, `pendingCoverOffer: null`).
+- **Errors**: `400 VALIDATION_ERROR` (started), `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN` (not assignee), `404 NOT_FOUND`, `409 ALREADY_RESOLVED` (no active cover request).
+
+#### 3. `POST /api/v1/teams/:teamId/shifts/:shiftId/cover-offers`
+Creates a `PENDING` cover offer on an open shift (`assigneeUserId === null` or `needsCover === true`) up to `startsAt`, writes `COVER_OFFERED`, and bumps `calver:<teamId>`. Empty request body `.strict()`.
+- **Minimum Role**: Any current team member other than the current shift assignee.
+- **Response** (`201 Created`): `{ "data": <CoverOfferObject> }`.
+- **Errors**: `400 VALIDATION_ERROR` (started or extra body fields), `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN` (`"You cannot offer to cover your own shift"`), `404 NOT_FOUND`, `409 SHIFT_NOT_OPEN`, `409 SHIFT_HAS_PENDING_SWAP`, `409 COVER_OFFER_PENDING`, `409 SHIFT_OVERLAP`.
+
+#### 4. `GET /api/v1/teams/:teamId/cover-offers?status=`
+Lists cover offers newest first (`createdAt DESC, id DESC`), capped at `100` rows. `OWNER` and `MANAGER` see all team offers; `STAFF` see only their own (`offererUserId === viewerUserId`).
+- **Minimum Role**: Any team member. Optional `status` query (`PENDING`, `APPROVED`, `DECLINED`, `CANCELLED`), `.strict()`.
+- **Response** (`200 OK`): `{ "data": [<CoverOfferObject>, ...] }`.
+- **Errors**: `400 VALIDATION_ERROR` (bad query/params), `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `429 RATE_LIMITED`.
+
+#### 5. `POST /api/v1/teams/:teamId/cover-offers/:offerId/withdraw`
+Withdraws a `PENDING` offer back to `CANCELLED`, leaving the shift open (`assigneeUserId === null` or `coverRequestedAt` unchanged), writes `COVER_CANCELLED` (`cause: "OFFERER"`), and bumps `calver:<teamId>`. Empty body `.strict()`.
+- **Minimum Role**: Offerer only (`403 FORBIDDEN` for all others including Owner/Manager).
+- **Response** (`200 OK`): `{ "data": <CoverOfferObject> }`.
+- **Errors**: `400 VALIDATION_ERROR` (shift already started), `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 ALREADY_RESOLVED`.
+
+#### 6. `POST /api/v1/teams/:teamId/cover-offers/:offerId/approve`
+Approves a `PENDING` cover offer, re-checks offerer membership and half-open overlap, reassigns `shifts.assigneeUserId = offererUserId`, clears `coverRequestedAt`, sets `APPROVED`, writes `COVER_APPROVED`, and bumps `calver:<teamId>` (does not bump `rosterver:<teamId>`). Allowed on a Manager or Owner's own shift. Empty body `.strict()`.
+- **Minimum Role**: `OWNER` or `MANAGER` (`403 FORBIDDEN` for `STAFF`).
+- **Response** (`200 OK`): `{ "data": <CoverOfferObject> }` (includes updated `shift`).
+- **Errors**: `400 VALIDATION_ERROR` (shift started or offerer no longer a current team member), `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 ALREADY_RESOLVED`, `409 SHIFT_NOT_OPEN`, `409 SHIFT_OVERLAP`.
+
+#### 7. `POST /api/v1/teams/:teamId/cover-offers/:offerId/decline`
+Declines a `PENDING` cover offer (`DECLINED`), leaves the shift open (`assigneeUserId` / `coverRequestedAt` unchanged), writes `COVER_DECLINED`, and bumps `calver:<teamId>`. Empty body `.strict()`.
+- **Minimum Role**: `OWNER` or `MANAGER` (`403 FORBIDDEN` for `STAFF`).
+- **Response** (`200 OK`): `{ "data": <CoverOfferObject> }`.
+- **Errors**: `400 VALIDATION_ERROR` (shift started), `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 ALREADY_RESOLVED`.
+
+Evidence: `server/test/cover.test.ts`, `server/test/swaps.test.ts`, `server/test/shifts.test.ts`, `server/test/route-validation.test.ts`, and `server/test/phase23-removal-roster-cache.test.ts`.
