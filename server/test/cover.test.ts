@@ -13,6 +13,7 @@ import { MAX_COVER_OFFERS_LIST_LIMIT } from '../src/modules/cover/cover.constant
 import { CoverRepository } from '../src/modules/cover/cover.repository.js';
 import { MembersService } from '../src/modules/members/members.service.js';
 import { MembersRepository } from '../src/modules/members/members.repository.js';
+import { ShiftsRepository } from '../src/modules/shifts/shifts.repository.js';
 import { TEAM_INITIAL_STATUS } from '../src/modules/teams/teams.constants.js';
 import type { Role } from '../src/generated/global/index.js';
 
@@ -669,17 +670,70 @@ describe('Shift Cover Part A: Migration, Permissions, Rules, Concurrency, Cleanu
       expect(badStatus.status).toBe(400);
       expect(badStatus.body.error.code).toBe('VALIDATION_ERROR');
 
-      // Verify all 5 activity event types recorded once with expected payloads
+      // Verify all 5 activity event types recorded once per transition with expected payloads
       const allEvents = await shardDb.activityEvent.findMany({
         where: { teamId },
         orderBy: { createdAt: 'asc' },
       });
-      const types = allEvents.map((e) => e.type);
-      expect(types).toContain(ACTIVITY_EVENT_TYPES.COVER_REQUESTED);
-      expect(types).toContain(ACTIVITY_EVENT_TYPES.COVER_OFFERED);
-      expect(types).toContain(ACTIVITY_EVENT_TYPES.COVER_APPROVED);
-      expect(types).toContain(ACTIVITY_EVENT_TYPES.COVER_DECLINED);
-      expect(types).toContain(ACTIVITY_EVENT_TYPES.COVER_CANCELLED);
+      const countByType = (t: string) => allEvents.filter((e) => e.type === t).length;
+      expect(countByType(ACTIVITY_EVENT_TYPES.COVER_REQUESTED)).toBe(1);
+      expect(countByType(ACTIVITY_EVENT_TYPES.COVER_OFFERED)).toBe(4);
+      expect(countByType(ACTIVITY_EVENT_TYPES.COVER_APPROVED)).toBe(2);
+      expect(countByType(ACTIVITY_EVENT_TYPES.COVER_DECLINED)).toBe(1);
+      expect(countByType(ACTIVITY_EVENT_TYPES.COVER_CANCELLED)).toBe(1);
+
+      const reqEvt = allEvents.find((e) => e.type === ACTIVITY_EVENT_TYPES.COVER_REQUESTED);
+      expect(reqEvt?.payload).toMatchObject({
+        shiftId: mgrShift.id,
+        shiftTitle: 'Manager Lead',
+        ownerEmail: manager.email,
+        offererEmail: null,
+        actorEmail: manager.email,
+      });
+
+      const offEvt = allEvents.find((e) => e.type === ACTIVITY_EVENT_TYPES.COVER_OFFERED);
+      expect(offEvt?.payload).toMatchObject({
+        offerId: offer1.body.data.id,
+        shiftId: openShift.id,
+        shiftTitle: 'Open Host',
+        ownerEmail: null,
+        offererEmail: staffA.email,
+        actorEmail: staffA.email,
+      });
+
+      const decEvt = allEvents.find((e) => e.type === ACTIVITY_EVENT_TYPES.COVER_DECLINED);
+      expect(decEvt?.payload).toMatchObject({
+        offerId: offer2.body.data.id,
+        shiftId: openShift.id,
+        shiftTitle: 'Open Host',
+        ownerEmail: null,
+        offererEmail: staffB.email,
+        actorEmail: manager.email,
+      });
+
+      const canEvt = allEvents.find((e) => e.type === ACTIVITY_EVENT_TYPES.COVER_CANCELLED);
+      expect(canEvt?.payload).toMatchObject({
+        offerId: offer1.body.data.id,
+        shiftId: openShift.id,
+        ownerEmail: null,
+        offererEmail: staffA.email,
+        actorEmail: staffA.email,
+        cause: 'OFFERER',
+      });
+
+      const appEvt = allEvents.find(
+        (e) =>
+          e.type === ACTIVITY_EVENT_TYPES.COVER_APPROVED &&
+          (e.payload as { shiftId?: string }).shiftId === mgrShift.id,
+      );
+      expect(appEvt?.payload).toMatchObject({
+        offerId: ownerOffer.body.data.id,
+        shiftId: mgrShift.id,
+        shiftTitle: 'Manager Lead',
+        ownerEmail: manager.email,
+        offererEmail: owner.email,
+        actorEmail: manager.email,
+      });
     });
   });
 
@@ -853,7 +907,7 @@ describe('Shift Cover Part A: Migration, Permissions, Rules, Concurrency, Cleanu
       ]);
       expect([appRace.status, withRace.status].sort((a, b) => a - b)).toEqual([200, 409]);
 
-      // Verify repository handles P2002 unique constraint fallback cleanly on cover_offers_shift_id_pending_key
+      // Verify real DB partial unique index rejects a duplicate PENDING offer + repository maps P2002 cleanly
       const repo = new CoverRepository();
       const shardDb = getShardClient(shardIndex, 'write');
       const openUnassigned = await createShiftApi(teamId, owner.token, {
@@ -861,7 +915,25 @@ describe('Shift Cover Part A: Migration, Permissions, Rules, Concurrency, Cleanu
         ...futureWindow(60, 4),
         assigneeUserId: null,
       });
-      vi.spyOn(shardDb, '$transaction').mockRejectedValueOnce({
+      await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${openUnassigned.id}/cover-offers`)
+        .set('Authorization', `Bearer ${staffB.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({})
+        .expect(201);
+      await expect(
+        shardDb.coverOffer.create({
+          data: {
+            id: `cov_dup_${nanoid(8)}`,
+            teamId,
+            shiftId: openUnassigned.id,
+            offererUserId: staffC.userId,
+            status: 'PENDING',
+          },
+        }),
+      ).rejects.toThrow();
+
+      vi.spyOn(ShiftsRepository.prototype, 'lockShiftForUpdate').mockRejectedValueOnce({
         code: 'P2002',
         meta: { target: 'cover_offers_shift_id_pending_key' },
       });
@@ -870,8 +942,8 @@ describe('Shift Cover Part A: Migration, Permissions, Rules, Concurrency, Cleanu
         offerId: `cov_${nanoid(10)}`,
         eventId: `evt_${nanoid(10)}`,
         shiftId: openUnassigned.id,
-        offererUserId: staffB.userId,
-        offererEmail: staffB.email,
+        offererUserId: staffC.userId,
+        offererEmail: staffC.email,
         ownerEmail: null,
         now: new Date(),
       });
@@ -1040,6 +1112,232 @@ describe('Shift Cover Part A: Migration, Permissions, Rules, Concurrency, Cleanu
       );
       expect(noopCleanup).toEqual({ unassignedShiftCount: 0, cancelledSwapCount: 0 });
       expect(MAX_COVER_OFFERS_LIST_LIMIT).toBe(100);
+
+      // Verify exact COVER_CANCELLED payload causes recorded by edit/delete/removal/requester cleanup
+      const teamEvents = await shardDb.activityEvent.findMany({
+        where: { teamId, type: ACTIVITY_EVENT_TYPES.COVER_CANCELLED },
+        orderBy: { createdAt: 'asc' },
+      });
+      const causes = teamEvents.map((e) => (e.payload as { cause?: string }).cause);
+      expect(causes).toEqual(
+        expect.arrayContaining(['SHIFT_CHANGED', 'SHIFT_DELETED', 'MEMBER_REMOVED', 'REQUESTER']),
+      );
+    });
+  });
+
+  describe('7. Gap coverage: full role matrix cells, offer overlap, approval rollback & per-user rate limits', () => {
+    it('completes all role matrix cells: member shift detail, owner list, manager offer/decline, owner approve, assignee cancel, and uninvolved staff 403s', async () => {
+      const { teamId, owner, manager, staffA, staffB, staffC } = await createTeamFixture(0);
+
+      const shift = await createShiftApi(teamId, owner.token, {
+        title: 'Matrix Complete',
+        ...futureWindow(110, 4),
+        assigneeUserId: staffA.userId,
+      });
+
+      // Every member (staffA, staffB, staffC, manager, owner) sees GET /shifts/:shiftId
+      for (const member of [staffA, staffB, staffC, manager, owner]) {
+        const res = await request(app)
+          .get(`/api/v1/teams/${teamId}/shifts/${shift.id}`)
+          .set('Authorization', `Bearer ${member.token}`)
+          .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+        expect(res.status).toBe(200);
+      }
+
+      // Assignee puts out for cover and cancels via DELETE /cover (200), then re-opens
+      await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${shift.id}/cover`)
+        .set('Authorization', `Bearer ${staffA.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({})
+        .expect(200);
+
+      const assigneeCancel = await request(app)
+        .delete(`/api/v1/teams/${teamId}/shifts/${shift.id}/cover`)
+        .set('Authorization', `Bearer ${staffA.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(assigneeCancel.status).toBe(200);
+      expect(assigneeCancel.body.data.needsCover).toBe(false);
+
+      await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${shift.id}/cover`)
+        .set('Authorization', `Bearer ${staffA.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({})
+        .expect(200);
+
+      // Manager creates a cover offer (201)
+      const mgrOffer = await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${shift.id}/cover-offers`)
+        .set('Authorization', `Bearer ${manager.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({});
+      expect(mgrOffer.status).toBe(201);
+      const mgrOfferId = mgrOffer.body.data.id as string;
+
+      // Owner sees all offers on GET /cover-offers; uninvolved staffC sees 0
+      const ownerList = await request(app)
+        .get(`/api/v1/teams/${teamId}/cover-offers`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(ownerList.status).toBe(200);
+      expect(ownerList.body.data).toHaveLength(1);
+
+      const uninvolvedList = await request(app)
+        .get(`/api/v1/teams/${teamId}/cover-offers`)
+        .set('Authorization', `Bearer ${staffC.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(uninvolvedList.status).toBe(200);
+      expect(uninvolvedList.body.data).toHaveLength(0);
+
+      // Uninvolved other staff gets 403 on withdraw, decline, and approve
+      for (const pathSuffix of ['withdraw', 'decline', 'approve']) {
+        const res = await request(app)
+          .post(`/api/v1/teams/${teamId}/cover-offers/${mgrOfferId}/${pathSuffix}`)
+          .set('Authorization', `Bearer ${staffC.token}`)
+          .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+          .send({});
+        expect(res.status).toBe(403);
+        expect(res.body.error.code).toBe('FORBIDDEN');
+      }
+
+      // Owner declines -> reopen -> staffB offers -> owner approves (200)
+      await request(app)
+        .post(`/api/v1/teams/${teamId}/cover-offers/${mgrOfferId}/decline`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({})
+        .expect(200);
+
+      const staffBOffer = await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${shift.id}/cover-offers`)
+        .set('Authorization', `Bearer ${staffB.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({})
+        .expect(201);
+
+      const ownerApprove = await request(app)
+        .post(`/api/v1/teams/${teamId}/cover-offers/${staffBOffer.body.data.id}/approve`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({});
+      expect(ownerApprove.status).toBe(200);
+      expect(ownerApprove.body.data.status).toBe('APPROVED');
+      expect(ownerApprove.body.data.shift.assigneeUserId).toBe(staffB.userId);
+    });
+
+    it('rejects POST /cover-offers with 409 SHIFT_OVERLAP when offerer already holds an overlapping shift and rolls back approve on activity write failure', async () => {
+      const { teamId, shardIndex, owner, staffA, staffB } = await createTeamFixture(1);
+      const shardDb = getShardClient(shardIndex, 'write');
+      const win = futureWindow(120, 4);
+
+      const openShift = await createShiftApi(teamId, owner.token, {
+        title: 'Overlap Offer Test',
+        ...win,
+        assigneeUserId: staffA.userId,
+      });
+      await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${openShift.id}/cover`)
+        .set('Authorization', `Bearer ${staffA.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({})
+        .expect(200);
+
+      // Give staffB an overlapping shift before they try to offer
+      await createShiftApi(teamId, owner.token, {
+        title: 'Existing StaffB Shift',
+        ...win,
+        assigneeUserId: staffB.userId,
+      });
+
+      const clashOffer = await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${openShift.id}/cover-offers`)
+        .set('Authorization', `Bearer ${staffB.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({});
+      expect(clashOffer.status).toBe(409);
+      expect(clashOffer.body.error.code).toBe('SHIFT_OVERLAP');
+      expect(await shardDb.coverOffer.count({ where: { teamId, shiftId: openShift.id } })).toBe(0);
+
+      // Clean offer on second shift -> simulate activity write failure during approve -> rollback
+      const cleanShift = await createShiftApi(teamId, owner.token, {
+        title: 'Rollback Shift',
+        ...futureWindow(130, 4),
+        assigneeUserId: null,
+      });
+      const validOffer = await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${cleanShift.id}/cover-offers`)
+        .set('Authorization', `Bearer ${staffB.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({})
+        .expect(201);
+
+      vi.spyOn(ShiftsRepository.prototype, 'insertActivityEvent').mockRejectedValueOnce(
+        new Error('simulated activity insert failure'),
+      );
+      const failedApprove = await request(app)
+        .post(`/api/v1/teams/${teamId}/cover-offers/${validOffer.body.data.id}/approve`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({});
+      expect(failedApprove.status).toBe(500);
+
+      const shiftAfter = await shardDb.shift.findUnique({ where: { id: cleanShift.id } });
+      const offerAfter = await shardDb.coverOffer.findUnique({
+        where: { id: validOffer.body.data.id },
+      });
+      expect(shiftAfter?.assigneeUserId).toBeNull();
+      expect(offerAfter?.status).toBe('PENDING');
+      expect(offerAfter?.version).toBe(1);
+    });
+
+    it('enforces perUserRateLimit (429 RATE_LIMITED with Retry-After) across all six cover write endpoints', async () => {
+      const { teamId, owner, staffA } = await createTeamFixture(0);
+
+      for (const actor of [staffA, owner]) {
+        const key = `ratelimit:id:user:${actor.userId.toLowerCase()}`;
+        trackedRedisKeys.add(key);
+        await redis.set(key, '600', 'EX', 60);
+      }
+
+      const writeRequests = [
+        request(app)
+          .post(`/api/v1/teams/${teamId}/shifts/shf_any/cover`)
+          .set('Authorization', `Bearer ${staffA.token}`)
+          .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+          .send({}),
+        request(app)
+          .delete(`/api/v1/teams/${teamId}/shifts/shf_any/cover`)
+          .set('Authorization', `Bearer ${staffA.token}`)
+          .set('X-Forwarded-For', forwardedHeader(nextTestIp())),
+        request(app)
+          .post(`/api/v1/teams/${teamId}/shifts/shf_any/cover-offers`)
+          .set('Authorization', `Bearer ${staffA.token}`)
+          .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+          .send({}),
+        request(app)
+          .post(`/api/v1/teams/${teamId}/cover-offers/cov_any/withdraw`)
+          .set('Authorization', `Bearer ${staffA.token}`)
+          .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+          .send({}),
+        request(app)
+          .post(`/api/v1/teams/${teamId}/cover-offers/cov_any/approve`)
+          .set('Authorization', `Bearer ${owner.token}`)
+          .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+          .send({}),
+        request(app)
+          .post(`/api/v1/teams/${teamId}/cover-offers/cov_any/decline`)
+          .set('Authorization', `Bearer ${owner.token}`)
+          .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+          .send({}),
+      ];
+
+      for (const reqPromise of writeRequests) {
+        const res = await reqPromise;
+        expect(res.status).toBe(429);
+        expect(res.body.error.code).toBe('RATE_LIMITED');
+        expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+      }
     });
   });
 });
