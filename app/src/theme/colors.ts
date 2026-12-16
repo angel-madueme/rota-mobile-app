@@ -418,6 +418,12 @@ export interface ColorTheme {
   roleManagerFg: string;
   roleStaffBg: string;
   roleStaffFg: string;
+  shiftOfferPendingBg: string;
+  shiftOfferPendingFg: string;
+  shiftNeedsCoverBg: string;
+  shiftNeedsCoverFg: string;
+  shiftOpenBg: string;
+  shiftOpenFg: string;
 
   // Onboarding page tokens (Phase 10b-6 Designer Version)
   onboardingPage1Bg: string;
@@ -528,11 +534,17 @@ export const lightColors: ColorTheme = {
   shiftAssignedFg: '#443798',
   shiftAssignedAccent: '#6256B8',
   shiftUnassignedBg: '#ECEDF4',
-  shiftUnassignedFg: '#64748B',
+  shiftUnassignedFg: tonalPalettes.neutralVariant[40], // #575F6B (5.53:1 on #ECEDF4, >= 4.5:1)
   shiftUnassignedAccent: '#7D8491',
   shiftMineBg: '#B0ECFF',
   shiftMineFg: '#004E5E',
   shiftMineAccent: '#0EACCC',
+  shiftOfferPendingBg: '#FFE4C6',
+  shiftOfferPendingFg: '#643F00',
+  shiftNeedsCoverBg: '#E3E7FF',
+  shiftNeedsCoverFg: '#003EA6',
+  shiftOpenBg: '#ECEDF4',
+  shiftOpenFg: '#0F172A',
 
   swapPendingBg: '#FFE4C6',
   swapPendingFg: '#643F00',
@@ -680,6 +692,12 @@ export const darkColors: ColorTheme = {
   shiftMineBg: '#004E5E',
   shiftMineFg: '#B0ECFF',
   shiftMineAccent: '#57D6F7',
+  shiftOfferPendingBg: '#523200',
+  shiftOfferPendingFg: '#FFDDB6',
+  shiftNeedsCoverBg: '#003289',
+  shiftNeedsCoverFg: '#DBE1FF',
+  shiftOpenBg: '#272A2F',
+  shiftOpenFg: '#E1E2E8',
 
   swapPendingBg: '#523200',
   swapPendingFg: '#FFDDB6',

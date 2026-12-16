@@ -15,6 +15,15 @@ import { useAuthStore } from './authStore';
 import { MAX_CALENDAR_RANGE_MS } from './shiftTime';
 import { swapQueryKeys } from './swaps';
 
+export type ShiftCoverOfferStatus = 'PENDING' | 'APPROVED' | 'DECLINED' | 'CANCELLED';
+
+export interface PendingCoverOfferSummary {
+  id: string;
+  offererUserId: string;
+  offererEmail: string;
+  status: ShiftCoverOfferStatus;
+}
+
 export interface Shift {
   id: string;
   teamId: string;
@@ -22,6 +31,8 @@ export interface Shift {
   startsAt: string;
   endsAt: string;
   assigneeUserId: string | null;
+  needsCover?: boolean;
+  pendingCoverOffer?: PendingCoverOfferSummary | null;
   note: string | null;
   createdBy: string;
   createdAt: string;
@@ -56,6 +67,7 @@ export interface DeleteShiftResponse {
 
 export const shiftQueryKeys = {
   teamAll: (teamId: string) => ['teams', teamId, 'shifts'] as const,
+  detail: (teamId: string, shiftId: string) => ['teams', teamId, 'shifts', 'detail', shiftId] as const,
   range: (teamId: string, fromUtcIso: string, toUtcIso: string) =>
     ['teams', teamId, 'shifts', fromUtcIso, toUtcIso] as const,
 };
@@ -108,6 +120,31 @@ export function useTeamShiftsQuery(
 }
 
 /**
+ * Fetches one shift by id via GET /api/v1/teams/:teamId/shifts/:shiftId.
+ */
+export function useShiftDetailQuery(
+  teamId: string | null | undefined,
+  shiftId: string | null | undefined,
+) {
+  const status = useAuthStore((s) => s.status);
+
+  return useQuery<Shift>(
+    {
+      queryKey: shiftQueryKeys.detail(teamId ?? '', shiftId ?? ''),
+      queryFn: () => {
+        if (!teamId || !shiftId) {
+          throw new Error('Team and shift id are required');
+        }
+        return apiClient.get<Shift>(`/api/v1/teams/${teamId}/shifts/${shiftId}`);
+      },
+      enabled: status === 'signedIn' && Boolean(teamId) && Boolean(shiftId),
+      staleTime: 1000 * 60,
+    },
+    queryClient,
+  );
+}
+
+/**
  * Creates a shift via POST /api/v1/teams/:teamId/shifts and invalidates the team's calendar cache.
  */
 export function useCreateShiftMutation(teamId: string | null | undefined) {
@@ -138,6 +175,7 @@ async function invalidateShiftAndSwapCaches(teamId: string | null | undefined): 
   }
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: shiftQueryKeys.teamAll(teamId) }),
+    queryClient.invalidateQueries({ queryKey: ['teams', teamId, 'coverOffers'] }),
     queryClient.invalidateQueries({ queryKey: swapQueryKeys.teamAll(teamId) }),
     queryClient.invalidateQueries({ queryKey: activityQueryKeys.teamAll(teamId) }),
   ]);

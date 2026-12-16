@@ -354,6 +354,13 @@
   /* Approved soft top wash for entry screens (decision 0054) */
   --rota-entry-wash-start: #D2F3FF;
   --rota-entry-wash-end: #F7FBFC;
+  /* Shift cover status badge aliases (decision 0059) */
+  --rota-shift-offer-pending-bg: var(--md-sys-color-warning-container);
+  --rota-shift-offer-pending-fg: var(--md-sys-color-on-warning-container);
+  --rota-shift-needs-cover-bg: var(--md-sys-color-info-container);
+  --rota-shift-needs-cover-fg: var(--md-sys-color-on-info-container);
+  --rota-shift-open-bg: var(--md-sys-color-surface-container-high);
+  --rota-shift-open-fg: var(--md-sys-color-on-surface);
 }
 
 /* ---- Dark scheme — tonal, not inverted ---- */
@@ -427,4 +434,11 @@
   /* Approved soft top wash for entry screens (decision 0054) */
   --rota-entry-wash-start: #002F39;
   --rota-entry-wash-end: #111418;
+  /* Shift cover status badge aliases (decision 0059) */
+  --rota-shift-offer-pending-bg: var(--md-sys-color-warning-container);
+  --rota-shift-offer-pending-fg: var(--md-sys-color-on-warning-container);
+  --rota-shift-needs-cover-bg: var(--md-sys-color-info-container);
+  --rota-shift-needs-cover-fg: var(--md-sys-color-on-info-container);
+  --rota-shift-open-bg: var(--md-sys-color-surface-container-high);
+  --rota-shift-open-fg: var(--md-sys-color-on-surface);
 }

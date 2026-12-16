@@ -293,5 +293,60 @@ describe('Theme Design System Tokens Parity', () => {
       expect(darkColors.entryWashEnd).toBe(darkColorsCss['--rota-entry-wash-end']);
       expect(darkColors.entryWashEnd).toBe(darkColors.background);
     });
+
+    it('matches colors.css for light and dark shift cover badge alias tokens and >= 4.5:1 contrast', () => {
+      const relativeLuminance = (hex: string): number => {
+        const [r, g, b] = [1, 3, 5]
+          .map((idx) => parseInt(hex.slice(idx, idx + 2), 16) / 255)
+          .map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const contrastRatio = (bg: string, fg: string): number => {
+        const l1 = relativeLuminance(bg);
+        const l2 = relativeLuminance(fg);
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      };
+
+      expect(colorsCss['--rota-shift-offer-pending-bg']).toBe('var(--md-sys-color-warning-container)');
+      expect(colorsCss['--rota-shift-offer-pending-fg']).toBe('var(--md-sys-color-on-warning-container)');
+      expect(colorsCss['--rota-shift-needs-cover-bg']).toBe('var(--md-sys-color-info-container)');
+      expect(colorsCss['--rota-shift-needs-cover-fg']).toBe('var(--md-sys-color-on-info-container)');
+      expect(colorsCss['--rota-shift-open-bg']).toBe('var(--md-sys-color-surface-container-high)');
+      expect(colorsCss['--rota-shift-open-fg']).toBe('var(--md-sys-color-on-surface)');
+
+      expect(darkColorsCss['--rota-shift-offer-pending-bg']).toBe('var(--md-sys-color-warning-container)');
+      expect(darkColorsCss['--rota-shift-offer-pending-fg']).toBe('var(--md-sys-color-on-warning-container)');
+      expect(darkColorsCss['--rota-shift-needs-cover-bg']).toBe('var(--md-sys-color-info-container)');
+      expect(darkColorsCss['--rota-shift-needs-cover-fg']).toBe('var(--md-sys-color-on-info-container)');
+      expect(darkColorsCss['--rota-shift-open-bg']).toBe('var(--md-sys-color-surface-container-high)');
+      expect(darkColorsCss['--rota-shift-open-fg']).toBe('var(--md-sys-color-on-surface)');
+
+      expect(lightColors.shiftOfferPendingBg).toBe(lightColors.swapPendingBg);
+      expect(lightColors.shiftOfferPendingFg).toBe(lightColors.swapPendingFg);
+      expect(lightColors.shiftNeedsCoverBg).toBe(lightColors.infoContainer);
+      expect(lightColors.shiftNeedsCoverFg).toBe(lightColors.onInfoContainer);
+      expect(lightColors.shiftOpenBg).toBe(lightColors.surfaceContainerHigh);
+      expect(lightColors.shiftOpenFg).toBe(lightColors.onSurface);
+
+      expect(darkColors.shiftOfferPendingBg).toBe(darkColors.swapPendingBg);
+      expect(darkColors.shiftOfferPendingFg).toBe(darkColors.swapPendingFg);
+      expect(darkColors.shiftNeedsCoverBg).toBe(darkColors.infoContainer);
+      expect(darkColors.shiftNeedsCoverFg).toBe(darkColors.onInfoContainer);
+      expect(darkColors.shiftOpenBg).toBe(darkColors.surfaceContainerHigh);
+      expect(darkColors.shiftOpenFg).toBe(darkColors.onSurface);
+
+      for (const [bg, fg] of [
+        [lightColors.shiftOfferPendingBg, lightColors.shiftOfferPendingFg],
+        [lightColors.shiftNeedsCoverBg, lightColors.shiftNeedsCoverFg],
+        [lightColors.shiftOpenBg, lightColors.shiftOpenFg],
+        [lightColors.shiftUnassignedBg, lightColors.shiftUnassignedFg],
+        [darkColors.shiftOfferPendingBg, darkColors.shiftOfferPendingFg],
+        [darkColors.shiftNeedsCoverBg, darkColors.shiftNeedsCoverFg],
+        [darkColors.shiftOpenBg, darkColors.shiftOpenFg],
+        [darkColors.shiftUnassignedBg, darkColors.shiftUnassignedFg],
+      ]) {
+        expect(contrastRatio(bg, fg)).toBeGreaterThanOrEqual(4.5);
+      }
+    });
   });
 });

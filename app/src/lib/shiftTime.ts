@@ -365,6 +365,30 @@ export function formatSwapShiftWhen(
 }
 
 /**
+ * Formats an Activity sentence shift window in `teamTimeZone`,
+ * e.g. "Wed 9 Dec, 09:00 - 17:00" (weekday, day, month, 24h range, no year).
+ * Returns null if either timestamp is missing or invalid so callers can fall back cleanly.
+ */
+export function formatActivityShiftWhen(
+  startsAtIso: unknown,
+  endsAtIso: unknown,
+  teamTimeZone: string,
+): string | null {
+  if (typeof startsAtIso !== 'string' || typeof endsAtIso !== 'string') {
+    return null;
+  }
+  const { timeZone } = resolveTeamTimeZone(teamTimeZone);
+  const startDt = DateTime.fromISO(startsAtIso, { zone: 'utc' }).setZone(timeZone);
+  const endDt = DateTime.fromISO(endsAtIso, { zone: 'utc' }).setZone(timeZone);
+  if (!startDt.isValid || !endDt.isValid) {
+    return null;
+  }
+  const datePart = startDt.setLocale('en-GB').toFormat('ccc d MMM');
+  const range = formatShiftRangeInZone(startsAtIso, endsAtIso, timeZone);
+  return `${datePart}, ${range.rangeText}`;
+}
+
+/**
  * Formats a swap request creation timestamp in `teamTimeZone`,
  * e.g. "Requested Wed, 9 Dec 2026 · 12:30".
  */
