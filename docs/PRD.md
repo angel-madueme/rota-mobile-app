@@ -745,12 +745,12 @@ All routes live under `/api/v1` (plus root `/health`, aliased at `/api/v1/health
 | | `POST /teams/:teamId/swaps/:swapId/approve`, `/reject` | Manager | `409 ALREADY_RESOLVED` |
 | | `POST /teams/:teamId/swaps/:swapId/cancel` | requester | |
 | | `POST /teams/:teamId/swaps/:swapId/accept`, `/decline` | target | Any role; acceptance stays PENDING |
-| Cover | `POST /teams/:teamId/shifts/:shiftId/cover` | assignee | Mark own future shift as needing cover (`>= 1h` before start) |
-| | `DELETE /teams/:teamId/shifts/:shiftId/cover` | assignee | Cancel cover request and any pending offer before start |
-| | `POST /teams/:teamId/shifts/:shiftId/cover-offers` | member | Offer to cover open shift (not own shift, no overlap) |
+| Cover | `POST /teams/:teamId/shifts/:shiftId/cover` | assignee | Mark own future shift as needing cover (`>= 1h` before start; `400 VALIDATION_ERROR` inside 1h or started) |
+| | `DELETE /teams/:teamId/shifts/:shiftId/cover` | assignee | Cancel cover request and any pending offer before start (`400 VALIDATION_ERROR` if started) |
+| | `POST /teams/:teamId/shifts/:shiftId/cover-offers` | member | Offer to cover open shift (not own shift, no overlap; `409 SHIFT_NOT_OPEN` if not open, `400 VALIDATION_ERROR` if started) |
 | | `GET /teams/:teamId/cover-offers?status=` | member | Staff see own offers only; Managers and Owners see all |
-| | `POST /teams/:teamId/cover-offers/:offerId/withdraw` | offerer | Withdraw pending cover offer |
-| | `POST /teams/:teamId/cover-offers/:offerId/approve`, `/decline` | Manager | `409 ALREADY_RESOLVED`; approve moves assignee |
+| | `POST /teams/:teamId/cover-offers/:offerId/withdraw` | offerer | Withdraw pending cover offer (`400 VALIDATION_ERROR` if started) |
+| | `POST /teams/:teamId/cover-offers/:offerId/approve`, `/decline` | Manager | Staff gets `403 FORBIDDEN`; `409 ALREADY_RESOLVED`; `400 VALIDATION_ERROR` if started; approve moves assignee |
 | Activity | `GET /teams/:teamId/activity?limit&cursor` | member | Cursor pagination |
 | Billing | `GET /billing/plans` | user | |
 | | `GET /teams/:teamId/billing` | Owner | Subscription, period, scheduled changes |
@@ -762,7 +762,7 @@ All routes live under `/api/v1` (plus root `/health`, aliased at `/api/v1/health
 | Webhooks | `POST /webhooks/flutterwave` | provider | Signature verified |
 | Links | `GET /l/invite`, `GET /l/magic`, `GET /l/reset`, `GET /l/pay-return` | none | HTML landing pages that open the app (`/l/magic` handles both magic link and email verification, decision record 0002) |
 
-Standard error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `TOKEN_REUSED` (401), `FORBIDDEN` (403), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `SWAP_NOT_ACCEPTED` (409, the target has not accepted yet), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `PLAN_NO_EXTRA_SEATS` (409, Starter plan cannot add extra seats), `SEATS_EXCEED_TARGET` (409, current and invited seats exceed target plan limit), `COVER_ALREADY_REQUESTED` (409, shift already has an active cover request), `SHIFT_HAS_PENDING_SWAP` (409, shift already has a pending swap request), `SHIFT_HAS_PENDING_COVER` (409, shift has an active cover request or pending cover offer), `SHIFT_NOT_OPEN` (409, shift is not open for cover), `COVER_OFFER_PENDING` (409, a cover offer is already pending on this shift), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500, or 503 when a fail-closed rate limiter loses Redis).
+Standard error codes: `VALIDATION_ERROR` (400, the request was invalid, such as bad input, putting a shift out for cover under 60 minutes before start, or any cover action on a started shift), `UNAUTHENTICATED` (401, not signed in or invalid token), `TOKEN_REUSED` (401), `FORBIDDEN` (403, signed in but not allowed, such as Staff calling cover approve or decline), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404, resource does not exist or hidden from caller), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `SWAP_NOT_ACCEPTED` (409, the target has not accepted yet), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `PLAN_NO_EXTRA_SEATS` (409, Starter plan cannot add extra seats), `SEATS_EXCEED_TARGET` (409, current and invited seats exceed target plan limit), `COVER_ALREADY_REQUESTED` (409, shift already has an active cover request), `SHIFT_HAS_PENDING_SWAP` (409, shift already has a pending swap request), `SHIFT_HAS_PENDING_COVER` (409, shift has an active cover request or pending cover offer), `SHIFT_NOT_OPEN` (409, shift is not open for cover because it is assigned and not marked Needs cover), `COVER_OFFER_PENDING` (409, a cover offer is already pending on this shift), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500, or 503 when a fail-closed rate limiter loses Redis).
 
 ---
 

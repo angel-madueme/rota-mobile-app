@@ -1476,23 +1476,37 @@ Marks an assigned future shift as needing cover (`coverRequestedAt = now`), writ
 - **Minimum Role**: Current shift assignee only (any role). Empty request body `.strict()`.
 - **Response** (`200 OK`): `{ "data": <ShiftObject> }` (`needsCover: true`).
 - **Errors**:
-  - `400 VALIDATION_ERROR`: Shift already started (`"Shift has already started"`) or starts in less than 1 hour (`"Cover requests must be made at least 1 hour before the shift starts"`), or unexpected body fields.
-  - `401 UNAUTHENTICATED`, `404 NOT_FOUND` (team or shift not in team), `402 TEAM_RESTRICTED`.
-  - `403 FORBIDDEN`: Unassigned shift or caller is not current assignee.
+  - `400 VALIDATION_ERROR` (the request was invalid): Shift already started (`"Shift has already started"`) or starts in less than 1 hour (`"Cover requests must be made at least 1 hour before the shift starts"`), or unexpected body fields.
+  - `401 UNAUTHENTICATED` (not signed in): Missing, invalid, expired, or revoked bearer token.
+  - `402 TEAM_RESTRICTED`: Team subscription is `RESTRICTED`.
+  - `403 FORBIDDEN` (signed in but not allowed): Unassigned shift or caller is not current assignee.
+  - `404 NOT_FOUND` (does not exist or you cannot see it): Team or shift not in team.
   - `409 COVER_ALREADY_REQUESTED`: Cover is already active on this shift.
-  - `409 SHIFT_HAS_PENDING_SWAP`: A pending swap request exists on this shift.
+  - `409 SHIFT_HAS_PENDING_SWAP`: A pending swap request already exists on this shift.
+  - `429 RATE_LIMITED`: Exceeded `300/min` per IP or `600/min` per user limit (`Retry-After`).
 
 #### 2. `DELETE /api/v1/teams/:teamId/shifts/:shiftId/cover`
 Clears `coverRequestedAt`, cancels any `PENDING` cover offer on the shift (`cause: "REQUESTER"`), writes `COVER_CANCELLED`, and bumps `calver:<teamId>`.
 - **Minimum Role**: Current shift assignee only (any role).
 - **Response** (`200 OK`): `{ "data": <ShiftObject> }` (`needsCover: false`, `pendingCoverOffer: null`).
-- **Errors**: `400 VALIDATION_ERROR` (started), `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN` (not assignee), `404 NOT_FOUND`, `409 ALREADY_RESOLVED` (no active cover request).
+- **Errors**:
+  - `400 VALIDATION_ERROR` (the request was invalid): Shift has already started (`"Shift has already started"`) or invalid path/query.
+  - `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN` (not assignee), `404 NOT_FOUND`, `409 ALREADY_RESOLVED` (no active cover request), `429 RATE_LIMITED`.
 
 #### 3. `POST /api/v1/teams/:teamId/shifts/:shiftId/cover-offers`
 Creates a `PENDING` cover offer on an open shift (`assigneeUserId === null` or `needsCover === true`) up to `startsAt`, writes `COVER_OFFERED`, and bumps `calver:<teamId>`. Empty request body `.strict()`.
 - **Minimum Role**: Any current team member other than the current shift assignee.
 - **Response** (`201 Created`): `{ "data": <CoverOfferObject> }`.
-- **Errors**: `400 VALIDATION_ERROR` (started or extra body fields), `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN` (`"You cannot offer to cover your own shift"`), `404 NOT_FOUND`, `409 SHIFT_NOT_OPEN`, `409 SHIFT_HAS_PENDING_SWAP`, `409 COVER_OFFER_PENDING`, `409 SHIFT_OVERLAP`.
+- **Errors**:
+  - `400 VALIDATION_ERROR` (the request was invalid): Shift has already started (`"Shift has already started"`) or unexpected body/query fields.
+  - `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`.
+  - `403 FORBIDDEN` (signed in but not allowed): Caller is offering to cover their own shift (`"You cannot offer to cover your own shift"`).
+  - `404 NOT_FOUND` (does not exist or hidden): Team or shift not in team.
+  - `409 SHIFT_NOT_OPEN`: Shift is assigned and not marked Needs cover (`"This shift is not open for cover"`).
+  - `409 SHIFT_HAS_PENDING_SWAP`: A pending swap request already exists on this shift.
+  - `409 COVER_OFFER_PENDING`: Another cover offer is already pending on this shift.
+  - `409 SHIFT_OVERLAP`: Offering member already has an overlapping shift (`"This person already has a shift at that time"`).
+  - `429 RATE_LIMITED`: Exceeded `300/min` per IP or `600/min` per user limit (`Retry-After`).
 
 #### 4. `GET /api/v1/teams/:teamId/cover-offers?status=`
 Lists cover offers newest first (`createdAt DESC, id DESC`), capped at `100` rows. `OWNER` and `MANAGER` see all team offers; `STAFF` see only their own (`offererUserId === viewerUserId`).
@@ -1504,18 +1518,28 @@ Lists cover offers newest first (`createdAt DESC, id DESC`), capped at `100` row
 Withdraws a `PENDING` offer back to `CANCELLED`, leaving the shift open (`assigneeUserId === null` or `coverRequestedAt` unchanged), writes `COVER_CANCELLED` (`cause: "OFFERER"`), and bumps `calver:<teamId>`. Empty body `.strict()`.
 - **Minimum Role**: Offerer only (`403 FORBIDDEN` for all others including Owner/Manager).
 - **Response** (`200 OK`): `{ "data": <CoverOfferObject> }`.
-- **Errors**: `400 VALIDATION_ERROR` (shift already started), `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 ALREADY_RESOLVED`.
+- **Errors**:
+  - `400 VALIDATION_ERROR` (the request was invalid): Shift has already started (`"Shift has already started"`).
+  - `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN` (not the offerer), `404 NOT_FOUND`, `409 ALREADY_RESOLVED` (offer is no longer pending), `429 RATE_LIMITED`.
 
 #### 6. `POST /api/v1/teams/:teamId/cover-offers/:offerId/approve`
 Approves a `PENDING` cover offer, re-checks offerer membership and half-open overlap, reassigns `shifts.assigneeUserId = offererUserId`, clears `coverRequestedAt`, sets `APPROVED`, writes `COVER_APPROVED`, and bumps `calver:<teamId>` (does not bump `rosterver:<teamId>`). Allowed on a Manager or Owner's own shift. Empty body `.strict()`.
 - **Minimum Role**: `OWNER` or `MANAGER` (`403 FORBIDDEN` for `STAFF`).
 - **Response** (`200 OK`): `{ "data": <CoverOfferObject> }` (includes updated `shift`).
-- **Errors**: `400 VALIDATION_ERROR` (shift started or offerer no longer a current team member), `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 ALREADY_RESOLVED`, `409 SHIFT_NOT_OPEN`, `409 SHIFT_OVERLAP`.
+- **Errors**:
+  - `400 VALIDATION_ERROR` (the request was invalid): Shift has already started (`"Shift has already started"`) or offerer is no longer a current team member.
+  - `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`.
+  - `403 FORBIDDEN` (signed in but not allowed): Caller is `STAFF` (`"Insufficient permissions"`).
+  - `404 NOT_FOUND`, `409 ALREADY_RESOLVED` (already approved/declined/cancelled), `409 SHIFT_NOT_OPEN` (shift is no longer open for cover), `409 SHIFT_OVERLAP` (offerer gained an overlapping shift), `429 RATE_LIMITED`.
 
 #### 7. `POST /api/v1/teams/:teamId/cover-offers/:offerId/decline`
 Declines a `PENDING` cover offer (`DECLINED`), leaves the shift open (`assigneeUserId` / `coverRequestedAt` unchanged), writes `COVER_DECLINED`, and bumps `calver:<teamId>`. Empty body `.strict()`.
 - **Minimum Role**: `OWNER` or `MANAGER` (`403 FORBIDDEN` for `STAFF`).
 - **Response** (`200 OK`): `{ "data": <CoverOfferObject> }`.
-- **Errors**: `400 VALIDATION_ERROR` (shift started), `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 ALREADY_RESOLVED`.
+- **Errors**:
+  - `400 VALIDATION_ERROR` (the request was invalid): Shift has already started (`"Shift has already started"`).
+  - `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`.
+  - `403 FORBIDDEN` (signed in but not allowed): Caller is `STAFF` (`"Insufficient permissions"`).
+  - `404 NOT_FOUND`, `409 ALREADY_RESOLVED` (already approved/declined/cancelled), `429 RATE_LIMITED`.
 
 Evidence: `server/test/cover.test.ts`, `server/test/swaps.test.ts`, `server/test/shifts.test.ts`, `server/test/route-validation.test.ts`, and `server/test/phase23-removal-roster-cache.test.ts`.
