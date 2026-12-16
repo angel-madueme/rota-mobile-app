@@ -10,7 +10,7 @@
 
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Dimensions, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, StyleSheet, View } from 'react-native';
 import { ThemeProvider } from '../src/theme';
 import { Button } from '../src/components/actions/Button';
 import { SheetActions } from '../src/components/overlays/SheetActions';
