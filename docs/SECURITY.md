@@ -37,3 +37,4 @@ Accepted risk: an attacker can sign up again after the real person and cause an 
 
 - **Current check:** Verify manually that only `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_SENTRY_DSN` appear in `app/src` (for example `Get-ChildItem -Path app/src -Recurse -Include *.ts,*.tsx | Select-String "EXPO_PUBLIC_"`) and confirm neither holds a secret.
 - **Follow-up:** Build an automated `audit:public-env` script for `app/` (and wire it into `package.json`) so CI/checks fail automatically if any unapproved `EXPO_PUBLIC_` variable is added.
+- **Rule audit follow-up:** Audit every `.agents/rules` file and `AGENTS.md` against the current PRD, then update the audited-against headers. Do this before Milestone 5.

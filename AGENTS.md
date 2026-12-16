@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.28 (audited against PRD v1.22) |
+| Version | 2.28 (last reconciled on 2026-12-16 for the items in PRD Appendix C v1.22; full audit against the PRD pending) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -704,7 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
-| 2.28 | 2026-12-16 | Audited against PRD v1.22. Marked SPIKE S1 as resolved per decision record 0015, replaced missing `audit:public-env` references with manual `EXPO_PUBLIC_` verification (follow-up in `docs/SECURITY.md`), and aligned auth login rate limit (10 min) and webhook `verif-hash` notes. |
+| 2.28 | 2026-12-16 | Last reconciled on 2026-12-16 for the items in PRD Appendix C v1.22 (full audit against the PRD pending). Marked SPIKE S1 as resolved per decision record 0015, replaced missing `audit:public-env` references with manual `EXPO_PUBLIC_` verification (follow-up in `docs/SECURITY.md`), and aligned auth login rate limit (10 min) and webhook `verif-hash` notes. |
 | 2.24 | 2026-12-08 | Recorded Phase 23 member removal shard cleanup, in-process retry runner, `SWAP_CANCELLED` cause `MEMBER_REMOVED`, and versioned roster cache refinement (`rosterver:<teamId>`, `roster:<teamId>:v<version>`) in decision record 0049. |
 | 2.23 | 2026-12-07 | Added Phase 21 shard lock order and contended transaction `maxWait`/`timeout` rules to `.agents/rules/database-and-sharding.md` section 4 and pointed to them from `.agents/rules/backend-architecture.md` section 4.1 (decision record 0048). |
 | 2.22 | 2026-12-05 | Updated `.agents/rules/database-and-sharding.md` section 3 to explicitly allow parameterized tagged-template `$queryRaw` for row locks (`FOR UPDATE`) and transaction-scoped advisory locks (`pg_advisory_xact_lock`) alongside cursor comparisons, reflecting Phase 19 Shifts API concurrency locking (decision records 0046 and 0047). |
