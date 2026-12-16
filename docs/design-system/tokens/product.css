@@ -37,4 +37,15 @@
   --rota-role-manager-fg: var(--md-sys-color-on-manager-container);
   --rota-role-staff-bg: var(--md-sys-color-surface-container-highest);
   --rota-role-staff-fg: var(--md-sys-color-on-surface-variant);
+  --rota-shift-offer-pending-bg: var(--rota-shift-offer-pending-bg);
+  --rota-shift-offer-pending-fg: var(--rota-shift-offer-pending-fg);
+  --rota-shift-needs-cover-bg: var(--rota-shift-needs-cover-bg);
+  --rota-shift-needs-cover-fg: var(--rota-shift-needs-cover-fg);
+  --rota-shift-open-bg: var(--rota-shift-open-bg);
+  --rota-shift-open-fg: var(--rota-shift-open-fg);
+}
+
+:root, [data-theme="light"] {
+  /* Darken light unassigned foreground to neutral-variant T40 (#575F6B) so contrast on surface-container-high (#ECEDF4) reaches 5.53:1 (>= 4.5:1). */
+  --rota-shift-unassigned-fg: var(--rota-ref-neutral-variant-40);
 }
