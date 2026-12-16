@@ -47,6 +47,7 @@ import {
   shiftToFormValues,
 } from '../../lib/shiftTime';
 import { shiftQueryKeys, useTeamShiftsQuery, type Shift } from '../../lib/shifts';
+import { coverQueryKeys } from '../../lib/cover';
 import { mapSwapMutationError } from '../../lib/swapErrors';
 import {
   findPendingSwapForShift,
@@ -370,6 +371,7 @@ function ScheduleScreenContent({
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: shiftQueryKeys.teamAll(teamId) }),
+        queryClient.invalidateQueries({ queryKey: coverQueryKeys.teamAll(teamId) }),
         queryClient.invalidateQueries({ queryKey: swapQueryKeys.teamAll(teamId) }),
       ]);
       setSnackbarMessage(goneMessage);
@@ -631,9 +633,13 @@ function ScheduleScreenContent({
                     teamTimeZone={teamTimeZone}
                     contextDayKey={selectedDateKey}
                     assigneeEmail={resolveAssigneeEmail(shift.assigneeUserId)}
+                    assigneeUserId={shift.assigneeUserId}
+                    currentUserId={currentUserId}
                     note={shift.note}
                     isMine={isMine}
                     isUnassigned={isUnassigned}
+                    needsCover={Boolean(shift.needsCover)}
+                    pendingCoverOffer={shift.pendingCoverOffer ?? null}
                     pendingSwapState={pendingSwapState}
                     onPress={() => setSelectedShiftId(shift.id)}
                   />
@@ -679,6 +685,10 @@ function ScheduleScreenContent({
             setFormState({ open: true, mode: 'edit', initialShift: shift });
           }}
           onRequestSwap={(shift) => setRequestSwapShiftId(shift.id)}
+          onCoverSuccess={(message) => {
+            setSelectedShiftId(null);
+            setSnackbarMessage(message);
+          }}
           onDeleted={handleDeletedShift}
           onNotFound={handleShiftNotFound}
         />

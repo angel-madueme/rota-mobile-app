@@ -569,9 +569,28 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
           <RequestSwapSheet open shift={sampleShifts[0]} teamTimeZone="America/New_York"
             currentUserId="u_staff_1" members={members} onClose={jest.fn()} onConfirm={jest.fn()} />
         ) : (
-          <ShiftDetailSheet shift={sampleShifts[0]} teamId="team_harbour" teamTimeZone="America/New_York"
-            currentUserId="u_owner_1" assigneeEmail="alex.staff@example.com" canManage now={FROZEN_NOW}
-            onClose={jest.fn()} onEdit={jest.fn()} onDeleted={jest.fn()} onNotFound={jest.fn()} />
+          <ShiftDetailSheet
+            shift={{
+              ...sampleShifts[0],
+              needsCover: true,
+              pendingCoverOffer: {
+                id: 'cov_stack_1',
+                offererUserId: 'u_staff_2',
+                offererEmail: 'sam.staff@example.com',
+                status: 'PENDING',
+              },
+            }}
+            teamId="team_harbour"
+            teamTimeZone="America/New_York"
+            currentUserId="u_owner_1"
+            assigneeEmail="alex.staff@example.com"
+            canManage
+            now={FROZEN_NOW}
+            onClose={jest.fn()}
+            onEdit={jest.fn()}
+            onDeleted={jest.fn()}
+            onNotFound={jest.fn()}
+          />
         ));
         const actions = activeComponent!.root.findByType(SheetActions);
         const buttons = actions.findAllByType(Button);
@@ -579,8 +598,12 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
           flexDirection: 'column', gap: 12,
         });
         expect(buttons.map((button) => button.props.children)).toEqual(
-          sheet === 'Request swap' ? ['Send request', 'Cancel'] : ['Edit shift', 'Delete'],
+          sheet === 'Request swap' ? ['Send request', 'Cancel'] : ['Approve', 'Decline'],
         );
+        if (sheet === 'Shift details') {
+          expect(activeComponent!.root.findByProps({ testID: 'shift-detail-edit-button' })).toBeDefined();
+          expect(activeComponent!.root.findByProps({ testID: 'shift-detail-delete-button' })).toBeDefined();
+        }
         for (const button of buttons) {
           expect(button.props.size).toBe('sheet');
           const pressable = button.findByProps({ accessibilityRole: 'button' });

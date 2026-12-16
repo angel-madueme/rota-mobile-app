@@ -12,6 +12,9 @@ import type { ColorTheme } from '../../../theme/colors';
 
 export type StatusBadgeStatus =
   | 'unassigned'
+  | 'open'
+  | 'needs-cover'
+  | 'offer-pending'
   | 'mine'
   | 'swap-pending'
   | 'swap-approved'
@@ -41,6 +44,24 @@ export const STATUS: Record<StatusBadgeStatus, StatusMeta> = {
     icon: 'person_off',
     bgKey: 'shiftUnassignedBg',
     fgKey: 'shiftUnassignedFg',
+  },
+  open: {
+    label: 'Open',
+    icon: 'person_add',
+    bgKey: 'shiftOpenBg',
+    fgKey: 'shiftOpenFg',
+  },
+  'needs-cover': {
+    label: 'Needs cover',
+    icon: 'users',
+    bgKey: 'shiftNeedsCoverBg',
+    fgKey: 'shiftNeedsCoverFg',
+  },
+  'offer-pending': {
+    label: 'Offer pending',
+    icon: 'hourglass_top',
+    bgKey: 'shiftOfferPendingBg',
+    fgKey: 'shiftOfferPendingFg',
   },
   mine: {
     label: 'Your shift',
@@ -133,6 +154,51 @@ export const STATUS: Record<StatusBadgeStatus, StatusMeta> = {
     fgKey: 'swapPendingFg',
   },
 };
+
+export interface ShiftBadgesResolution {
+  roleBadge: 'mine' | 'unassigned' | null;
+  coverBadge: 'offer-pending' | 'needs-cover' | 'open' | null;
+  hasStarted: boolean;
+}
+
+/**
+ * Computes consistent badge priority for Schedule cards and ShiftDetailSheet header (Decision 0059).
+ * Cover badges only appear on future shifts (startsAt > now):
+ * Offer pending > Needs cover > Open (replacing Unassigned on future unassigned shifts).
+ */
+export function resolveShiftBadges(input: {
+  assigneeUserId: string | null;
+  currentUserId?: string;
+  startsAt: string;
+  needsCover?: boolean;
+  pendingCoverOffer?: { status: string } | null;
+  now?: Date;
+}): ShiftBadgesResolution {
+  const startMs = Date.parse(input.startsAt);
+  const nowMs = (input.now ?? new Date()).getTime();
+  const hasStarted = Number.isNaN(startMs) || startMs <= nowMs;
+  const isMine = Boolean(input.currentUserId && input.assigneeUserId === input.currentUserId);
+  const isUnassigned = input.assigneeUserId === null;
+
+  let coverBadge: ShiftBadgesResolution['coverBadge'] = null;
+  if (!hasStarted) {
+    if (input.pendingCoverOffer?.status === 'PENDING') {
+      coverBadge = 'offer-pending';
+    } else if (input.needsCover) {
+      coverBadge = 'needs-cover';
+    } else if (isUnassigned) {
+      coverBadge = 'open';
+    }
+  }
+
+  const roleBadge: ShiftBadgesResolution['roleBadge'] = isMine
+    ? 'mine'
+    : isUnassigned && hasStarted
+      ? 'unassigned'
+      : null;
+
+  return { roleBadge, coverBadge, hasStarted };
+}
 
 export interface StatusBadgeProps {
   status: StatusBadgeStatus;

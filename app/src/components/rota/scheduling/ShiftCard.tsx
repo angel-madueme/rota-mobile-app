@@ -17,8 +17,9 @@ import {
 import { useTheme } from '../../../theme';
 import { Icon } from '../../core/Icon';
 import { Avatar } from '../../containment/Avatar';
-import { StatusBadge } from './StatusBadge';
+import { StatusBadge, resolveShiftBadges } from './StatusBadge';
 import { TimeRange } from './WeekSelector';
+import type { PendingCoverOfferSummary } from '../../../lib/shifts';
 
 export interface ShiftCardProps {
   title: string;
@@ -27,10 +28,15 @@ export interface ShiftCardProps {
   teamTimeZone: string;
   contextDayKey?: string;
   assigneeEmail?: string | null;
+  assigneeUserId?: string | null;
+  currentUserId?: string;
   note?: string | null;
   isMine?: boolean;
   isUnassigned?: boolean;
+  needsCover?: boolean;
+  pendingCoverOffer?: PendingCoverOfferSummary | null;
   pendingSwapState?: 'optimistic' | 'pending' | null;
+  now?: Date;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -43,27 +49,39 @@ export function ShiftCard({
   teamTimeZone,
   contextDayKey,
   assigneeEmail,
+  assigneeUserId,
+  currentUserId,
   note,
   isMine = false,
   isUnassigned = false,
+  needsCover = false,
+  pendingCoverOffer = null,
   pendingSwapState = null,
+  now,
   onPress,
   style,
   testID,
 }: ShiftCardProps): React.ReactElement {
   const { theme } = useTheme();
 
+  const effectiveAssigneeId =
+    assigneeUserId !== undefined ? assigneeUserId : isUnassigned ? null : isMine ? (currentUserId ?? '__mine__') : '__other__';
+  const effectiveCurrentUserId = currentUserId ?? (isMine ? '__mine__' : undefined);
+
+  const { roleBadge, coverBadge } = resolveShiftBadges({
+    assigneeUserId: effectiveAssigneeId,
+    currentUserId: effectiveCurrentUserId,
+    startsAt,
+    needsCover,
+    pendingCoverOffer,
+    now,
+  });
+
   const accentColor = isMine
     ? theme.colors.shiftMineAccent
     : isUnassigned
       ? theme.colors.shiftUnassignedAccent
       : theme.colors.shiftAssignedAccent;
-
-  const badgeStatus = isMine
-    ? 'mine'
-    : isUnassigned
-      ? 'unassigned'
-      : undefined;
 
   const trimmedNote = note?.trim() ? note.trim() : null;
 
@@ -100,9 +118,12 @@ export function ShiftCard({
               contextDayKey={contextDayKey}
             />
           </View>
-          {badgeStatus || pendingSwapState ? (
+          {roleBadge || coverBadge || pendingSwapState ? (
             <View style={styles.badgeStack}>
-              {badgeStatus ? <StatusBadge status={badgeStatus} /> : null}
+              {roleBadge ? <StatusBadge status={roleBadge} /> : null}
+              {coverBadge ? (
+                <StatusBadge testID="shift-card-cover-badge" status={coverBadge} />
+              ) : null}
               {pendingSwapState === 'optimistic' ? (
                 <StatusBadge
                   testID="shift-card-swap-badge"

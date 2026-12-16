@@ -7,7 +7,7 @@
 
 import { resolveMemberLabel } from '../lib/memberLabel';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as ExpoRouter from 'expo-router';
 import { useTheme } from '../theme';
 import { Button } from '../components/actions/Button';
@@ -21,9 +21,15 @@ import {
   RemovedFromTeamDialog,
   RemovedNoticeHostContext,
 } from '../components/rota/people/RemovedFromTeamDialog';
+import {
+  CoverOfferCard,
+  type CoverOfferCardAction,
+} from '../components/rota/scheduling/CoverOfferCard';
 import { SwapCard, type SwapCardAction } from '../components/rota/scheduling/SwapCard';
 import { ApiError } from '../lib/apiClient';
 import { useAuthStore } from '../lib/authStore';
+import { invalidateCoverRelatedQueries, useApproveCoverOfferMutation, useDeclineCoverOfferMutation, usePendingCoverOffersQuery, useWithdrawCoverOfferMutation } from '../lib/cover';
+import { mapCoverMutationError } from '../lib/coverErrors';
 import { resolveTeamTimeZone } from '../lib/shiftTime';
 import { mapSwapLoadError, mapSwapMutationError } from '../lib/swapErrors';
 import {
@@ -182,35 +188,47 @@ function SwapsScreenContent({
 
   const [statusFilter, setStatusFilter] = useState<SwapStatus>('PENDING');
   const [inFlight, setInFlight] = useState<{ swapId: string; action: SwapCardAction } | null>(null);
+  const [inFlightCover, setInFlightCover] = useState<{
+    offerId: string;
+    action: CoverOfferCardAction;
+  } | null>(null);
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
   const [manualRefreshing, setManualRefreshing] = useState(false);
 
   const inFlightRef = useRef(false);
+  const coverInFlightRef = useRef(false);
   const handled404ErrorRef = useRef<unknown>(null);
 
   const swapsQuery = useTeamSwapsQuery(teamId, statusFilter);
+  const coverOffersQuery = usePendingCoverOffersQuery(teamId);
   const membersQuery = useTeamMembersQuery(teamId);
   const acceptMutation = useAcceptSwapMutation(teamId);
   const declineMutation = useDeclineSwapMutation(teamId);
   const approveMutation = useApproveSwapMutation(teamId);
   const rejectMutation = useRejectSwapMutation(teamId);
   const cancelMutation = useCancelSwapMutation(teamId);
+  const approveCoverMutation = useApproveCoverOfferMutation(teamId);
+  const declineCoverMutation = useDeclineCoverOfferMutation(teamId);
+  const withdrawCoverMutation = useWithdrawCoverOfferMutation(teamId);
 
   const refetchRef = useRef({
     refetchSwaps: swapsQuery.refetch,
+    refetchCoverOffers: coverOffersQuery.refetch,
     refetchMembers: membersQuery.refetch,
   });
 
   useEffect(() => {
     refetchRef.current = {
       refetchSwaps: swapsQuery.refetch,
+      refetchCoverOffers: coverOffersQuery.refetch,
       refetchMembers: membersQuery.refetch,
     };
-  }, [swapsQuery.refetch, membersQuery.refetch]);
+  }, [swapsQuery.refetch, coverOffersQuery.refetch, membersQuery.refetch]);
 
   useSwapsFocusEffect(
     useCallback(() => {
       void refetchRef.current.refetchSwaps();
+      void refetchRef.current.refetchCoverOffers();
       void refetchRef.current.refetchMembers();
     }, []),
   );
@@ -228,9 +246,11 @@ function SwapsScreenContent({
   useEffect(() => {
     const err = swapsQuery.isError
       ? swapsQuery.error
-      : membersQuery.isError
-        ? membersQuery.error
-        : null;
+      : coverOffersQuery.isError
+        ? coverOffersQuery.error
+        : membersQuery.isError
+          ? membersQuery.error
+          : null;
     if (!err || handled404ErrorRef.current === err) {
       return;
     }
@@ -241,6 +261,8 @@ function SwapsScreenContent({
   }, [
     swapsQuery.isError,
     swapsQuery.error,
+    coverOffersQuery.isError,
+    coverOffersQuery.error,
     membersQuery.isError,
     membersQuery.error,
     teamId,
@@ -275,18 +297,87 @@ function SwapsScreenContent({
     });
   }, [swapsQuery.data]);
 
+  const pendingCoverOffers = useMemo(() => {
+    const list = (coverOffersQuery.data ?? []).filter((item) => item.status === 'PENDING');
+    return [...list].sort((a, b) => {
+      const diff = Date.parse(b.createdAt) - Date.parse(a.createdAt);
+      if (!Number.isNaN(diff) && diff !== 0) {
+        return diff;
+      }
+      return b.id.localeCompare(a.id);
+    });
+  }, [coverOffersQuery.data]);
+
   const handleRefresh = useCallback(async () => {
     setManualRefreshing(true);
     try {
-      await Promise.all([swapsQuery.refetch(), membersQuery.refetch()]);
+      await Promise.all([
+        swapsQuery.refetch(),
+        coverOffersQuery.refetch(),
+        membersQuery.refetch(),
+      ]);
     } finally {
       setManualRefreshing(false);
     }
-  }, [swapsQuery, membersQuery]);
+  }, [swapsQuery, coverOffersQuery, membersQuery]);
+
+  const runCoverAction = useCallback(
+    async (offerId: string, action: CoverOfferCardAction) => {
+      if (coverInFlightRef.current || inFlightRef.current) {
+        return;
+      }
+      coverInFlightRef.current = true;
+      setInFlightCover({ offerId, action });
+      try {
+        if (action === 'approve') {
+          await approveCoverMutation.mutateAsync(offerId);
+          setSnackbarMessage('Cover offer approved.');
+        } else if (action === 'decline') {
+          await declineCoverMutation.mutateAsync(offerId);
+          setSnackbarMessage('Cover offer declined.');
+        } else {
+          await withdrawCoverMutation.mutateAsync(offerId);
+          setSnackbarMessage('Cover offer withdrawn.');
+        }
+      } catch (err: unknown) {
+        const outcome = mapCoverMutationError(err, action);
+        if (outcome.kind === 'quiet') {
+          return;
+        }
+        if (outcome.kind === 'not_found') {
+          const check = await handleTeam404RemovalCheck(
+            teamId,
+            activeMembership.team.name,
+            setActiveTeamId,
+          );
+          if (!check.removed) {
+            setSnackbarMessage(outcome.message);
+            void invalidateCoverRelatedQueries(teamId);
+          }
+          return;
+        }
+        setSnackbarMessage(outcome.message);
+        if (outcome.kind === 'already_resolved' || outcome.kind === 'conflict') {
+          void invalidateCoverRelatedQueries(teamId);
+        }
+      } finally {
+        coverInFlightRef.current = false;
+        setInFlightCover(null);
+      }
+    },
+    [
+      approveCoverMutation,
+      declineCoverMutation,
+      withdrawCoverMutation,
+      teamId,
+      activeMembership.team.name,
+      setActiveTeamId,
+    ],
+  );
 
   const runAction = useCallback(
     async (swapId: string, action: SwapCardAction) => {
-      if (inFlightRef.current) {
+      if (inFlightRef.current || coverInFlightRef.current) {
         return;
       }
       inFlightRef.current = true;
@@ -434,40 +525,90 @@ function SwapsScreenContent({
             >
               {loadErrorMessage}
             </EmptyState>
-          ) : swaps.length === 0 ? (
-            <EmptyState
-              testID="swaps-empty-state"
-              icon="swap_horiz"
-              tone={statusFilter === 'PENDING' ? 'primary' : 'neutral'}
-              title={emptyStateCopy.title}
-            >
-              {emptyStateCopy.body}
-            </EmptyState>
           ) : (
-            <View style={styles.cardList}>
-              {swaps.map((swap) => (
-                <SwapCard
-                  key={swap.id}
-                  swap={swap}
-                  teamTimeZone={teamTimeZone}
-                  currentUserId={currentUserId}
-                  resolveMemberEmail={resolveMemberEmail}
-                  canManage={canManage}
-                  activeAction={inFlight?.swapId === swap.id ? inFlight.action : null}
-                  actionsDisabled={Boolean(inFlight && inFlight.swapId !== swap.id)}
-                  onAccept={(id) => { void runAction(id, 'accept'); }}
-                  onDecline={(id) => { void runAction(id, 'decline'); }}
-                  onApprove={(id) => {
-                    void runAction(id, 'approve');
-                  }}
-                  onReject={(id) => {
-                    void runAction(id, 'reject');
-                  }}
-                  onCancel={(id) => {
-                    void runAction(id, 'cancel');
-                  }}
-                />
-              ))}
+            <View style={styles.sectionsWrap}>
+              {statusFilter === 'PENDING' && pendingCoverOffers.length > 0 ? (
+                <View testID="swaps-cover-offers-section" style={styles.coverSection}>
+                  <Text
+                    testID="swaps-cover-offers-heading"
+                    accessibilityRole="header"
+                    style={{
+                      fontFamily: theme.typography.titleMedium.fontFamily,
+                      fontSize: theme.typography.titleMedium.fontSize,
+                      lineHeight: theme.typography.titleMedium.lineHeight,
+                      color: theme.colors.onSurface,
+                    }}
+                  >
+                    Cover offers
+                  </Text>
+                  <View style={styles.cardList}>
+                    {pendingCoverOffers.map((offer) => (
+                      <CoverOfferCard
+                        key={offer.id}
+                        offer={offer}
+                        teamTimeZone={teamTimeZone}
+                        currentUserId={currentUserId}
+                        resolveMemberEmail={resolveMemberEmail}
+                        canManage={canManage}
+                        activeAction={
+                          inFlightCover?.offerId === offer.id ? inFlightCover.action : null
+                        }
+                        actionsDisabled={Boolean(
+                          inFlight || (inFlightCover && inFlightCover.offerId !== offer.id),
+                        )}
+                        onApprove={(id) => {
+                          void runCoverAction(id, 'approve');
+                        }}
+                        onDecline={(id) => {
+                          void runCoverAction(id, 'decline');
+                        }}
+                        onWithdraw={(id) => {
+                          void runCoverAction(id, 'withdraw');
+                        }}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
+              {swaps.length === 0 ? (
+                <EmptyState
+                  testID="swaps-empty-state"
+                  icon="swap_horiz"
+                  tone={statusFilter === 'PENDING' ? 'primary' : 'neutral'}
+                  title={emptyStateCopy.title}
+                >
+                  {emptyStateCopy.body}
+                </EmptyState>
+              ) : (
+                <View style={styles.cardList}>
+                  {swaps.map((swap) => (
+                    <SwapCard
+                      key={swap.id}
+                      swap={swap}
+                      teamTimeZone={teamTimeZone}
+                      currentUserId={currentUserId}
+                      resolveMemberEmail={resolveMemberEmail}
+                      canManage={canManage}
+                      activeAction={inFlight?.swapId === swap.id ? inFlight.action : null}
+                      actionsDisabled={Boolean(
+                        inFlightCover || (inFlight && inFlight.swapId !== swap.id),
+                      )}
+                      onAccept={(id) => { void runAction(id, 'accept'); }}
+                      onDecline={(id) => { void runAction(id, 'decline'); }}
+                      onApprove={(id) => {
+                        void runAction(id, 'approve');
+                      }}
+                      onReject={(id) => {
+                        void runAction(id, 'reject');
+                      }}
+                      onCancel={(id) => {
+                        void runAction(id, 'cancel');
+                      }}
+                    />
+                  ))}
+                </View>
+              )}
             </View>
           )}
         </ScrollView>
@@ -508,6 +649,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
   },
   skeletonList: {
+    gap: 12,
+  },
+  sectionsWrap: {
+    gap: 16,
+  },
+  coverSection: {
     gap: 12,
   },
   cardList: {

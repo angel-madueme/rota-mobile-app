@@ -25,6 +25,7 @@ export interface BottomSheetProps {
   open?: boolean;
   onClose?: () => void;
   title?: string;
+  headerActions?: React.ReactNode;
   children?: React.ReactNode;
   handle?: boolean;
   actions?: React.ReactNode;
@@ -36,6 +37,7 @@ type BottomSheetModalProps = Omit<BottomSheetProps, 'open'>;
 function BottomSheetModal({
   onClose,
   title,
+  headerActions,
   children,
   handle = true,
   actions,
@@ -160,12 +162,14 @@ function BottomSheetModal({
                       paddingTop: handle ? theme.spacing.space8 : theme.spacing.space24,
                       paddingHorizontal: theme.spacing.space24,
                       paddingBottom: theme.spacing.space8,
+                      gap: theme.spacing.space8,
                     },
                   ]}
                 >
                   <Text
                     accessibilityRole="header"
                     style={{
+                      flex: 1,
                       fontFamily: theme.typography.titleLarge.fontFamily,
                       fontSize: theme.typography.titleLarge.fontSize,
                       lineHeight: theme.typography.titleLarge.lineHeight,
@@ -174,6 +178,7 @@ function BottomSheetModal({
                   >
                     {title}
                   </Text>
+                  {headerActions ? <View style={styles.headerActions}>{headerActions}</View> : null}
                 </View>
               ) : null}
 
@@ -248,7 +253,15 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     opacity: 0.4,
   },
-  titleWrap: {},
+  titleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   scrollView: {
     flexShrink: 1,
   },
