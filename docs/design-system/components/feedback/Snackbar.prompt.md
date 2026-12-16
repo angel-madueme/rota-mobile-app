@@ -10,9 +10,22 @@ All swap outcome toasts and plain-English error messages live here as the single
 
 - Success outcomes on Swaps screen:
   - Approve: `"Swap approved."`
-  - Reject: `"Swap declined."`
+  - Reject / target decline: `"Swap declined."`
   - Cancel: `"Swap cancelled."`
+  - Cover offer actions (Schedule & Swaps): `"Cover requested."`, `"Cover request cancelled."`, `"Cover offer sent."`, `"Cover offer withdrawn."`, `"Cover offer approved."`, `"Cover offer declined."`.
   - Request swap (Schedule): no success toast; instead `ShiftCard` shows an immediate optimistic `"Swap requested"` badge, settling to `"Awaiting approval"`.
+- Cover mutation error copy (`mapCoverMutationError`, and `SHIFT_HAS_PENDING_COVER` on `mapSwapMutationError`):
+  - `SHIFT_OVERLAP` (409): `"You already have a shift at that time."`
+  - `COVER_OFFER_PENDING` (409): `"Someone else already offered to cover this shift."`
+  - `SHIFT_NOT_OPEN` (409): `"This shift is no longer open for cover."`
+  - `SHIFT_HAS_PENDING_SWAP` (409): `"This shift has a swap request waiting. Decide that first."`
+  - `SHIFT_HAS_PENDING_COVER` (409): `"This shift is waiting for cover. Cancel the cover request first."`
+  - `COVER_ALREADY_REQUESTED` (409): `"Cover was already requested for this shift."`
+  - `ALREADY_RESOLVED` (409): `"This offer was already decided."`
+  - `VALIDATION_ERROR` (400): `"It is too late to change cover for this shift."`
+  - `FORBIDDEN` (403): `"You do not have permission to do that."`
+  - `NOT_FOUND` (404): `"This shift or offer is no longer available."`
+  - `TEAM_RESTRICTED` (402) and `RATE_LIMITED` (429): shared swap/shift messages.
 - Swap mutation errors (`mapSwapMutationError`):
   - `ALREADY_RESOLVED` (409): `"This swap request has already been resolved."`
   - `SHIFT_OVERLAP` (409): `"This person already has a shift at that time."`

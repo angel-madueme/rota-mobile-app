@@ -11,7 +11,8 @@ Layout from top to bottom:
    - `"Approved"`
    - `"Declined"`
    - `"Cancelled"`
-3. List uses existing padding, status chips and pull-to-refresh. The Declined chip queries REJECTED for target declines and manager rejections.
+3. Below the status strip on the `Pending` filter, when at least one pending cover offer exists (`GET /api/v1/teams/:teamId/cover-offers?status=PENDING`), displays a `"Cover offers"` section header followed by `CoverOfferCard` items (Approve/Decline for Managers and Owners, Withdraw offer/Approve if self-offering Manager, Withdraw offer for Staff). Hidden completely when empty so swap loading and empty states remain unchanged.
+4. Swap list uses existing padding, status chips and pull-to-refresh. The Declined chip queries REJECTED for target declines and manager rejections.
 
 ## Consent and actions (decision 0053)
 
