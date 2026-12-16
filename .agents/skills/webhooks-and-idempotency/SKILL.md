@@ -24,7 +24,7 @@ The app never decides that money arrived. A webhook is only a **hint**. The serv
 | `server/src/lib/paymentProvider.ts` | The `PaymentProvider` interface (the Adapter pattern) |
 | `server/src/lib/paymentProvider.flutterwave.ts` | The real adapter. Uses `fetch`. Built after SPIKE S1 |
 | `server/src/lib/paymentProvider.fake.ts` | The fake for tests |
-| `server/src/modules/billing/webhook.route.ts` | The webhook route (raw body) |
+| `server/src/modules/billing/webhook.route.ts` | The webhook route (`verif-hash` constant-time header check, JSON body; no raw body required) |
 | `server/src/jobs/webhookProcessor.ts` | The job that verifies and applies |
 | `server/src/middleware/idempotency.ts` | `Idempotency-Key` handling |
 | `server/src/jobs/reconciler.ts` | Re-enqueues stored but unprocessed events |
@@ -62,8 +62,8 @@ export interface PaymentProvider {
   createCheckout(i: { txRef: string; amountCents: number; currency: 'USD'; customerEmail: string; redirectUrl: string }): Promise<{ checkoutUrl: string }>;
   verifyTransaction(txRef: string): Promise<VerifiedTransaction>;
   chargeToken(i: { token: string; txRef: string; amountCents: number; currency: 'USD'; customerEmail: string }): Promise<{ accepted: boolean }>;
-  verifySignature(rawBody: Buffer, headers: Record<string, string | string[] | undefined>): boolean;
-  parseEvent(rawBody: Buffer): ParsedEvent;
+  verifySignature(headers: Record<string, string | string[] | undefined>): boolean;
+  parseEvent(payload: unknown): ParsedEvent;
 }
 ```
 
@@ -71,23 +71,23 @@ export interface PaymentProvider {
 
 ## Step 2: The fake provider
 
-Tests never call Flutterwave. The fake must be able to simulate: success, failure, pending, amount mismatch, currency mismatch, unknown `tx_ref`, bad signature, duplicate events, and a slow response. It signs bodies with an HMAC so the **raw-body test is real**. (The fake's HMAC is only a test device. The real scheme comes from S1, hidden inside the real adapter.)
+Tests never call Flutterwave. The fake must be able to simulate: success, failure, pending, amount mismatch, currency mismatch, unknown `tx_ref`, bad signature, duplicate events, and a slow response. (Per SPIKE S1 / decision record 0015 and PRD 9.5, Flutterwave v3 authenticates via the static `verif-hash` header rather than a signature over body bytes, so no raw body reading is required; the handler never trusts body fields and the job always re-verifies with `verifyTransaction`.)
 
 ## Step 3: The webhook route
 
-Rules: raw body, verify first, store once, enqueue, answer fast, no payment logic here. This demo was run: a valid body gives 200, a duplicate gives 200, a re-serialized body gives 401, a missing signature gives 401.
+Rules: verify `verif-hash` first in constant time (`crypto.timingSafeEqual`, no raw body required for Flutterwave v3 per PRD 9.5 and decision record 0015), store the event once, enqueue a job, answer fast, and never apply payment logic or trust body fields here.
 
 ```ts
 import express from 'express';
-import { createHmac, timingSafeEqual, createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
-// ---- fake provider signature (HMAC-SHA256 over the RAW bytes) ----
-const SECRET = 'whsec_test';
-export const sign = (raw: Buffer | string) => createHmac('sha256', SECRET).update(raw).digest('hex');
-export function verifySignature(raw: Buffer, header: string | undefined): boolean {
+// ---- Flutterwave v3 verif-hash header check (constant-time, no raw body needed) ----
+const WEBHOOK_SECRET = 'whsec_test';
+export function verifyVerifHash(header: string | undefined): boolean {
   if (!header) return false;
-  const a = Buffer.from(sign(raw)); const b = Buffer.from(header);
-  return a.length === b.length && timingSafeEqual(a, b);
+  const a = createHash('sha256').update(header).digest();
+  const b = createHash('sha256').update(WEBHOOK_SECRET).digest();
+  return timingSafeEqual(a, b);
 }
 
 // ---- canonical JSON for idempotency request hashes ----
@@ -101,31 +101,17 @@ export function canonical(v: unknown): string {
 export const requestHash = (method: string, route: string, body: unknown) =>
   createHash('sha256').update(canonical({ method, route, body })).digest('hex');
 
-// ---- app: webhook route mounted BEFORE express.json() ----
+// ---- app: webhook route with standard JSON parser and constant-time verif-hash check ----
 const seen = new Set<string>();
 const app = express();
-app.post('/api/v1/webhooks/flutterwave', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
-  const raw = req.body as Buffer;
-  if (!verifySignature(raw, req.header('x-fake-signature'))) return res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Invalid signature' } });
-  const evt = JSON.parse(raw.toString('utf8'));
+app.use(express.json({ limit: '1mb' }));
+app.post('/api/v1/webhooks/flutterwave', (req, res) => {
+  if (!verifyVerifHash(req.header('verif-hash'))) return res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Invalid signature' } });
+  const evt = req.body as { id?: string };
+  if (!evt.id) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Missing event id' } });
   if (seen.has(evt.id)) return res.status(200).json({ data: { duplicate: true } });
   seen.add(evt.id);
   res.status(200).json({ data: { received: true } });
-});
-app.use(express.json());
-
-const server = app.listen(0, async () => {
-  const port = (server.address() as any).port; const url = `http://127.0.0.1:${port}/api/v1/webhooks/flutterwave`;
-  const body = '{"id":"evt_1","tx_ref":"att_1"}';
-  const post = async (b: string, sig: string) => (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-fake-signature': sig }, body: b })).status;
-  console.log('valid raw body       ->', await post(body, sign(body)), '(expect 200)');
-  console.log('same event again     ->', await post(body, sign(body)), '(expect 200, duplicate)');
-  const reserialized = JSON.stringify(JSON.parse(body), null, 2);
-  console.log('re-serialized body   ->', await post(reserialized, sign(body)), '(expect 401)');
-  console.log('no signature         ->', await post(body, ''), '(expect 401)');
-  console.log('hash same order      ->', requestHash('POST', '/x', { a: 1, b: 2 }) === requestHash('POST', '/x', { b: 2, a: 1 }));
-  console.log('hash diff body       ->', requestHash('POST', '/x', { a: 1 }) !== requestHash('POST', '/x', { a: 2 }));
-  server.close();
 });
 ```
 

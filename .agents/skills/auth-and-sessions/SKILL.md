@@ -80,7 +80,7 @@ The access token carries only `sub` (user id) and `sid` (session id). **No role,
 
 ## Flow 2: login (FR-AUTH-01)
 
-1. Rate limit: 10 per 15 min per IP, 5 per 15 min per email. Fail closed if Redis is down (`503`).
+1. Rate limit: 10 per 10 min per IP, 5 per 10 min per email. Fail closed if Redis is down (`503`).
 2. Find the user. If none, or the user has no password (magic-link-only), still run `bcrypt.compare` against a fixed dummy hash, then return `401 UNAUTHENTICATED` "Email or password is incorrect".
 3. Wrong password: the same `401` and message.
 4. Correct password but `emailVerifiedAt` is null: `403 EMAIL_NOT_VERIFIED`. Only reveal this **after** the password is correct.

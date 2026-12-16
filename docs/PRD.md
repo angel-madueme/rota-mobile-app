@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.21 (see Appendix C) |
+| Version | 1.22 (see Appendix C) |
 | Owner | Angel |
 | Project | Rota mobile app |
 | Repo | `rota-mobile-app` (monorepo) |
@@ -683,11 +683,11 @@ Routed by the team's stored `shardIndex`, assigned at creation as `hash(teamId) 
 
 ## 11. API
 
-All routes live under `/api/v1`. All responses use the envelope `{ data }` or `{ error: { code, message } }`. Every request body, query, and param is validated with Zod. Every response carries `X-Request-Id`. Money fields end in `Cents`.
+All routes live under `/api/v1` (plus root `/health`, aliased at `/api/v1/health`). All responses use the envelope `{ data }` or `{ error: { code, message } }`, except `GET /health` and `GET /api/v1/health`, which are operational monitoring probes returning `{ status: 'ok' | 'degraded', checks: { database: { global, shard0, shard1 }, redis } }` directly (`200` or `503`). Every request body, query, and param is validated with Zod. Every response carries `X-Request-Id`. Money fields end in `Cents`.
 
 | Area | Method and path | Min role | Notes |
 |---|---|---|---|
-| Health | `GET /health` | none | Checks database and Redis |
+| Health | `GET /health`, `GET /api/v1/health` | none | Operational probe; returns `{ status, checks }` directly without the `{ data }` envelope (`200` when ok, `503` when degraded) |
 | Auth | `POST /auth/signup` | none | Rate limited. Same response for new and existing emails |
 | | `POST /auth/resend-verification` | none | Rate limited. Same response always |
 | | `POST /auth/login` | none | Rate limited |
@@ -730,7 +730,7 @@ All routes live under `/api/v1`. All responses use the envelope `{ data }` or `{
 | Webhooks | `POST /webhooks/flutterwave` | provider | Signature verified |
 | Links | `GET /l/invite`, `GET /l/magic`, `GET /l/reset`, `GET /l/pay-return` | none | HTML landing pages that open the app (`/l/magic` handles both magic link and email verification, decision record 0002) |
 
-Standard error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `TOKEN_REUSED` (401), `FORBIDDEN` (403), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `SWAP_NOT_ACCEPTED` (409, the target has not accepted yet), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500, or 503 when a fail-closed rate limiter loses Redis).
+Standard error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `TOKEN_REUSED` (401), `FORBIDDEN` (403), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `SWAP_NOT_ACCEPTED` (409, the target has not accepted yet), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `PLAN_NO_EXTRA_SEATS` (409, Starter plan cannot add extra seats), `SEATS_EXCEED_TARGET` (409, current and invited seats exceed target plan limit), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500, or 503 when a fail-closed rate limiter loses Redis).
 
 ---
 
@@ -1290,3 +1290,4 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.19 | 2026-12-02 | Clarify FR-TEAM-04 Milestone 2 scope: member removal deletes only the membership row and frees the seat immediately, while unassigning future shifts, cancelling pending swaps, and writing activity events defer to Milestone 3 (decision record 0042). |
 | 1.20 | 2026-12-10 | Add target consent, response routes, acceptance idempotency and SWAP_NOT_ACCEPTED (decision 0053). |
 | 1.21 | 2026-12-14 | Add first-run choice screen, Your invites screen, pending invites endpoints (`GET /invites/pending`, `POST /invites/:inviteId/accept`), session-only skip into teamless tabs, and 503 note on `INTERNAL` in Section 11 (decision 0054). |
+| 1.22 | 2026-12-16 | Pre-M4 reconciliation: add 409 PLAN_NO_EXTRA_SEATS and 409 SEATS_EXCEED_TARGET to Section 11 error codes, and document the direct non-enveloped `/health` and `/api/v1/health` probe shape in Section 11. |

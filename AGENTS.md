@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 2.27 (audited against PRD v1.4) |
+| Version | 2.28 (last reconciled on 2026-12-16 for the items in PRD Appendix C v1.22; full audit against the PRD pending) |
 | Applies to | Every coding agent on this repo (Antigravity, OpenCode, or any other) |
 
 | Owner | Angel |
@@ -344,7 +344,7 @@ The naive formula gives a negative charge when "Team with many extra seats" is m
 - Pending invites count as seats (D-20).
 - The proration function has a 17-case table test (PRD 9.4) and a property test. Any change to billing code must keep both green.
 - If SPIKE S1 fails, the fallbacks are in PRD Q-03 and Q-04. Do not apply a fallback without Angel's approval and a decision record.
-- SPIKE S1 is unproven. Do not hard-code assumptions about Flutterwave USD behavior, minimum charge, tokenized renewals, or webhook signatures until the spike report exists.
+- SPIKE S1 passed and is recorded in `docs/decisions/0015-spike-s1-flutterwave.md` (Flutterwave v3 USD checkout, `verif-hash` constant-time header check plus mandatory transaction verify re-check, tokenized renewals with 3DS redirect, and 100-cent platform minimum rule Q-08). Keep all Flutterwave calls behind `PaymentProvider` using `fetch`.
 
 ---
 
@@ -380,7 +380,7 @@ Detail lives in `.agents/rules/security.md` and the `auth-and-sessions` skill.
 - The full list of server variables is PRD section 15.1. Do not add a variable without updating `.env.example` and asking Angel.
 - `CARD_TOKEN_ENCRYPTION_KEY` encrypts stored card tokens. Card numbers are never stored, logged, or seen by the server.
 - Logs must never contain: passwords, tokens, refresh tokens, magic link tokens, card data, the `Authorization` header, or full provider payloads. Configure Pino redaction and test it.
-- `audit:public-env` (app) must pass: no `EXPO_PUBLIC_` variable other than the two allowed ones.
+- Manual `EXPO_PUBLIC_` check (app): search `app/src` for `EXPO_PUBLIC_` and confirm only `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_SENTRY_DSN` exist and neither holds a secret (building an automated `audit:public-env` script is recorded as a follow-up in `docs/SECURITY.md`).
 
 ### 10.5 Threats
 
@@ -549,7 +549,7 @@ Angel develops on **Windows** with a physical Android phone.
 | Where | Scripts |
 |---|---|
 | `server/` | `dev`, `build`, `start`, `test`, `typecheck`, `lint`, `db:migrate:all`, `db:generate`, `db:seed`, `billing:rebuild`, `jobs:failed` |
-| `app/` | `start`, `android`, `build:dev`, `typecheck`, `lint`, `test`, `audit:public-env` |
+| `app/` | `start`, `android`, `build:dev`, `typecheck`, `lint`, `test` |
 | root | `check` (runs typecheck, lint, and tests for both packages) |
 
 If a script is missing when you need it, create it as part of the task and say so in the report.
@@ -704,6 +704,7 @@ UI defaults the PRD does not set: the week starts on Monday and times show in 24
 
 | Version | Date | Change |
 |---|---|---|
+| 2.28 | 2026-12-16 | Last reconciled on 2026-12-16 for the items in PRD Appendix C v1.22 (full audit against the PRD pending). Marked SPIKE S1 as resolved per decision record 0015, replaced missing `audit:public-env` references with manual `EXPO_PUBLIC_` verification (follow-up in `docs/SECURITY.md`), and aligned auth login rate limit (10 min) and webhook `verif-hash` notes. |
 | 2.24 | 2026-12-08 | Recorded Phase 23 member removal shard cleanup, in-process retry runner, `SWAP_CANCELLED` cause `MEMBER_REMOVED`, and versioned roster cache refinement (`rosterver:<teamId>`, `roster:<teamId>:v<version>`) in decision record 0049. |
 | 2.23 | 2026-12-07 | Added Phase 21 shard lock order and contended transaction `maxWait`/`timeout` rules to `.agents/rules/database-and-sharding.md` section 4 and pointed to them from `.agents/rules/backend-architecture.md` section 4.1 (decision record 0048). |
 | 2.22 | 2026-12-05 | Updated `.agents/rules/database-and-sharding.md` section 3 to explicitly allow parameterized tagged-template `$queryRaw` for row locks (`FOR UPDATE`) and transaction-scoped advisory locks (`pg_advisory_xact_lock`) alongside cursor comparisons, reflecting Phase 19 Shifts API concurrency locking (decision records 0046 and 0047). |
