@@ -1,9 +1,12 @@
 import { describeActivity, type ActivityEvent } from '../src/lib/activityText';
-import { formatActivityOccurredAt } from '../src/lib/shiftTime';
+import { formatActivityOccurredAt, formatActivityShiftWhen } from '../src/lib/shiftTime';
 
 const payload = {
   actorEmail: 'owner@example.com', assigneeEmail: 'staff@example.com',
   requesterEmail: 'requester@example.com', targetEmail: 'target@example.com',
+  ownerEmail: 'owner@example.com', offererEmail: 'offerer@example.com',
+  shiftStartsAt: '2026-12-09T14:00:00.000Z',
+  shiftEndsAt: '2026-12-09T22:00:00.000Z',
   title: 'Morning', shiftTitle: 'Morning', changes: { title: { old: 'Evening', new: 'Morning' } },
 };
 const event = (type: string, extra: object = {}): ActivityEvent => ({
@@ -74,5 +77,46 @@ describe('Activity sentences', () => {
   });
   it('uses a safe label for a malformed event time', () => {
     expect(formatActivityOccurredAt('bad', 'Africa/Lagos')).toBe('Time unavailable');
+  });
+
+  it('formats cover shift window without year in team time zone via formatActivityShiftWhen', () => {
+    expect(
+      formatActivityShiftWhen('2026-12-09T14:00:00.000Z', '2026-12-09T22:00:00.000Z', 'America/New_York'),
+    ).toBe('Wed 9 Dec, 09:00 - 17:00');
+    expect(formatActivityShiftWhen(undefined, '2026-12-09T22:00:00.000Z', 'America/New_York')).toBeNull();
+  });
+
+  it.each([
+    ['COVER_REQUESTED', 'owner@example.com asked for cover on Morning, Wed 9 Dec, 09:00 - 17:00.'],
+    ['COVER_OFFERED', 'offerer@example.com offered to cover Morning, Wed 9 Dec, 09:00 - 17:00.'],
+    ['COVER_APPROVED', 'owner@example.com approved offerer@example.com to cover Morning, Wed 9 Dec, 09:00 - 17:00.'],
+    ['COVER_DECLINED', 'owner@example.com declined the offer to cover Morning, Wed 9 Dec, 09:00 - 17:00.'],
+  ])('renders %s with team time zone shift window', (type, expected) => {
+    expect(describeActivity(event(type), undefined, 'America/New_York').sentence).toBe(expected);
+  });
+
+  it.each([
+    ['REQUESTER', 'owner@example.com cancelled the cover request for Morning, Wed 9 Dec, 09:00 - 17:00.'],
+    ['OFFERER', 'offerer@example.com withdrew the offer to cover Morning, Wed 9 Dec, 09:00 - 17:00.'],
+    ['SHIFT_CHANGED', 'The cover request for Morning, Wed 9 Dec, 09:00 - 17:00 ended because the shift changed.'],
+    ['SHIFT_DELETED', 'The cover request for Morning, Wed 9 Dec, 09:00 - 17:00 ended because the shift was deleted.'],
+    ['MEMBER_REMOVED', 'The cover request for Morning, Wed 9 Dec, 09:00 - 17:00 ended because a team member was removed.'],
+  ])('renders COVER_CANCELLED cause %s', (cause, expected) => {
+    expect(describeActivity(event('COVER_CANCELLED', { cause }), undefined, 'America/New_York').sentence).toBe(expected);
+  });
+
+  it('handles missing cover payload fields and unknown COVER_CANCELLED causes safely', () => {
+    expect(describeActivity(event('COVER_REQUESTED', {
+      ownerEmail: null,
+      actorEmail: null,
+      shiftTitle: null,
+      shiftStartsAt: null,
+      shiftEndsAt: null,
+    }), undefined, 'America/New_York').sentence).toBe(
+      'a team member asked for cover on the shift, the scheduled time.',
+    );
+    expect(describeActivity(event('COVER_CANCELLED', { cause: 'UNKNOWN' })).sentence).toBe(
+      'Something changed in your team.',
+    );
   });
 });
