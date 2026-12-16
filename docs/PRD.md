@@ -683,11 +683,11 @@ Routed by the team's stored `shardIndex`, assigned at creation as `hash(teamId) 
 
 ## 11. API
 
-All routes live under `/api/v1`. All responses use the envelope `{ data }` or `{ error: { code, message } }`. Every request body, query, and param is validated with Zod. Every response carries `X-Request-Id`. Money fields end in `Cents`.
+All routes live under `/api/v1` (plus root `/health`, aliased at `/api/v1/health`). All responses use the envelope `{ data }` or `{ error: { code, message } }`, except `GET /health` and `GET /api/v1/health`, which are operational monitoring probes returning `{ status: 'ok' | 'degraded', checks: { database: { global, shard0, shard1 }, redis } }` directly (`200` or `503`). Every request body, query, and param is validated with Zod. Every response carries `X-Request-Id`. Money fields end in `Cents`.
 
 | Area | Method and path | Min role | Notes |
 |---|---|---|---|
-| Health | `GET /health` | none | Checks database and Redis |
+| Health | `GET /health`, `GET /api/v1/health` | none | Operational probe; returns `{ status, checks }` directly without the `{ data }` envelope (`200` when ok, `503` when degraded) |
 | Auth | `POST /auth/signup` | none | Rate limited. Same response for new and existing emails |
 | | `POST /auth/resend-verification` | none | Rate limited. Same response always |
 | | `POST /auth/login` | none | Rate limited |
