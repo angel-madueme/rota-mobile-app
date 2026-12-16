@@ -89,6 +89,7 @@ export class MembersService {
     ]);
     const actorEmail = knownEmails.get(actorId) ?? 'unknown';
     const now = this.clock.now();
+    let coverChanged = false;
 
     const cleanupResult = await this.repo.cleanupRemovedMemberOnShard({
       scope,
@@ -98,9 +99,15 @@ export class MembersService {
       knownEmails,
       now,
       nextEventId: () => nanoid(),
+      onCoverChanged: () => {
+        coverChanged = true;
+      },
     });
 
-    const changed = cleanupResult.unassignedShiftCount > 0 || cleanupResult.cancelledSwapCount > 0;
+    const changed =
+      cleanupResult.unassignedShiftCount > 0 ||
+      cleanupResult.cancelledSwapCount > 0 ||
+      coverChanged;
     if (!options.bumpCalverOnlyIfChanged || changed) {
       await bumpCacheVersion(buildCalendarVersionKey(scope.teamId), this.cacheOptions);
     }

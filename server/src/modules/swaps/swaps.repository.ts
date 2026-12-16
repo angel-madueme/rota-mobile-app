@@ -54,6 +54,7 @@ export type CreateSwapRepoResult =
   | { kind: 'SELF_TARGET' }
   | { kind: 'NON_MEMBER_TARGET' }
   | { kind: 'DUPLICATE_PENDING' }
+  | { kind: 'SHIFT_HAS_PENDING_COVER' }
   | { kind: 'TARGET_OVERLAP' }
   | { kind: 'OK'; swap: SwapRecord; shift: SwapShiftSummaryRecord };
 
@@ -254,6 +255,9 @@ export class SwapsRepository {
         if (lockedShift.startsAt.getTime() <= params.now.getTime()) {
           return { kind: 'PAST_SHIFT' };
         }
+        if (lockedShift.coverRequestedAt !== null) {
+          return { kind: 'SHIFT_HAS_PENDING_COVER' };
+        }
         if (params.targetUserId === params.requesterId) {
           return { kind: 'SELF_TARGET' };
         }
@@ -265,7 +269,19 @@ export class SwapsRepository {
         // (2) Target assignee advisory lock
         await this.shiftsRepo.acquireAssigneeShiftLock(tx, params.scope.teamId, params.targetUserId);
 
-        // (3) Pending swap check / insert guarded by swap_requests_shift_id_pending_key
+        // (3) Pending cover and pending swap checks guarded by partial unique indexes
+        const existingPendingCover = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id
+          FROM cover_offers
+          WHERE shift_id = ${params.shiftId}
+            AND team_id = ${params.scope.teamId}
+            AND status = 'PENDING'
+          FOR UPDATE
+        `;
+        if (existingPendingCover[0]) {
+          return { kind: 'SHIFT_HAS_PENDING_COVER' };
+        }
+
         const existingPending = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id
           FROM swap_requests
