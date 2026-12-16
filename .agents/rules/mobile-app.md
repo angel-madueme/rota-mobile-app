@@ -166,7 +166,7 @@ Never optimistically update anything about money, seats, roles, or payments.
 
 ## 12. Security and bundle (FR-SEC-05)
 
-- The only `EXPO_PUBLIC_` variables: `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_SENTRY_DSN`. `npm run audit:public-env` lists all `EXPO_PUBLIC_` variables in the repo and fails on any other.
+- The only `EXPO_PUBLIC_` variables: `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_SENTRY_DSN`. Run a manual search across `app/src` for `EXPO_PUBLIC_` (for example `Get-ChildItem -Path app/src -Recurse -Include *.ts,*.tsx | Select-String "EXPO_PUBLIC_"`) and confirm neither holds a secret and no other `EXPO_PUBLIC_` variable exists (see `docs/SECURITY.md` for the follow-up to automate `audit:public-env`).
 - No secrets, keys, or provider URLs in the bundle.
 - Sentry for React Native, tagged with release and environment. Scrub tokens and personal data in `beforeSend`. Never log tokens.
 - Do not print tokens or full API responses with `console.log` in committed code.

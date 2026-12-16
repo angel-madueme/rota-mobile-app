@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.21 (see Appendix C) |
+| Version | 1.22 (see Appendix C) |
 | Owner | Angel |
 | Project | Rota mobile app |
 | Repo | `rota-mobile-app` (monorepo) |
@@ -1290,3 +1290,4 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.19 | 2026-12-02 | Clarify FR-TEAM-04 Milestone 2 scope: member removal deletes only the membership row and frees the seat immediately, while unassigning future shifts, cancelling pending swaps, and writing activity events defer to Milestone 3 (decision record 0042). |
 | 1.20 | 2026-12-10 | Add target consent, response routes, acceptance idempotency and SWAP_NOT_ACCEPTED (decision 0053). |
 | 1.21 | 2026-12-14 | Add first-run choice screen, Your invites screen, pending invites endpoints (`GET /invites/pending`, `POST /invites/:inviteId/accept`), session-only skip into teamless tabs, and 503 note on `INTERNAL` in Section 11 (decision 0054). |
+| 1.22 | 2026-12-16 | Pre-M4 reconciliation: add 409 PLAN_NO_EXTRA_SEATS and 409 SEATS_EXCEED_TARGET to Section 11 error codes, and document the direct non-enveloped `/health` and `/api/v1/health` probe shape in Section 11. |

@@ -30,3 +30,10 @@ The refresh path always remains strictly blocked regardless of Redis state becau
 
 ### 2. Accepted Residual Risk
 Accepted risk: an attacker can sign up again after the real person and cause an unsolicited verification email. If the real person clicks it, the account is verified with the attacker's password. The verification email already tells people to ignore it if they did not sign up for Rota. Risk accepted for now. A possible later mitigation is deleting unverified accounts after a set time, once background jobs exist (Milestone 4).
+
+---
+
+## Mobile Public Environment Audit Follow-Up (`FR-SEC-05`)
+
+- **Current check:** Verify manually that only `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_SENTRY_DSN` appear in `app/src` (for example `Get-ChildItem -Path app/src -Recurse -Include *.ts,*.tsx | Select-String "EXPO_PUBLIC_"`) and confirm neither holds a secret.
+- **Follow-up:** Build an automated `audit:public-env` script for `app/` (and wire it into `package.json`) so CI/checks fail automatically if any unapproved `EXPO_PUBLIC_` variable is added.
