@@ -8,6 +8,11 @@ export const ACTIVITY_EVENT_TYPES = {
   SWAP_APPROVED: 'SWAP_APPROVED',
   SWAP_REJECTED: 'SWAP_REJECTED',
   SWAP_CANCELLED: 'SWAP_CANCELLED',
+  COVER_REQUESTED: 'COVER_REQUESTED',
+  COVER_OFFERED: 'COVER_OFFERED',
+  COVER_APPROVED: 'COVER_APPROVED',
+  COVER_DECLINED: 'COVER_DECLINED',
+  COVER_CANCELLED: 'COVER_CANCELLED',
 } as const;
 
 export type ShiftActivityEventType =
@@ -23,7 +28,21 @@ export type SwapActivityEventType =
   | typeof ACTIVITY_EVENT_TYPES.SWAP_REJECTED
   | typeof ACTIVITY_EVENT_TYPES.SWAP_CANCELLED;
 
+export type CoverActivityEventType =
+  | typeof ACTIVITY_EVENT_TYPES.COVER_REQUESTED
+  | typeof ACTIVITY_EVENT_TYPES.COVER_OFFERED
+  | typeof ACTIVITY_EVENT_TYPES.COVER_APPROVED
+  | typeof ACTIVITY_EVENT_TYPES.COVER_DECLINED
+  | typeof ACTIVITY_EVENT_TYPES.COVER_CANCELLED;
+
 export type SwapCancelCause = 'REQUESTER' | 'SHIFT_CHANGED' | 'SHIFT_DELETED' | 'MEMBER_REMOVED';
+
+export type CoverCancelCause =
+  | 'REQUESTER'
+  | 'OFFERER'
+  | 'SHIFT_CHANGED'
+  | 'SHIFT_DELETED'
+  | 'MEMBER_REMOVED';
 
 export interface ShiftCreatedPayload {
   actorEmail: string;
@@ -79,6 +98,21 @@ export interface SwapCancelledPayload extends SwapActivityPayload {
   cause: SwapCancelCause;
 }
 
+export interface CoverActivityPayload {
+  offerId?: string;
+  shiftId: string;
+  shiftTitle: string;
+  shiftStartsAt: string;
+  shiftEndsAt: string;
+  ownerEmail: string | null;
+  offererEmail: string | null;
+  actorEmail: string;
+}
+
+export interface CoverCancelledPayload extends CoverActivityPayload {
+  cause: CoverCancelCause;
+}
+
 export type ShiftActivityPayload =
   | ShiftCreatedPayload
   | ShiftUpdatedPayload
@@ -87,4 +121,6 @@ export type ShiftActivityPayload =
 export type ActivityEventPayload =
   | ShiftActivityPayload
   | SwapActivityPayload
-  | SwapCancelledPayload;
+  | SwapCancelledPayload
+  | CoverActivityPayload
+  | CoverCancelledPayload;

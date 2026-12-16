@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.22 (see Appendix C) |
+| Version | 1.23 (see Appendix C) |
 | Owner | Angel |
 | Project | Rota mobile app |
 | Repo | `rota-mobile-app` (monorepo) |
@@ -370,6 +370,31 @@ The app uses **optimistic updates with rollback** for requesting a swap.
 - AC: The shift instantly shows "Swap requested", the button disables, and a server failure reverts the label and shows an error toast.
 - AC: Tapping fast cannot send two requests (button disabled and server uniqueness).
 
+### 8.6a Shift cover
+
+**FR-COVER-01** (M) `Brief: M4-COVER`
+An assigned member can mark their own future shift as needing cover (`coverRequestedAt`) at least 1 hour before `startsAt`, and may cancel that cover request any time before `startsAt` while no offer is approved.
+- AC: Only the current assignee (any role) may mark or cancel cover (`403 FORBIDDEN` otherwise). Requests inside 1 hour or after start return `400 VALIDATION_ERROR`.
+- AC: The shift remains assigned to the requester until an offer is approved.
+- AC: Unassigned shifts (`assigneeUserId === null`) are already open without `coverRequestedAt`.
+
+**FR-COVER-02** (M) `Brief: M4-COVER`
+Any current team member except the shift assignee can offer to take an open shift up to `startsAt`. Only one `PENDING` offer per shift exists at a time (partial unique index `cover_offers_shift_id_pending_key`).
+- AC: Offering on one's own shift returns `403 FORBIDDEN`; offering on a closed shift returns `409 SHIFT_NOT_OPEN`; offering when another pending offer exists returns `409 COVER_OFFER_PENDING`; half-open overlap with another shift returns `409 SHIFT_OVERLAP`.
+- AC: The offerer may withdraw their `PENDING` offer (`POST /cover-offers/:offerId/withdraw`), leaving the shift open (`DECLINED` or `CANCELLED`).
+
+**FR-COVER-03** (M) `Brief: M4-COVER`
+Only `OWNER` or `MANAGER` may approve or decline a pending cover offer (including offers on their own shifts). `STAFF` get `403 FORBIDDEN`.
+- AC: Approval runs inside one shard transaction under fixed lock order (`shift FOR UPDATE`, offerer advisory lock, offer `FOR UPDATE` + version bump), re-checking current offerer membership (`400`) and half-open overlap (`409 SHIFT_OVERLAP`), transferring `assigneeUserId`, clearing `coverRequestedAt`, writing `COVER_APPROVED`, and bumping `calver:<teamId>` post-commit (`rosterver:<teamId>` unchanged).
+- AC: Declining sets `DECLINED`, writes `COVER_DECLINED`, and keeps the shift open for subsequent offers.
+- AC: `GET /teams/:teamId/cover-offers?status=` shows all offers to `OWNER`/`MANAGER` and only own offers to `STAFF` (max 100 rows).
+
+**FR-COVER-04** (M) `Brief: M4-COVER`
+Shifts have at most one pending request across swaps and cover, and changes clean up cover state atomically.
+- AC: Active cover blocks new swaps (`409 SHIFT_HAS_PENDING_COVER`); `PENDING` swaps block cover requests and offers (`409 SHIFT_HAS_PENDING_SWAP`).
+- AC: Time/assignee edits (`PATCH /shifts/:shiftId`), shift deletions, and member removal cleanup cancel affected `PENDING` cover offers, clear `coverRequestedAt`, and write `COVER_CANCELLED` events (title/note-only edits preserve cover state).
+- AC: Cover actions emit `COVER_REQUESTED`, `COVER_OFFERED`, `COVER_APPROVED`, `COVER_DECLINED`, and `COVER_CANCELLED` (`14` Activity event types total, decision 0058).
+
 ### 8.7 Activity feed
 
 **FR-FEED-01** (M) `Brief: PG-01, F-03, IQ-01`
@@ -675,8 +700,9 @@ Routed by the team's stored `shardIndex`, assigned at creation as `hash(teamId) 
 
 | Table | Key fields | Indexes and constraints |
 |---|---|---|
-| `shifts` | id, teamId, title, startsAt, endsAt, assigneeUserId, note, createdBy, createdAt, updatedAt | index `(teamId, startsAt)`, index `(teamId, assigneeUserId, startsAt)` |
+| `shifts` | id, teamId, title, startsAt, endsAt, assigneeUserId, coverRequestedAt, note, createdBy, createdAt, updatedAt | index `(teamId, startsAt)`, index `(teamId, assigneeUserId, startsAt)` |
 | `swap_requests` | id, teamId, shiftId, requesterId, targetUserId, status, version, createdAt, resolvedAt, resolvedBy | **unique partial index** on `shiftId` where status = `PENDING`, index `(teamId, status, createdAt)` |
+| `cover_offers` | id, teamId, shiftId, offererUserId, status (`PENDING`, `APPROVED`, `DECLINED`, `CANCELLED`), version, createdAt, updatedAt, decidedAt, decidedByUserId | **unique partial index** `cover_offers_shift_id_pending_key` on `shiftId` where status = `PENDING`, index `(teamId, status, createdAt)` |
 | `activity_events` | id, teamId, type, actorId, subjectId, payload (JSON), createdAt | **index `(teamId, createdAt DESC, id DESC)`** |
 
 ---
@@ -711,7 +737,7 @@ All routes live under `/api/v1` (plus root `/health`, aliased at `/api/v1/health
 | | `POST /invites/accept` | user | Token must match the account email. Verified email required |
 | | `GET /invites/pending` | user | Lists pending unexpired invites for verified account email |
 | | `POST /invites/:inviteId/accept` | user | Accepts invite by id for verified matching email (`404` on unseen or wrong email) |
-| Shifts | `GET /teams/:teamId/shifts?from&to` | member | Range max 31 days. Cached |
+| Shifts | `GET /teams/:teamId/shifts?from&to`, `GET /teams/:teamId/shifts/:shiftId` | member | Range max 31 days. List cached; includes `needsCover` and `pendingCoverOffer` |
 | | `POST /teams/:teamId/shifts` | Manager | |
 | | `PATCH`, `DELETE /teams/:teamId/shifts/:shiftId` | Manager | Staff gets `403` |
 | Swaps | `POST /teams/:teamId/swaps` | member | Own shift only |
@@ -719,6 +745,12 @@ All routes live under `/api/v1` (plus root `/health`, aliased at `/api/v1/health
 | | `POST /teams/:teamId/swaps/:swapId/approve`, `/reject` | Manager | `409 ALREADY_RESOLVED` |
 | | `POST /teams/:teamId/swaps/:swapId/cancel` | requester | |
 | | `POST /teams/:teamId/swaps/:swapId/accept`, `/decline` | target | Any role; acceptance stays PENDING |
+| Cover | `POST /teams/:teamId/shifts/:shiftId/cover` | assignee | Mark own future shift as needing cover (`>= 1h` before start; `400 VALIDATION_ERROR` inside 1h or started) |
+| | `DELETE /teams/:teamId/shifts/:shiftId/cover` | assignee | Cancel cover request and any pending offer before start (`400 VALIDATION_ERROR` if started) |
+| | `POST /teams/:teamId/shifts/:shiftId/cover-offers` | member | Offer to cover open shift (not own shift, no overlap; `409 SHIFT_NOT_OPEN` if not open, `400 VALIDATION_ERROR` if started) |
+| | `GET /teams/:teamId/cover-offers?status=` | member | Staff see own offers only; Managers and Owners see all |
+| | `POST /teams/:teamId/cover-offers/:offerId/withdraw` | offerer | Withdraw pending cover offer (`400 VALIDATION_ERROR` if started) |
+| | `POST /teams/:teamId/cover-offers/:offerId/approve`, `/decline` | Manager | Staff gets `403 FORBIDDEN`; `409 ALREADY_RESOLVED`; `400 VALIDATION_ERROR` if started; approve moves assignee |
 | Activity | `GET /teams/:teamId/activity?limit&cursor` | member | Cursor pagination |
 | Billing | `GET /billing/plans` | user | |
 | | `GET /teams/:teamId/billing` | Owner | Subscription, period, scheduled changes |
@@ -730,7 +762,7 @@ All routes live under `/api/v1` (plus root `/health`, aliased at `/api/v1/health
 | Webhooks | `POST /webhooks/flutterwave` | provider | Signature verified |
 | Links | `GET /l/invite`, `GET /l/magic`, `GET /l/reset`, `GET /l/pay-return` | none | HTML landing pages that open the app (`/l/magic` handles both magic link and email verification, decision record 0002) |
 
-Standard error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `TOKEN_REUSED` (401), `FORBIDDEN` (403), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `SWAP_NOT_ACCEPTED` (409, the target has not accepted yet), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `PLAN_NO_EXTRA_SEATS` (409, Starter plan cannot add extra seats), `SEATS_EXCEED_TARGET` (409, current and invited seats exceed target plan limit), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500, or 503 when a fail-closed rate limiter loses Redis).
+Standard error codes: `VALIDATION_ERROR` (400, the request was invalid, such as bad input, putting a shift out for cover under 60 minutes before start, or any cover action on a started shift), `UNAUTHENTICATED` (401, not signed in or invalid token), `TOKEN_REUSED` (401), `FORBIDDEN` (403, signed in but not allowed, such as Staff calling cover approve or decline), `EMAIL_NOT_VERIFIED` (403), `NOT_FOUND` (404, resource does not exist or hidden from caller), `SEAT_LIMIT_REACHED` (409), `SHIFT_OVERLAP` (409), `ALREADY_RESOLVED` (409), `SWAP_NOT_ACCEPTED` (409, the target has not accepted yet), `REQUEST_IN_PROGRESS` (409), `PAYMENT_IN_PROGRESS` (409), `PLAN_NO_EXTRA_SEATS` (409, Starter plan cannot add extra seats), `SEATS_EXCEED_TARGET` (409, current and invited seats exceed target plan limit), `COVER_ALREADY_REQUESTED` (409, shift already has an active cover request), `SHIFT_HAS_PENDING_SWAP` (409, shift already has a pending swap request), `SHIFT_HAS_PENDING_COVER` (409, shift has an active cover request or pending cover offer), `SHIFT_NOT_OPEN` (409, shift is not open for cover because it is assigned and not marked Needs cover), `COVER_OFFER_PENDING` (409, a cover offer is already pending on this shift), `TOKEN_USED` (410), `IDEMPOTENCY_KEY_REUSED` (422), `RATE_LIMITED` (429), `TEAM_RESTRICTED` (402), `INTERNAL` (500, or 503 when a fail-closed rate limiter loses Redis).
 
 ---
 
@@ -1056,7 +1088,7 @@ Each milestone ends with a **Definition of Done**. Work in thin vertical slices.
 | M1 | **Auth** | Sign-up with email verification, login, magic link, refresh rotation with reuse detection, logout, logout-all, password reset. Secure store on the app. Auth tests green |
 | M2 | **Teams, roles, invites, permissions** | Create team, invite with seat check, accept via link, role middleware, isolation and permission tests green |
 | M3 | **Shifts, swaps, feed** | Shifts and swaps with all rules. Cursor feed with the index, `EXPLAIN ANALYZE` before and after, 10,000 seed. FlashList feed with all states. Optimistic swap with rollback |
-| M4 | **Settings, push, jobs** | Settings synced and obeyed. Device tokens. Notification job with channels, quiet hours, invalid-token cleanup, deep links. Offline shifts |
+| M4 | **Shift cover, settings, push, jobs** | Shift cover (`FR-COVER-01` to `FR-COVER-04`) live on server and mobile. Settings synced and obeyed. Device tokens. Notification job with channels, quiet hours, invalid-token cleanup, deep links. Offline shifts |
 | M5 | **Billing** | Plans, proration with all tests, checkout, verified webhook job, idempotency, ledger and rebuild, seat limits, renewal and grace and restricted mode |
 | M6 | **Backend standard proof** | Pooling numbers, read and write routing with read-your-own-writes, sharding doc, caching with invalidation, k6 load tests with report |
 | M7 | **Hardening and delivery** | Sentry on both sides, bundle audit, `SECURITY.md`, `STATE.md`, `ARCHITECTURE.md`, diagram, `test-results.md`, README top section, store billing section, build link, demo video script |
@@ -1291,3 +1323,4 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.20 | 2026-12-10 | Add target consent, response routes, acceptance idempotency and SWAP_NOT_ACCEPTED (decision 0053). |
 | 1.21 | 2026-12-14 | Add first-run choice screen, Your invites screen, pending invites endpoints (`GET /invites/pending`, `POST /invites/:inviteId/accept`), session-only skip into teamless tabs, and 503 note on `INTERNAL` in Section 11 (decision 0054). |
 | 1.22 | 2026-12-16 | Pre-M4 reconciliation: add 409 PLAN_NO_EXTRA_SEATS and 409 SEATS_EXCEED_TARGET to Section 11 error codes, and document the direct non-enveloped `/health` and `/api/v1/health` probe shape in Section 11. |
+| 1.23 | 2026-12-16 | Milestone 4 Shift Cover (Part A): add `FR-COVER-01` through `FR-COVER-04`, shard `cover_offers` and `shifts.coverRequestedAt`, cover endpoints and 5 conflict codes in Section 11, 5 Activity event types (`14` total), and Shift cover in Milestone 4 roadmap (decision record 0058). |

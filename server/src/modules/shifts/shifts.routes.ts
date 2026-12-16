@@ -33,6 +33,22 @@ export function createShiftsRouter(service: ShiftsService = new ShiftsService())
     },
   );
 
+  // GET /api/v1/teams/:teamId/shifts/:shiftId - Get one shift detail (any member)
+  router.get(
+    '/:teamId/shifts/:shiftId',
+    ...requireAuthChain(),
+    validateParams(shiftParamsSchema),
+    requireTeamContext(),
+    async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const shift = await service.getShiftById(req.teamContext!.scope, req.params.shiftId);
+        res.status(200).json({ data: shift });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
   // POST /api/v1/teams/:teamId/shifts - Create a shift (MANAGER or OWNER)
   router.post(
     '/:teamId/shifts',

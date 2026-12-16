@@ -11,13 +11,25 @@ import {
   getCachedJson,
   setCachedJson,
 } from '../../lib/cache.js';
+import type { CoverOfferStatus } from '../../generated/shard/index.js';
 import type { TeamScope } from '../../lib/shard-routing.js';
 import {
   NON_MEMBER_ASSIGNEE_MESSAGE,
   SHIFT_OVERLAP_MESSAGE,
 } from './shifts.constants.js';
-import { ShiftsRepository, type ShiftRecord } from './shifts.repository.js';
+import {
+  ShiftsRepository,
+  type PendingCoverOfferSummaryRecord,
+  type ShiftRecord,
+} from './shifts.repository.js';
 import type { CreateShiftInput, UpdateShiftInput } from './shifts.schema.js';
+
+export interface PendingCoverOfferSummaryDto {
+  id: string;
+  offererUserId: string;
+  offererEmail: string;
+  status: CoverOfferStatus;
+}
 
 export interface ShiftDto {
   id: string;
@@ -26,13 +38,18 @@ export interface ShiftDto {
   startsAt: string;
   endsAt: string;
   assigneeUserId: string | null;
+  needsCover: boolean;
+  pendingCoverOffer: PendingCoverOfferSummaryDto | null;
   note: string | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
 }
 
-function toShiftDto(shift: ShiftRecord): ShiftDto {
+function toShiftDto(
+  shift: ShiftRecord,
+  pendingOffer?: PendingCoverOfferSummaryDto | null,
+): ShiftDto {
   return {
     id: shift.id,
     teamId: shift.teamId,
@@ -40,6 +57,8 @@ function toShiftDto(shift: ShiftRecord): ShiftDto {
     startsAt: shift.startsAt.toISOString(),
     endsAt: shift.endsAt.toISOString(),
     assigneeUserId: shift.assigneeUserId,
+    needsCover: shift.coverRequestedAt !== null,
+    pendingCoverOffer: pendingOffer ?? null,
     note: shift.note,
     createdBy: shift.createdBy,
     createdAt: shift.createdAt.toISOString(),
@@ -53,6 +72,45 @@ export class ShiftsService {
     private readonly clock: Clock = systemClock,
     private readonly cacheOptions: CacheOptions = {},
   ) {}
+
+  private async enrichShiftDtos(
+    scope: TeamScope,
+    rows: readonly ShiftRecord[],
+  ): Promise<ShiftDto[]> {
+    if (rows.length === 0) {
+      return [];
+    }
+    const pendingByShift = await this.repo.findPendingCoverOffersByShiftIds(
+      scope,
+      rows.map((r) => r.id),
+    );
+    let memberEmails: Map<string, string> | null = null;
+    if (pendingByShift.size > 0) {
+      memberEmails = await this.repo.findTeamMemberEmailMap(scope.teamId);
+    }
+
+    const result: ShiftDto[] = [];
+    for (const row of rows) {
+      const offer: PendingCoverOfferSummaryRecord | undefined = pendingByShift.get(row.id);
+      if (!offer) {
+        result.push(toShiftDto(row, null));
+        continue;
+      }
+      const offererEmail =
+        memberEmails?.get(offer.offererUserId) ??
+        (await this.repo.findUserEmailById(offer.offererUserId)) ??
+        'Former team member';
+      result.push(
+        toShiftDto(row, {
+          id: offer.id,
+          offererUserId: offer.offererUserId,
+          offererEmail,
+          status: offer.status,
+        }),
+      );
+    }
+    return result;
+  }
 
   /**
    * Lists the full team shift calendar overlapping [from, to), backed by Redis versioned cache.
@@ -71,13 +129,25 @@ export class ShiftsService {
     }
 
     const rows = await this.repo.listShiftsInRange(scope, from, to);
-    const dtos = rows.map(toShiftDto);
+    const dtos = await this.enrichShiftDtos(scope, rows);
 
     if (cacheKey !== null) {
       await setCachedJson(cacheKey, dtos, CALENDAR_CACHE_TTL_SECONDS, this.cacheOptions);
     }
 
     return dtos;
+  }
+
+  /**
+   * Fetches a single shift by id strictly scoped by team membership.
+   */
+  async getShiftById(scope: TeamScope, shiftId: string): Promise<ShiftDto> {
+    const shift = await this.repo.findShiftById(scope, shiftId);
+    if (!shift) {
+      throw new AppError('NOT_FOUND', 404, 'Shift not found');
+    }
+    const [enriched] = await this.enrichShiftDtos(scope, [shift]);
+    return enriched;
   }
 
   /**
@@ -189,12 +259,21 @@ export class ShiftsService {
       }
     }
 
+    const pendingOfferUser = await this.repo.findPendingCoverOfferUser(scope, shiftId);
+    if (pendingOfferUser && !memberEmails.has(pendingOfferUser)) {
+      const email = await this.repo.findUserEmailById(pendingOfferUser);
+      if (email) {
+        memberEmails.set(pendingOfferUser, email);
+      }
+    }
+
     const now = this.clock.now();
     const result = await this.repo.updateShiftWithActivity({
       scope,
       shiftId,
       eventId: nanoid(),
       cancelEventId: nanoid(),
+      coverCancelEventId: nanoid(),
       actorId: actorUserId,
       actorEmail,
       patch: {
@@ -222,7 +301,8 @@ export class ShiftsService {
 
     await bumpCacheVersion(buildCalendarVersionKey(scope.teamId), this.cacheOptions);
 
-    return toShiftDto(result.shift);
+    const [enriched] = await this.enrichShiftDtos(scope, [result.shift]);
+    return enriched;
   }
 
   /**
@@ -265,12 +345,21 @@ export class ShiftsService {
       }
     }
 
+    const pendingOfferUser = await this.repo.findPendingCoverOfferUser(scope, shiftId);
+    if (pendingOfferUser && !memberEmails.has(pendingOfferUser)) {
+      const email = await this.repo.findUserEmailById(pendingOfferUser);
+      if (email) {
+        memberEmails.set(pendingOfferUser, email);
+      }
+    }
+
     const now = this.clock.now();
     const result = await this.repo.deleteShiftWithActivity({
       scope,
       shiftId,
       eventId: nanoid(),
       cancelEventId: nanoid(),
+      coverCancelEventId: nanoid(),
       actorId: actorUserId,
       actorEmail,
       knownEmails: memberEmails,

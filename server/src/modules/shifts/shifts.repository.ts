@@ -1,11 +1,18 @@
 import { getGlobal, getShardClient } from '../../lib/db.js';
 import type { TeamScope } from '../../lib/shard-routing.js';
-import type { Prisma as ShardPrisma, PrismaClient as ShardPrismaClient, Shift } from '../../generated/shard/index.js';
+import type {
+  CoverOfferStatus,
+  Prisma as ShardPrisma,
+  PrismaClient as ShardPrismaClient,
+  Shift,
+} from '../../generated/shard/index.js';
 import type { PrismaClient as GlobalPrismaClient } from '../../generated/global/index.js';
 import { SHIFT_OVERLAP_LOOKBACK_MS } from './shifts.constants.js';
 import {
   ACTIVITY_EVENT_TYPES,
   type ActivityEventPayload,
+  type CoverCancelCause,
+  type CoverCancelledPayload,
   type ShiftCreatedPayload,
   type ShiftDeletedPayload,
   type ShiftUpdatedChanges,
@@ -28,10 +35,18 @@ export interface ShiftRecord {
   startsAt: Date;
   endsAt: Date;
   assigneeUserId: string | null;
+  coverRequestedAt: Date | null;
   note: string | null;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface PendingCoverOfferSummaryRecord {
+  id: string;
+  shiftId: string;
+  offererUserId: string;
+  status: CoverOfferStatus;
 }
 
 export interface CreateShiftRepoParams {
@@ -54,6 +69,7 @@ export interface UpdateShiftRepoParams {
   shiftId: string;
   eventId: string;
   cancelEventId: string;
+  coverCancelEventId?: string;
   actorId: string;
   actorEmail: string;
   patch: {
@@ -89,6 +105,7 @@ function toShiftRecord(row: Shift): ShiftRecord {
     startsAt: row.startsAt,
     endsAt: row.endsAt,
     assigneeUserId: row.assigneeUserId,
+    coverRequestedAt: row.coverRequestedAt,
     note: row.note,
     createdBy: row.createdBy,
     createdAt: row.createdAt,
@@ -148,6 +165,7 @@ export class ShiftsRepository {
         starts_at AS "startsAt",
         ends_at AS "endsAt",
         assignee_user_id AS "assigneeUserId",
+        cover_requested_at AS "coverRequestedAt",
         note,
         created_by AS "createdBy",
         created_at AS "createdAt",
@@ -248,6 +266,144 @@ export class ShiftsRepository {
       },
     });
     return row;
+  }
+
+  /**
+   * Batch-loads PENDING cover offers keyed by shiftId strictly scoped by TeamScope.
+   */
+  async findPendingCoverOffersByShiftIds(
+    scope: TeamScope,
+    shiftIds: readonly string[],
+  ): Promise<Map<string, PendingCoverOfferSummaryRecord>> {
+    const map = new Map<string, PendingCoverOfferSummaryRecord>();
+    if (shiftIds.length === 0) {
+      return map;
+    }
+    const shard: ShardPrismaClient = getShardClient(scope.shardIndex, 'write');
+    const rows = await shard.coverOffer.findMany({
+      where: {
+        teamId: scope.teamId,
+        shiftId: { in: Array.from(shiftIds) },
+        status: 'PENDING',
+      },
+      select: {
+        id: true,
+        shiftId: true,
+        offererUserId: true,
+        status: true,
+      },
+    });
+    for (const row of rows) {
+      map.set(row.shiftId, row);
+    }
+    return map;
+  }
+
+  /**
+   * Loads user id of any PENDING cover offer on shiftId so email snapshots can be resolved before tx.
+   */
+  async findPendingCoverOfferUser(
+    scope: TeamScope,
+    shiftId: string,
+  ): Promise<string | null> {
+    const shard: ShardPrismaClient = getShardClient(scope.shardIndex, 'write');
+    const row = await shard.coverOffer.findFirst({
+      where: {
+        teamId: scope.teamId,
+        shiftId,
+        status: 'PENDING',
+      },
+      select: {
+        offererUserId: true,
+      },
+    });
+    return row ? row.offererUserId : null;
+  }
+
+  /**
+   * Cancels any PENDING cover offer on a locked shift and records COVER_CANCELLED when a cover request
+   * or pending offer was active on the shift.
+   * Must be called strictly AFTER lockShiftForUpdate (and any assignee advisory lock).
+   */
+  private async cancelPendingCoverOnShiftInTx(
+    tx: ShardTransactionClient,
+    params: {
+      teamId: string;
+      lockedShift: ShiftRecord;
+      cancelEventId: string;
+      actorId: string;
+      actorEmail: string;
+      knownEmails: Map<string, string>;
+      cause: CoverCancelCause;
+      now: Date;
+    },
+  ): Promise<void> {
+    const pendingRows = await tx.$queryRaw<
+      Array<{ id: string; offererUserId: string; version: number }>
+    >`
+      SELECT
+        id,
+        offerer_user_id AS "offererUserId",
+        version
+      FROM cover_offers
+      WHERE shift_id = ${params.lockedShift.id}
+        AND team_id = ${params.teamId}
+        AND status = 'PENDING'
+      FOR UPDATE
+    `;
+    const pending = pendingRows[0];
+    let cancelledOffer = false;
+
+    if (pending) {
+      const updated = await tx.coverOffer.updateMany({
+        where: {
+          id: pending.id,
+          teamId: params.teamId,
+          status: 'PENDING',
+          version: pending.version,
+        },
+        data: {
+          status: 'CANCELLED',
+          version: { increment: 1 },
+          decidedAt: params.now,
+          decidedByUserId: params.actorId,
+        },
+      });
+      cancelledOffer = updated.count === 1;
+    }
+
+    if (!cancelledOffer && params.lockedShift.coverRequestedAt === null) {
+      return;
+    }
+
+    const ownerEmail =
+      params.lockedShift.assigneeUserId !== null
+        ? (params.knownEmails.get(params.lockedShift.assigneeUserId) ?? 'unknown')
+        : null;
+    const offererEmail =
+      cancelledOffer && pending ? (params.knownEmails.get(pending.offererUserId) ?? 'unknown') : null;
+
+    const payload: CoverCancelledPayload = {
+      ...(cancelledOffer && pending ? { offerId: pending.id } : {}),
+      shiftId: params.lockedShift.id,
+      shiftTitle: params.lockedShift.title,
+      shiftStartsAt: params.lockedShift.startsAt.toISOString(),
+      shiftEndsAt: params.lockedShift.endsAt.toISOString(),
+      ownerEmail,
+      offererEmail,
+      actorEmail: params.actorEmail,
+      cause: params.cause,
+    };
+
+    await this.insertActivityEvent(tx, {
+      id: params.cancelEventId,
+      teamId: params.teamId,
+      type: ACTIVITY_EVENT_TYPES.COVER_CANCELLED,
+      actorId: params.actorId,
+      subjectId: cancelledOffer && pending ? pending.id : params.lockedShift.id,
+      payload,
+      createdAt: params.now,
+    });
   }
 
   /**
@@ -477,6 +633,11 @@ export class ShiftsRepository {
         }
       }
 
+      const timeOrAssigneeChanged =
+        locked.startsAt.getTime() !== nextStartsAt.getTime() ||
+        locked.endsAt.getTime() !== nextEndsAt.getTime() ||
+        locked.assigneeUserId !== nextAssigneeUserId;
+
       const updated = await tx.shift.update({
         where: {
           id: params.shiftId,
@@ -487,6 +648,7 @@ export class ShiftsRepository {
           startsAt: nextStartsAt,
           endsAt: nextEndsAt,
           assigneeUserId: nextAssigneeUserId,
+          ...(timeOrAssigneeChanged && locked.coverRequestedAt !== null ? { coverRequestedAt: null } : {}),
           note: nextNote,
           updatedAt: params.now,
         },
@@ -539,16 +701,21 @@ export class ShiftsRepository {
         createdAt: params.now,
       });
 
-      const timeOrAssigneeChanged =
-        locked.startsAt.getTime() !== updated.startsAt.getTime() ||
-        locked.endsAt.getTime() !== updated.endsAt.getTime() ||
-        locked.assigneeUserId !== updated.assigneeUserId;
-
       if (timeOrAssigneeChanged) {
         await this.cancelPendingSwapOnShiftInTx(tx, {
           teamId: params.scope.teamId,
           lockedShift: locked,
           cancelEventId: params.cancelEventId,
+          actorId: params.actorId,
+          actorEmail: params.actorEmail,
+          knownEmails: params.knownEmails,
+          cause: 'SHIFT_CHANGED',
+          now: params.now,
+        });
+        await this.cancelPendingCoverOnShiftInTx(tx, {
+          teamId: params.scope.teamId,
+          lockedShift: locked,
+          cancelEventId: params.coverCancelEventId ?? `${params.cancelEventId}-cov`,
           actorId: params.actorId,
           actorEmail: params.actorEmail,
           knownEmails: params.knownEmails,
@@ -569,6 +736,7 @@ export class ShiftsRepository {
     shiftId: string;
     eventId: string;
     cancelEventId: string;
+    coverCancelEventId?: string;
     actorId: string;
     actorEmail: string;
     knownEmails: Map<string, string>;
@@ -586,6 +754,17 @@ export class ShiftsRepository {
         teamId: params.scope.teamId,
         lockedShift: locked,
         cancelEventId: params.cancelEventId,
+        actorId: params.actorId,
+        actorEmail: params.actorEmail,
+        knownEmails: params.knownEmails,
+        cause: 'SHIFT_DELETED',
+        now: params.now,
+      });
+
+      await this.cancelPendingCoverOnShiftInTx(tx, {
+        teamId: params.scope.teamId,
+        lockedShift: locked,
+        cancelEventId: params.coverCancelEventId ?? `${params.cancelEventId}-cov`,
         actorId: params.actorId,
         actorEmail: params.actorEmail,
         knownEmails: params.knownEmails,
