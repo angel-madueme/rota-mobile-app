@@ -592,3 +592,21 @@ export function formatActivityOccurredAt(iso: string, teamTimeZone: string): str
     ? `${formatWeekdayDate(dt, 'shortNoYear')}, ${formatTime24h(iso, timeZone)}`
     : 'Time unavailable';
 }
+
+export const SHIFT_ENDED_COPY = 'This shift has ended.';
+
+/**
+ * Returns true when startsAt is at or before the current clock time.
+ */
+export function hasShiftStarted(startsAtIso: string, now: Date = new Date()): boolean {
+  const startMs = Date.parse(startsAtIso);
+  return !Number.isNaN(startMs) && startMs <= now.getTime();
+}
+
+/**
+ * Returns true when endsAt is at or before the current clock time.
+ */
+export function hasShiftEnded(endsAtIso: string, now: Date = new Date()): boolean {
+  const endMs = Date.parse(endsAtIso);
+  return !Number.isNaN(endMs) && endMs <= now.getTime();
+}

@@ -10,7 +10,12 @@ import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useTheme } from '../../../theme';
 import { Button, type ButtonProps } from '../../actions/Button';
 import { Avatar } from '../../containment/Avatar';
-import { formatSwapRequestedAt, formatSwapShiftWhen } from '../../../lib/shiftTime';
+import {
+  SHIFT_ENDED_COPY,
+  formatSwapRequestedAt,
+  formatSwapShiftWhen,
+  hasShiftEnded,
+} from '../../../lib/shiftTime';
 import type { SwapRequest, SwapStatus } from '../../../lib/swaps';
 import { StatusBadge, type StatusBadgeStatus } from './StatusBadge';
 
@@ -22,6 +27,7 @@ export interface SwapCardProps {
   currentUserId?: string;
   resolveMemberEmail: (userId: string) => string;
   canManage: boolean;
+  now?: Date;
   activeAction?: SwapCardAction | null;
   actionsDisabled?: boolean;
   onAccept?: (swapId: string) => void;
@@ -45,6 +51,7 @@ export function SwapCard({
   currentUserId,
   resolveMemberEmail,
   canManage,
+  now,
   activeAction = null,
   actionsDisabled = false,
   onAccept,
@@ -61,9 +68,10 @@ export function SwapCard({
   const isOfferedToYou = Boolean(currentUserId && swap.targetUserId === currentUserId);
   const isRequester = Boolean(currentUserId && swap.requesterUserId === currentUserId);
   const isPending = swap.status === 'PENDING';
+  const ended = Boolean(swap.shift && hasShiftEnded(swap.shift.endsAt, now));
 
   const needsResponse = isOfferedToYou && !swap.targetAcceptedAt;
-  const mainAction = !isPending ? null : needsResponse ? 'accept'
+  const mainAction = !isPending || ended ? null : needsResponse ? 'accept'
     : canManage && swap.targetAcceptedAt ? 'approve' : null;
   const secondaryAction = !isPending ? null : needsResponse ? 'decline'
     : isRequester ? 'cancel' : canManage ? 'reject' : null;
@@ -194,11 +202,23 @@ export function SwapCard({
         {requestedLabel}
       </Text>
 
-      {isPending ? <Text testID={`swap-consent-${swap.id}`} style={{
-        ...theme.typography.bodySmall, color: theme.colors.onSurfaceVariant,
-      }}>{swap.targetAcceptedAt
-        ? `${targetEmail} accepted, waiting for approval`
-        : `Waiting for ${targetEmail} to accept`}</Text> : null}
+      {isPending && ended ? (
+        <Text
+          testID={`swap-ended-${swap.id}`}
+          style={{
+            ...theme.typography.bodySmall,
+            color: theme.colors.onSurfaceVariant,
+          }}
+        >
+          {SHIFT_ENDED_COPY}
+        </Text>
+      ) : isPending ? (
+        <Text testID={`swap-consent-${swap.id}`} style={{
+          ...theme.typography.bodySmall, color: theme.colors.onSurfaceVariant,
+        }}>{swap.targetAcceptedAt
+          ? `${targetEmail} accepted, waiting for approval`
+          : `Waiting for ${targetEmail} to accept`}</Text>
+      ) : null}
       {swap.status === 'REJECTED' && swap.resolvedByUserId ? <Text
         testID={`swap-declined-by-${swap.id}`} style={{
           ...theme.typography.bodySmall, color: theme.colors.onSurfaceVariant,

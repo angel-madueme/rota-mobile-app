@@ -11,7 +11,11 @@ import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useTheme } from '../../../theme';
 import { Button, type ButtonProps } from '../../actions/Button';
 import { Avatar } from '../../containment/Avatar';
-import { formatSwapRequestedAt, formatSwapShiftWhen } from '../../../lib/shiftTime';
+import {
+  formatSwapRequestedAt,
+  formatSwapShiftWhen,
+  hasShiftStarted,
+} from '../../../lib/shiftTime';
 import type { CoverOffer } from '../../../lib/cover';
 import { StatusBadge } from './StatusBadge';
 
@@ -23,6 +27,7 @@ export interface CoverOfferCardProps {
   currentUserId?: string;
   resolveMemberEmail: (userId: string) => string;
   canManage: boolean;
+  now?: Date;
   activeAction?: CoverOfferCardAction | null;
   actionsDisabled?: boolean;
   onApprove?: (offerId: string) => void;
@@ -37,6 +42,7 @@ export function CoverOfferCard({
   currentUserId,
   resolveMemberEmail,
   canManage,
+  now,
   activeAction = null,
   actionsDisabled = false,
   onApprove,
@@ -49,8 +55,9 @@ export function CoverOfferCard({
   const offererEmail = resolveMemberEmail(offer.offererUserId);
   const isOfferer = Boolean(currentUserId && offer.offererUserId === currentUserId);
   const isPending = offer.status === 'PENDING';
+  const started = Boolean(offer.shift && hasShiftStarted(offer.shift.startsAt, now));
 
-  const mainAction: 'approve' | null = isPending && canManage ? 'approve' : null;
+  const mainAction: 'approve' | null = isPending && canManage && !started ? 'approve' : null;
   const secondaryAction: 'withdraw' | 'decline' | null = !isPending
     ? null
     : canManage
