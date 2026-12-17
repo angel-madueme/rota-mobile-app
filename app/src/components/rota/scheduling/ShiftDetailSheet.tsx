@@ -141,7 +141,9 @@ function ShiftDetailSheetBody({
   const fullDateLabel = formatShiftFullDate(shift.startsAt, teamTimeZone);
   const nowMs = (now ?? new Date()).getTime();
   const startMs = Date.parse(shift.startsAt);
+  const endMs = Date.parse(shift.endsAt);
   const isFutureShift = !Number.isNaN(startMs) && startMs > nowMs;
+  const hasEnded = !Number.isNaN(endMs) && endMs <= nowMs;
   const isMine = Boolean(currentUserId && shift.assigneeUserId === currentUserId);
   const needsCover = Boolean(shift.needsCover);
   const pendingCoverOffer =
@@ -246,7 +248,7 @@ function ShiftDetailSheetBody({
     }
   };
 
-  const headerActions = canManage ? (
+  const headerActions = canManage && !hasEnded ? (
     <>
       <IconButton
         testID="shift-detail-edit-button"
@@ -279,7 +281,6 @@ function ShiftDetailSheetBody({
           <Button
             testID="shift-detail-withdraw-offer-button"
             variant="outlined"
-            destructive
             leadingIcon="undo"
             loading={activeCoverAction === 'withdraw'}
             disabled={isBusy}
@@ -293,7 +294,6 @@ function ShiftDetailSheetBody({
           <Button
             testID="shift-detail-decline-offer-button"
             variant="outlined"
-            destructive
             leadingIcon="cancel"
             loading={activeCoverAction === 'decline'}
             disabled={isBusy}
@@ -335,7 +335,6 @@ function ShiftDetailSheetBody({
               <Button
                 testID="shift-detail-withdraw-offer-button"
                 variant="outlined"
-                destructive
                 leadingIcon="undo"
                 loading={activeCoverAction === 'withdraw'}
                 disabled={isBusy}
@@ -358,7 +357,6 @@ function ShiftDetailSheetBody({
               <Button
                 testID="shift-detail-cancel-cover-button"
                 variant="outlined"
-                destructive
                 leadingIcon="undo"
                 loading={activeCoverAction === 'cancel'}
                 disabled={isBusy}
@@ -385,7 +383,6 @@ function ShiftDetailSheetBody({
               <Button
                 testID="shift-detail-cancel-cover-button"
                 variant="outlined"
-                destructive
                 leadingIcon="undo"
                 loading={activeCoverAction === 'cancel'}
                 disabled={isBusy}
@@ -403,7 +400,7 @@ function ShiftDetailSheetBody({
       const askCoverButton = canAskForCover ? (
         <Button
           testID="shift-detail-ask-cover-button"
-          variant="tonal"
+          variant="outlined"
           leadingIcon="users"
           loading={activeCoverAction === 'request'}
           disabled={isBusy}
@@ -418,7 +415,7 @@ function ShiftDetailSheetBody({
       const requestSwapButton = canRequestSwap ? (
         <Button
           testID="shift-detail-request-swap-button"
-          variant="tonal"
+          variant="filled"
           leadingIcon="swap_horiz"
           disabled={isBusy}
           onPress={() => onRequestSwap?.(shift)}
