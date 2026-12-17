@@ -4,6 +4,7 @@ import { nanoid } from 'nanoid';
 import type { Transporter } from 'nodemailer';
 import { app } from '../src/app.js';
 import { getGlobal, getShardClient } from '../src/lib/db.js';
+import { systemClock } from '../src/lib/clock.js';
 import { getRedis } from '../src/lib/redis.js';
 import { signAccessToken } from '../src/lib/tokens.js';
 import { config, DEV_JWT_ACCESS_SECRET_PLACEHOLDER } from '../src/config/env.js';
@@ -845,6 +846,14 @@ describe('Phase 18b: PRD Permission Matrix & Single-Owner / Seat Rules', () => {
   describe('4. Phase 19 Shifts Permission Matrix (FR-SHIFT-01/02, FR-PERM-01/02, Ruling 3)', () => {
     const shiftFrom = '2026-12-07T00:00:00.000Z';
     const shiftTo = '2026-12-14T00:00:00.000Z';
+
+    beforeEach(() => {
+      vi.spyOn(systemClock, 'now').mockReturnValue(new Date('2026-12-01T00:00:00.000Z'));
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
 
     // 13. GET /api/v1/teams/:teamId/shifts — Any member; non-member/unverified gets 404
     const getShiftsCases: Array<{

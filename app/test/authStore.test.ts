@@ -63,6 +63,8 @@ describe('authStore Module', () => {
     expect(state.status).toBe('signedIn');
     expect(state.user).toEqual({ id: 'usr_1', email: 'worker@rota.test' });
     expect(state.accessToken).toBeNull(); // Access token is loaded into memory on first call
+    expect(state.needsFirstRunCheck).toBe(true);
+    expect(state.firstRunCheckSource).toBe('cold_start');
   });
 
   it('setSession stores refresh token and user in secure store and updates memory state', async () => {
@@ -77,6 +79,8 @@ describe('authStore Module', () => {
     expect(state.status).toBe('signedIn');
     expect(state.user).toEqual(user);
     expect(state.accessToken).toBe('jwt_access_123');
+    expect(state.needsFirstRunCheck).toBe(true);
+    expect(state.firstRunCheckSource).toBe('sign_in');
 
     expect(await secureStore.getRefreshToken()).toBe('rt_refresh_456');
     expect(await secureStore.getUser()).toEqual(user);

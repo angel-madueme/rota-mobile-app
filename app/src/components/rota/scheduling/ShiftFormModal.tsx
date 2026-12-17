@@ -21,7 +21,7 @@ import { KeyboardAwareScreen, useKeyboardAware } from '../../core/KeyboardAwareS
 import { Alert } from '../../feedback/Alert';
 import { SelectField, type SelectOption } from '../../inputs/SelectField';
 import { TextField } from '../../inputs/TextField';
-import { TopAppBar } from '../../navigation/TopAppBar';
+import { FirstRunHeader } from '../people/FirstRunHeader';
 import { DatePicker } from '../../overlays/DatePicker';
 import { Dialog } from '../../overlays/Dialog';
 import { TimePicker } from '../../overlays/TimePicker';
@@ -537,23 +537,53 @@ function ShiftFormModalBody({
     <>
       <KeyboardAwareScreen
         testID="shift-form-modal"
-        baseBottomPadding={theme.spacing.space16}
-        topAppBar={
-          <TopAppBar
-            title={mode === 'edit' ? 'Edit shift' : 'New shift'}
-            navIcon="close"
-            navLabel="Close"
-            navTestID="shift-form-close"
-            onNav={busy ? undefined : onClose}
-          />
-        }
+        baseBottomPadding={theme.spacing.space24}
         contentContainerStyle={[
           styles.scrollContent,
           {
-            paddingHorizontal: theme.spacing.space16,
+            paddingHorizontal: theme.spacing.screenPadding,
+            gap: theme.spacing.space24,
           },
         ]}
+        footer={
+          <View testID="shift-form-footer-actions" style={styles.actionsCol}>
+            <Button
+              testID="shift-form-submit-button"
+              variant="filled"
+              size="large"
+              fullWidth
+              loading={submitting}
+              disabled={isSubmitDisabled}
+              onPress={handleSave}
+            >
+              {mode === 'edit' ? 'Save shift' : 'Add shift'}
+            </Button>
+
+            {mode === 'edit' && initialShift ? (
+              <Button
+                testID="shift-form-delete-button"
+                variant="outlined"
+                size="large"
+                destructive
+                fullWidth
+                leadingIcon="delete"
+                disabled={busy}
+                onPress={() => setConfirmDeleteOpen(true)}
+              >
+                Delete shift
+              </Button>
+            ) : null}
+          </View>
+        }
       >
+          <FirstRunHeader
+            title={mode === 'edit' ? 'Edit shift' : 'New shift'}
+            onClose={onClose}
+            closeDisabled={busy}
+            closeTestID="shift-form-close"
+            titleTestID="shift-form-title"
+          />
+
           <FormScrollToTopOnError errorSeq={serverError?.seq ?? 0} />
 
           <View testID="shift-form-stack" style={styles.formStack}>
@@ -719,35 +749,6 @@ function ShiftFormModalBody({
               error={noteError}
               disabled={busy}
             />
-
-            <View style={styles.actionsCol}>
-              <Button
-                testID="shift-form-submit-button"
-                variant="filled"
-                size="large"
-                fullWidth
-                loading={submitting}
-                disabled={isSubmitDisabled}
-                onPress={handleSave}
-              >
-                {mode === 'edit' ? 'Save shift' : 'Add shift'}
-              </Button>
-
-              {mode === 'edit' && initialShift ? (
-                <Button
-                  testID="shift-form-delete-button"
-                  variant="outlined"
-                  size="large"
-                  destructive
-                  fullWidth
-                  leadingIcon="delete"
-                  disabled={busy}
-                  onPress={() => setConfirmDeleteOpen(true)}
-                >
-                  Delete shift
-                </Button>
-              ) : null}
-            </View>
           </View>
         </KeyboardAwareScreen>
 
@@ -839,7 +840,7 @@ const styles = StyleSheet.create({
     elevation: 24,
   },
   scrollContent: {
-    paddingTop: 8,
+    flexGrow: 1,
   },
   formStack: {
     gap: 16,
@@ -878,6 +879,6 @@ const styles = StyleSheet.create({
   },
   actionsCol: {
     gap: 12,
-    marginTop: 8,
+    width: '100%',
   },
 });

@@ -4,7 +4,7 @@ Rota modal bottom sheet showing read-only shift details, cover and swap status b
 <ShiftDetailSheet shift={selectedShift} teamId={teamId} teamTimeZone="America/New_York" contextDayKey={selectedDateKey} currentUserId={currentUserId} assigneeEmail={assigneeEmail} canManage={canManage} pendingSwap={pendingSwap} swapTargetEmail={swapTargetEmail} onClose={onClose} onEdit={onEdit} onRequestSwap={onRequestSwap} onCoverSuccess={onCoverSuccess} onDeleted={onDeleted} onNotFound={onNotFound} />
 ```
 
-Renders inside a modal `BottomSheet` (`title="Shift details"`). When `canManage` is true (Owner or Manager), the sheet header places two `48 dp` `IconButton` controls on the right: pencil (`accessibilityLabel="Edit shift"`) and trash (`accessibilityLabel="Delete shift"`). Staff see no header action buttons.
+Renders inside a modal `BottomSheet` (`title="Shift details"`). When `canManage` is true (Owner or Manager) and the shift has not ended (`endsAt > now`), the sheet header places two `48 dp` `IconButton` controls on the right: pencil (`accessibilityLabel="Edit shift"`) and trash (`accessibilityLabel="Delete shift"`). In-progress shifts (`startsAt <= now < endsAt`) keep both icons; ended shifts (`endsAt <= now`) and Staff see no header action buttons.
 
 All body content (date row, time range, status badges, optional error `Alert`, and details card) shares the `24 dp` horizontal padding of the title so left and right edges align cleanly (`paddingHorizontal: 0` on the inline date row). Content from top to bottom:
 1. Full date row (`leadingIcon="calendar"`, `lines={1}`), formatted `"Monday, 7 December 2026"` in the team time zone.
@@ -22,16 +22,16 @@ All body content (date row, time range, status badges, optional error `Alert`, a
 
 Footer (`BottomSheet` `actions` via `SheetActions`, **max two buttons**, hidden completely on started shifts or shifts with a pending swap):
 - Every footer `Button` uses `size="sheet"`: `48 dp` minimum height, `24 dp` horizontal padding, `14/20 sp` Semibold, full pill radius, `18 dp` icon, `8 dp` icon gap, and `8 dp` vertical padding. When two buttons appear, they share width equally with a `12 dp` gap, and stack full width with the `primary` button first when either label wraps or `fontScale >= 1.3`.
-- Future shift rules (`startsAt > now` and `!pendingSwap`):
+- Future shift rules (`startsAt > now` and `!pendingSwap`), using only `filled` (`primary`) and `outlined` (`secondary`, matching Cancel in `RequestSwapSheet`) buttons (no tonal purple):
   - Pending offer (`pendingCoverOffer.status === 'PENDING'`):
-    - Manager/Owner (not offerer, including on their own shift): `"Decline"` (outlined destructive) and `"Approve"` (filled primary).
-    - Manager/Owner who is also the offerer: `"Withdraw offer"` (outlined destructive) and `"Approve"` (filled primary).
-    - Non-manager offerer: `"Withdraw offer"` (outlined destructive, full width).
-    - Non-manager assignee (`needsCover`): `"Cancel cover request"` (outlined destructive, full width).
+    - Manager/Owner (not offerer, including on their own shift): `"Decline"` (outlined) and `"Approve"` (filled primary).
+    - Manager/Owner who is also the offerer: `"Withdraw offer"` (outlined) and `"Approve"` (filled primary).
+    - Non-manager offerer: `"Withdraw offer"` (outlined, full width).
+    - Non-manager assignee (`needsCover`): `"Cancel cover request"` (outlined, full width).
     - Other non-manager: no footer button (only the `"Offer pending"` chip).
   - No pending offer, assignee viewing:
-    - Cover requested (`needsCover`): `"Cancel cover request"` (outlined destructive, full width).
-    - No cover requested, `startsIn >= 60 min`: `"Ask for cover"` (tonal purple) and `"Request swap"` (tonal purple) inside `SheetActions`. Inside 60 minutes: `"Request swap"` alone (full width).
+    - Cover requested (`needsCover`): `"Cancel cover request"` (outlined, full width).
+    - No cover requested, `startsIn >= 60 min`: `"Ask for cover"` (outlined secondary) and `"Request swap"` (filled primary) inside `SheetActions` (Request swap first when stacked). Inside 60 minutes: `"Request swap"` alone (filled, full width).
   - No pending offer, other member viewing an open shift (`assigneeUserId === null` or `needsCover`): `"Offer to cover"` (filled, full width).
 
-Tapping header `"Delete shift"` opens the confirmation `Dialog` (`icon="delete"`, `title="Delete this shift?"`, `confirmLabel="Delete shift"`, `dismissLabel="Cancel"`), appending `" Any pending swap request for this shift will be cancelled."` or `" Any pending cover request for this shift will be cancelled."` when active. Tokens: `surfaceContainerLow`, `sheetRadius`, `cardSurface`, `cardRadius`, `outlineVariant`, `shiftMineBg`, `shiftMineFg`, `shiftUnassignedBg`, `shiftUnassignedFg`, `shiftOfferPendingBg`, `shiftOfferPendingFg`, `shiftNeedsCoverBg`, `shiftNeedsCoverFg`, `shiftOpenBg`, `shiftOpenFg`, `swapPendingBg`, `swapPendingFg`, `onSurface`, `onSurfaceVariant`, `errorContainer`, `onErrorContainer`, `secondaryContainer`, `onSecondaryContainer`, `buttonFilledBg`, `buttonFilledLabel`, `buttonDestructiveBg`, `buttonDestructiveLabel`, `spacing.space12`, `spacing.space16`, `spacing.space24`.
+Tapping header `"Delete shift"` opens the confirmation `Dialog` (`icon="delete"`, `title="Delete this shift?"`, `confirmLabel="Delete shift"`, `dismissLabel="Cancel"`), appending `" Any pending swap request for this shift will be cancelled."` or `" Any pending cover request for this shift will be cancelled."` when active. Tokens: `surfaceContainerLow`, `sheetRadius`, `cardSurface`, `cardRadius`, `outlineVariant`, `shiftMineBg`, `shiftMineFg`, `shiftUnassignedBg`, `shiftUnassignedFg`, `shiftOfferPendingBg`, `shiftOfferPendingFg`, `shiftNeedsCoverBg`, `shiftNeedsCoverFg`, `shiftOpenBg`, `shiftOpenFg`, `swapPendingBg`, `swapPendingFg`, `onSurface`, `onSurfaceVariant`, `errorContainer`, `onErrorContainer`, `textPrimaryAccessible`, `buttonFilledBg`, `buttonFilledLabel`, `buttonDestructiveBg`, `buttonDestructiveLabel`, `spacing.space12`, `spacing.space16`, `spacing.space24`.

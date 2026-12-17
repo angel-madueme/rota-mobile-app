@@ -5,6 +5,7 @@
 
 import { ApiError } from './apiClient';
 import { formatRetryAfter } from './formatRetryAfter';
+import { SHIFT_ENDED_COPY } from './shiftTime';
 
 export type CoverMutationAction =
   | 'request'
@@ -106,7 +107,10 @@ export function mapCoverMutationError(
     if (err.status === 400 || err.code === 'VALIDATION_ERROR') {
       return {
         kind: 'validation',
-        message: 'It is too late to change cover for this shift.',
+        message:
+          err.message?.trim() === SHIFT_ENDED_COPY
+            ? SHIFT_ENDED_COPY
+            : 'It is too late to change cover for this shift.',
       };
     }
 

@@ -59,7 +59,6 @@ export type RequestCoverRepoResult =
 export type CancelCoverRequestRepoResult =
   | { kind: 'SHIFT_NOT_FOUND' }
   | { kind: 'NOT_ASSIGNEE' }
-  | { kind: 'ALREADY_STARTED' }
   | { kind: 'NOT_ACTIVE' }
   | { kind: 'OK'; shift: ShiftRecord };
 
@@ -77,7 +76,6 @@ export type WithdrawCoverOfferRepoResult =
   | { kind: 'NOT_FOUND' }
   | { kind: 'NOT_OFFERER' }
   | { kind: 'ALREADY_RESOLVED' }
-  | { kind: 'ALREADY_STARTED' }
   | { kind: 'OK'; offer: CoverOfferRecord; shift: ShiftRecord };
 
 export type ApproveCoverOfferRepoResult =
@@ -92,7 +90,6 @@ export type ApproveCoverOfferRepoResult =
 export type DeclineCoverOfferRepoResult =
   | { kind: 'NOT_FOUND' }
   | { kind: 'ALREADY_RESOLVED' }
-  | { kind: 'ALREADY_STARTED' }
   | { kind: 'OK'; offer: CoverOfferRecord; shift: ShiftRecord };
 
 function toOfferRecord(row: CoverOffer): CoverOfferRecord {
@@ -330,9 +327,6 @@ export class CoverRepository {
       }
       if (lockedShift.assigneeUserId === null || lockedShift.assigneeUserId !== params.actorId) {
         return { kind: 'NOT_ASSIGNEE' };
-      }
-      if (lockedShift.startsAt.getTime() <= params.now.getTime()) {
-        return { kind: 'ALREADY_STARTED' };
       }
       if (lockedShift.coverRequestedAt === null) {
         return { kind: 'NOT_ACTIVE' };
@@ -577,9 +571,6 @@ export class CoverRepository {
       if (!lockedShift) {
         return { kind: 'NOT_FOUND' };
       }
-      if (lockedShift.startsAt.getTime() <= params.now.getTime()) {
-        return { kind: 'ALREADY_STARTED' };
-      }
 
       const updated = await tx.coverOffer.updateMany({
         where: {
@@ -804,9 +795,6 @@ export class CoverRepository {
       }
       if (!lockedShift) {
         return { kind: 'NOT_FOUND' };
-      }
-      if (lockedShift.startsAt.getTime() <= params.now.getTime()) {
-        return { kind: 'ALREADY_STARTED' };
       }
 
       const updated = await tx.coverOffer.updateMany({

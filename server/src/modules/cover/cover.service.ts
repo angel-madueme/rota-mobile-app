@@ -193,9 +193,6 @@ export class CoverService {
     if (result.kind === 'NOT_ASSIGNEE') {
       throw new AppError('FORBIDDEN', 403, COVER_NOT_ASSIGNEE_FORBIDDEN_MESSAGE);
     }
-    if (result.kind === 'ALREADY_STARTED') {
-      throw new AppError('VALIDATION_ERROR', 400, COVER_SHIFT_STARTED_MESSAGE);
-    }
     if (result.kind === 'NOT_ACTIVE') {
       throw new AppError('ALREADY_RESOLVED', 409, COVER_NOT_ACTIVE_MESSAGE);
     }
@@ -343,9 +340,6 @@ export class CoverService {
     if (result.kind === 'ALREADY_RESOLVED') {
       throw new AppError('ALREADY_RESOLVED', 409, OFFER_ALREADY_RESOLVED_MESSAGE);
     }
-    if (result.kind === 'ALREADY_STARTED') {
-      throw new AppError('VALIDATION_ERROR', 400, COVER_SHIFT_STARTED_MESSAGE);
-    }
 
     await bumpCacheVersion(buildCalendarVersionKey(scope.teamId), this.cacheOptions);
 
@@ -461,9 +455,6 @@ export class CoverService {
     }
     if (result.kind === 'ALREADY_RESOLVED') {
       throw new AppError('ALREADY_RESOLVED', 409, OFFER_ALREADY_RESOLVED_MESSAGE);
-    }
-    if (result.kind === 'ALREADY_STARTED') {
-      throw new AppError('VALIDATION_ERROR', 400, COVER_SHIFT_STARTED_MESSAGE);
     }
 
     await bumpCacheVersion(buildCalendarVersionKey(scope.teamId), this.cacheOptions);

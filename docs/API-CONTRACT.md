@@ -1237,7 +1237,7 @@ Partially updates an existing shift under a row lock (`SELECT ... FOR UPDATE`) a
   - Same field constraints as `POST /shifts`. Setting `assigneeUserId: null` unassigns the shift. Empty payload `{}` or unknown fields return `400 VALIDATION_ERROR`.
 - **Response** (`200 OK`): Returns updated shift object `{ "data": { ... } }` with the same fields as `POST`.
 - **Errors**:
-  - `400 VALIDATION_ERROR`: Empty object (`"At least one field must be provided"`), unknown fields, invalid merged duration (`endsAt <= startsAt` or > 24 hours), invalid path params, or non-member `assigneeUserId` (`"Assignee must be a current member of this team"`).
+  - `400 VALIDATION_ERROR`: Empty object (`"At least one field must be provided"`), unknown fields, invalid merged duration (`endsAt <= startsAt` or > 24 hours), ended shift (`endsAt <= now`, `"This shift has ended."`), invalid path params, or non-member `assigneeUserId` (`"Assignee must be a current member of this team"`).
   - `401 UNAUTHENTICATED`: Missing, invalid, expired, or revoked bearer token.
   - `403 FORBIDDEN`: Caller is `STAFF` (`"Insufficient permissions"`).
   - `404 NOT_FOUND`: Team does not exist, caller is not a member, or `:shiftId` does not exist in `:teamId` (another team's `shiftId` returns `404`).
@@ -1260,7 +1260,7 @@ Hard-deletes an existing shift under `FOR UPDATE`, cascades any `swap_requests` 
   }
   ```
 - **Errors**:
-  - `400 VALIDATION_ERROR`: Invalid `teamId` or `shiftId` path parameters.
+  - `400 VALIDATION_ERROR`: Invalid `teamId` or `shiftId` path parameters, or ended shift (`endsAt <= now`, `"This shift has ended."`).
   - `401 UNAUTHENTICATED`: Missing, invalid, expired, or revoked bearer token.
   - `403 FORBIDDEN`: Caller is `STAFF` (`"Insufficient permissions"`). Shift remains untouched.
   - `404 NOT_FOUND`: Team does not exist, caller is not a member, or `:shiftId` does not exist in `:teamId` (another team's `shiftId` returns `404`).
@@ -1348,7 +1348,7 @@ Approves a target-accepted `PENDING` swap (`OWNER` or `MANAGER`, including when 
 - **Minimum Role**: `OWNER` or `MANAGER` (enforced before swap checks).
 - **Response** (`200 OK`): Returns `{ "data": <SwapObject> }` with `status: "APPROVED"`, `resolvedAt`, `resolvedByUserId`, and updated `shift.assigneeUserId`.
 - **Errors**:
-  - `400 VALIDATION_ERROR`: Invalid params or target is no longer a current team member (swap stays `PENDING`).
+  - `400 VALIDATION_ERROR`: Invalid params, ended shift (`endsAt <= now`, `"This shift has ended."`), or target is no longer a current team member (swap stays `PENDING`).
   - `401 UNAUTHENTICATED`: Missing, invalid, expired, or revoked bearer token.
   - `403 FORBIDDEN`: Caller is `STAFF` (`"Insufficient permissions"`).
   - `404 NOT_FOUND`: Team does not exist, caller is not a member, or `:swapId` is not in `:teamId`.
@@ -1381,7 +1381,7 @@ Accept returns 200 OK (request succeeded) with { data: SwapObject }. First Accep
 
 Decline returns the same success shape with REJECTED, resolvedAt and resolvedByUserId set to the target, and one SWAP_DECLINED event. It never moves the shift. After acceptance, Decline returns 409 ALREADY_RESOLVED (already decided); ask the requester to cancel. Either response on a resolved swap returns that error too.
 
-Errors: 400 VALIDATION_ERROR (invalid request), 401 UNAUTHENTICATED (not signed in), 403 FORBIDDEN (member is not the target), 404 NOT_FOUND (team/swap does not exist in this team or caller is not a member), 409 ALREADY_RESOLVED (already decided), 409 SHIFT_OVERLAP on first Accept (already booked), 429 RATE_LIMITED (too many requests). Unlike requester cancellation, unrelated Staff receive 403 FORBIDDEN (signed in but not allowed) on these response routes.
+Errors: 400 VALIDATION_ERROR (invalid request, or on Accept when `endsAt <= now`: `"This shift has ended."`), 401 UNAUTHENTICATED (not signed in), 403 FORBIDDEN (member is not the target), 404 NOT_FOUND (team/swap does not exist in this team or caller is not a member), 409 ALREADY_RESOLVED (already decided), 409 SHIFT_OVERLAP on first Accept (already booked), 429 RATE_LIMITED (too many requests). Unlike requester cancellation, unrelated Staff receive 403 FORBIDDEN (signed in but not allowed) on these response routes.
 
 Lock order is shift rows, target advisory lock when needed, then swap row and conditional version update. Manager Reject and requester Cancel remain allowed on PENDING before and after acceptance. Declined history includes manager rejection and target decline; the card says `"Declined by <email>"` using resolvedByUserId and the existing roster fallback.
 
@@ -1486,11 +1486,11 @@ Marks an assigned future shift as needing cover (`coverRequestedAt = now`), writ
   - `429 RATE_LIMITED`: Exceeded `300/min` per IP or `600/min` per user limit (`Retry-After`).
 
 #### 2. `DELETE /api/v1/teams/:teamId/shifts/:shiftId/cover`
-Clears `coverRequestedAt`, cancels any `PENDING` cover offer on the shift (`cause: "REQUESTER"`), writes `COVER_CANCELLED`, and bumps `calver:<teamId>`.
+Clears `coverRequestedAt`, cancels any `PENDING` cover offer on the shift (`cause: "REQUESTER"`), writes `COVER_CANCELLED`, and bumps `calver:<teamId>`. Allowed at any time while active.
 - **Minimum Role**: Current shift assignee only (any role).
 - **Response** (`200 OK`): `{ "data": <ShiftObject> }` (`needsCover: false`, `pendingCoverOffer: null`).
 - **Errors**:
-  - `400 VALIDATION_ERROR` (the request was invalid): Shift has already started (`"Shift has already started"`) or invalid path/query.
+  - `400 VALIDATION_ERROR` (the request was invalid): Invalid path or query parameters.
   - `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN` (not assignee), `404 NOT_FOUND`, `409 ALREADY_RESOLVED` (no active cover request), `429 RATE_LIMITED`.
 
 #### 3. `POST /api/v1/teams/:teamId/shifts/:shiftId/cover-offers`
@@ -1515,11 +1515,11 @@ Lists cover offers newest first (`createdAt DESC, id DESC`), capped at `100` row
 - **Errors**: `400 VALIDATION_ERROR` (bad query/params), `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `429 RATE_LIMITED`.
 
 #### 5. `POST /api/v1/teams/:teamId/cover-offers/:offerId/withdraw`
-Withdraws a `PENDING` offer back to `CANCELLED`, leaving the shift open (`assigneeUserId === null` or `coverRequestedAt` unchanged), writes `COVER_CANCELLED` (`cause: "OFFERER"`), and bumps `calver:<teamId>`. Empty body `.strict()`.
+Withdraws a `PENDING` offer back to `CANCELLED`, leaving `coverRequestedAt` unchanged, writes `COVER_CANCELLED` (`cause: "OFFERER"`), and bumps `calver:<teamId>`. Allowed at any time while `PENDING`. Empty body `.strict()`.
 - **Minimum Role**: Offerer only (`403 FORBIDDEN` for all others including Owner/Manager).
 - **Response** (`200 OK`): `{ "data": <CoverOfferObject> }`.
 - **Errors**:
-  - `400 VALIDATION_ERROR` (the request was invalid): Shift has already started (`"Shift has already started"`).
+  - `400 VALIDATION_ERROR` (the request was invalid): Invalid path or query parameters, or unexpected body fields.
   - `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`, `403 FORBIDDEN` (not the offerer), `404 NOT_FOUND`, `409 ALREADY_RESOLVED` (offer is no longer pending), `429 RATE_LIMITED`.
 
 #### 6. `POST /api/v1/teams/:teamId/cover-offers/:offerId/approve`
@@ -1533,11 +1533,11 @@ Approves a `PENDING` cover offer, re-checks offerer membership and half-open ove
   - `404 NOT_FOUND`, `409 ALREADY_RESOLVED` (already approved/declined/cancelled), `409 SHIFT_NOT_OPEN` (shift is no longer open for cover), `409 SHIFT_OVERLAP` (offerer gained an overlapping shift), `429 RATE_LIMITED`.
 
 #### 7. `POST /api/v1/teams/:teamId/cover-offers/:offerId/decline`
-Declines a `PENDING` cover offer (`DECLINED`), leaves the shift open (`assigneeUserId` / `coverRequestedAt` unchanged), writes `COVER_DECLINED`, and bumps `calver:<teamId>`. Empty body `.strict()`.
+Declines a `PENDING` cover offer (`DECLINED`), leaving the shift record unchanged, writes `COVER_DECLINED`, and bumps `calver:<teamId>`. Allowed at any time while `PENDING`. Empty body `.strict()`.
 - **Minimum Role**: `OWNER` or `MANAGER` (`403 FORBIDDEN` for `STAFF`).
 - **Response** (`200 OK`): `{ "data": <CoverOfferObject> }`.
 - **Errors**:
-  - `400 VALIDATION_ERROR` (the request was invalid): Shift has already started (`"Shift has already started"`).
+  - `400 VALIDATION_ERROR` (the request was invalid): Invalid path or query parameters, or unexpected body fields.
   - `401 UNAUTHENTICATED`, `402 TEAM_RESTRICTED`.
   - `403 FORBIDDEN` (signed in but not allowed): Caller is `STAFF` (`"Insufficient permissions"`).
   - `404 NOT_FOUND`, `409 ALREADY_RESOLVED` (already approved/declined/cancelled), `429 RATE_LIMITED`.

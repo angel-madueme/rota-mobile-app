@@ -89,6 +89,8 @@ export function Snackbar({
               lineHeight: theme.typography.bodyMedium.lineHeight,
               letterSpacing: theme.typography.bodyMedium.letterSpacing,
               color: theme.colors.inverseOnSurface,
+              includeFontPadding: false,
+              textAlignVertical: 'center',
             },
           ]}
         >

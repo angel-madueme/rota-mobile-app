@@ -16,3 +16,11 @@ export const SHIFT_OVERLAP_LOOKBACK_MS = MAX_SHIFT_DURATION_MS;
 
 export const NON_MEMBER_ASSIGNEE_MESSAGE = 'Assignee must be a current member of this team';
 export const SHIFT_OVERLAP_MESSAGE = 'This member already has an overlapping shift';
+export const SHIFT_ENDED_MESSAGE = 'This shift has ended.';
+
+/**
+ * A shift has ended once endsAt <= now; in-progress shifts (startsAt <= now < endsAt) are not ended.
+ */
+export function hasShiftEnded(endsAt: Date, now: Date): boolean {
+  return endsAt.getTime() <= now.getTime();
+}

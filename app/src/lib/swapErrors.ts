@@ -6,6 +6,7 @@
 
 import { ApiError } from './apiClient';
 import { formatRetryAfter } from './formatRetryAfter';
+import { SHIFT_ENDED_COPY } from './shiftTime';
 
 export type SwapMutationAction = 'create' | 'approve' | 'reject' | 'cancel' | 'accept' | 'decline';
 
@@ -129,6 +130,12 @@ export function mapSwapMutationError(
     }
 
     if (err.status === 400 || err.code === 'VALIDATION_ERROR') {
+      if (err.message?.trim() === SHIFT_ENDED_COPY) {
+        return {
+          kind: 'validation',
+          message: SHIFT_ENDED_COPY,
+        };
+      }
       return {
         kind: 'validation',
         message: isSafeMessage(err.message)

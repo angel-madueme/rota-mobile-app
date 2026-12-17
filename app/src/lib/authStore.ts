@@ -37,6 +37,8 @@ export interface AuthState {
   firstRunSkippedUserId: string | null;
   /** True after cold launch, login, or email verification until team membership is checked. */
   needsFirstRunCheck: boolean;
+  /** Origin of the active first-run check so Splash only renders on cold launch. */
+  firstRunCheckSource: 'cold_start' | 'sign_in' | null;
 
   bootstrap: () => Promise<void>;
   setSession: (session: {
@@ -62,6 +64,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   teamSwitchEpoch: 0,
   firstRunSkippedUserId: null,
   needsFirstRunCheck: false,
+  firstRunCheckSource: null,
 
   setActiveTeamId(activeTeamId: string | null) {
     set((state) => ({
@@ -78,6 +81,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({
       firstRunSkippedUserId: userId,
       needsFirstRunCheck: false,
+      firstRunCheckSource: null,
     });
   },
 
@@ -85,11 +89,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({
       firstRunSkippedUserId: null,
       needsFirstRunCheck: false,
+      firstRunCheckSource: null,
     });
   },
 
   setNeedsFirstRunCheck(needsFirstRunCheck: boolean) {
-    set({ needsFirstRunCheck });
+    set((state) => ({
+      needsFirstRunCheck,
+      firstRunCheckSource: needsFirstRunCheck ? state.firstRunCheckSource : null,
+    }));
   },
 
   async bootstrap() {
@@ -107,6 +115,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           accessToken: null, // Short-lived access token is refreshed on first API call
           firstRunSkippedUserId: null,
           needsFirstRunCheck: true,
+          firstRunCheckSource: 'cold_start',
         });
       } else {
         set({
@@ -115,6 +124,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           accessToken: null,
           firstRunSkippedUserId: null,
           needsFirstRunCheck: false,
+          firstRunCheckSource: null,
         });
       }
     } catch (error) {
@@ -125,6 +135,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         accessToken: null,
         firstRunSkippedUserId: null,
         needsFirstRunCheck: false,
+        firstRunCheckSource: null,
       });
     }
   },
@@ -141,6 +152,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       accessToken,
       firstRunSkippedUserId: null,
       needsFirstRunCheck: true,
+      firstRunCheckSource: 'sign_in',
     });
   },
 
@@ -219,6 +231,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       teamSwitchEpoch: state.teamSwitchEpoch + 1,
       firstRunSkippedUserId: null,
       needsFirstRunCheck: false,
+      firstRunCheckSource: null,
     }));
   },
 }));

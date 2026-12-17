@@ -130,7 +130,6 @@ function RequestSwapSheetBody({
             styles.summaryCard,
             {
               backgroundColor: theme.colors.cardSurface,
-              borderColor: theme.colors.outlineVariant,
               borderRadius: theme.components.cardRadius,
             },
           ]}
@@ -233,7 +232,6 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   summaryCard: {
-    borderWidth: 1,
     padding: 14,
     gap: 2,
   },

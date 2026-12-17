@@ -5,7 +5,7 @@
 import React from 'react';
 import { BackHandler, Dimensions, StyleSheet, Text, View } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
-import { ThemeProvider, lightColors } from '../src/theme';
+import { ThemeProvider, componentTokens, lightColors } from '../src/theme';
 import { Icon } from '../src/components/core/Icon';
 import { RemovedNoticeHost } from '../src/components/rota/people/RemovedFromTeamDialog';
 import { ShiftDetailSheet } from '../src/components/rota/scheduling/ShiftDetailSheet';
@@ -237,6 +237,10 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
   };
 
   beforeEach(() => {
+    jest.useFakeTimers({
+      now: FROZEN_NOW,
+      doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate', 'nextTick', 'setInterval', 'clearInterval'],
+    });
     jest.spyOn(shiftTimeModule, 'getTeamTodayDateKey').mockImplementation((tz) =>
       ORIGINAL_GET_TEAM_TODAY(tz, FROZEN_NOW),
     );
@@ -531,7 +535,7 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
 
   describe('3. RequestSwapSheet, Optimistic Badge + Rollback (FR-SWAP-03), & Pending Hints', () => {
     it.each(['STAFF', 'MANAGER', 'OWNER'] as const)(
-      'shows the same tonal sheet Request swap button for %s', async (role) => {
+      'shows filled Request swap and outlined Ask for cover without tonal purple for %s', async (role) => {
         await renderElement(
           <ShiftDetailSheet
             shift={sampleShifts[0]}
@@ -548,19 +552,48 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
             onNotFound={jest.fn()}
           />,
         );
-        const button = activeComponent!.root.findByProps({ testID: 'shift-detail-request-swap-button' });
-        expect(button.props).toMatchObject({
-          size: 'sheet', variant: 'tonal', leadingIcon: 'swap_horiz', fullWidth: true,
+        const swapButton = activeComponent!.root.findByProps({ testID: 'shift-detail-request-swap-button' });
+        const coverButton = activeComponent!.root.findByProps({ testID: 'shift-detail-ask-cover-button' });
+        expect(swapButton.props).toMatchObject({
+          size: 'sheet', variant: 'filled', leadingIcon: 'swap_horiz', fullWidth: true,
           children: 'Request swap',
         });
-        const pressable = button.findByProps({ accessibilityRole: 'button' });
-        expect(StyleSheet.flatten(pressable.props.style({ pressed: false }))).toMatchObject({
-          minHeight: 48, paddingHorizontal: 24, backgroundColor: lightColors.secondaryContainer,
+        expect(coverButton.props).toMatchObject({
+          size: 'sheet', variant: 'outlined', leadingIcon: 'users', fullWidth: true,
+          children: 'Ask for cover',
         });
-        expect(StyleSheet.flatten(button.findByType(Text).props.style).color)
-          .toBe(lightColors.onSecondaryContainer);
+        expect(coverButton.props.destructive).toBeFalsy();
+        expect(
+          activeComponent!.root.findAllByType(Button).filter((b) => b.props.variant === 'tonal'),
+        ).toHaveLength(0);
+        const swapPressable = swapButton.findByProps({ accessibilityRole: 'button' });
+        expect(StyleSheet.flatten(swapPressable.props.style({ pressed: false }))).toMatchObject({
+          minHeight: 48, paddingHorizontal: 24, backgroundColor: lightColors.buttonFilledBg,
+        });
+        expect(StyleSheet.flatten(swapButton.findByType(Text).props.style).color)
+          .toBe(lightColors.buttonFilledLabel);
       },
     );
+
+    it('renders the RequestSwapSheet shift summary card with white fill, card radius, and no border stroke', async () => {
+      await renderElement(
+        <RequestSwapSheet
+          open
+          shift={sampleShifts[0]}
+          teamTimeZone="America/New_York"
+          currentUserId="u_staff_1"
+          members={members}
+          onClose={jest.fn()}
+          onConfirm={jest.fn()}
+        />,
+      );
+      const summary = activeComponent!.root.findByProps({ testID: 'request-swap-shift-summary' });
+      const summaryStyle = StyleSheet.flatten(summary.props.style);
+      expect(summaryStyle.backgroundColor).toBe(lightColors.cardSurface);
+      expect(summaryStyle.borderRadius).toBe(componentTokens.cardRadius);
+      expect(summaryStyle.borderWidth).toBeUndefined();
+      expect(summaryStyle.borderColor).toBeUndefined();
+    });
 
     it.each(['Shift details', 'Request swap'])(
       'stacks %s footer buttons at font scale 1.3 with the main action first', async (sheet) => {
@@ -1318,6 +1351,7 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
                 assigneeEmail="olivia.owner@example.com"
                 canManage
                 pendingSwap={null}
+                now={FROZEN_NOW}
                 onClose={jest.fn()}
                 onEdit={jest.fn()}
                 onDeleted={jest.fn()}
@@ -1350,6 +1384,7 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
                 canManage
                 pendingSwap={pendingSwapByStaff1}
                 swapTargetEmail="sam.staff@example.com"
+                now={FROZEN_NOW}
                 onClose={jest.fn()}
                 onEdit={jest.fn()}
                 onDeleted={jest.fn()}

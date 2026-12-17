@@ -168,12 +168,11 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     padding: 12,
-    alignItems: 'flex-start',
+    alignItems: 'center',
     marginVertical: 4,
   },
   leadingIcon: {
     marginRight: 12,
-    marginTop: 2,
   },
   bodyColumn: {
     flex: 1,
@@ -199,5 +198,7 @@ const styles = StyleSheet.create({
   closeButton: {
     padding: 4,
     marginLeft: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

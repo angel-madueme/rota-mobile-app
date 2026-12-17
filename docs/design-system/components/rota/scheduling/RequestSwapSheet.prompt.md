@@ -5,7 +5,7 @@ Rota modal bottom sheet opened from `ShiftDetailSheet` so the current assignee o
 ```
 
 Renders inside a modal `BottomSheet` (`title="Request swap"`). Opening `RequestSwapSheet` closes `ShiftDetailSheet`. Content from top to bottom (`24 dp` horizontal padding matching the sheet title, `16 dp` vertical gap):
-1. Outlined shift summary card (`cardSurface`, `1 dp` `outlineVariant`, `16 dp` `cardRadius`, `14 dp` padding, `2 dp` vertical gap): shift `title` (`titleMedium`, `onSurface`, `numberOfLines={2}`) and formatted time range (`bodyMedium`, `onSurfaceVariant`, `"ccc, d MMM yyyy · HH:mm - HH:mm"` with optional `" (ends next day)"` in `teamTimeZone`).
+1. Borderless shift summary card (`cardSurface`, no border stroke, `16 dp` `cardRadius`, `14 dp` padding, `2 dp` vertical gap): shift `title` (`titleMedium`, `onSurface`, `numberOfLines={2}`) and formatted time range (`bodyMedium`, `onSurfaceVariant`, `"ccc, d MMM yyyy · HH:mm - HH:mm"` with optional `" (ends next day)"` in `teamTimeZone`).
 2. Search `TextField` (`label="Swap with"`, `leadingIcon="search"`, `placeholder="Search team member"`), disabled while `submitting`.
 3. Bordered member picker card (`cardSurface`, `1 dp` `outlineVariant`, `16 dp` `cardRadius`) wrapping a vertical `ScrollView` (`maxHeight: 240`). Lists current team members excluding the requester (`member.userId !== currentUserId`), sorted alphabetically and filtered case-insensitively by email:
    - Each row is a `1`-line `ListItem` (`Divider` between rows) with a `32 dp` initial `Avatar` and member email (`headline`).

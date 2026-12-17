@@ -10,7 +10,8 @@ import { assignShardIndex } from '../src/lib/shard-routing.js';
 import { buildCalendarCacheKey, buildCalendarVersionKey } from '../src/lib/cache.js';
 import { TEAM_INITIAL_STATUS } from '../src/modules/teams/teams.constants.js';
 import { ShiftsRepository } from '../src/modules/shifts/shifts.repository.js';
-import { NON_MEMBER_ASSIGNEE_MESSAGE } from '../src/modules/shifts/shifts.constants.js';
+import { NON_MEMBER_ASSIGNEE_MESSAGE, SHIFT_ENDED_MESSAGE } from '../src/modules/shifts/shifts.constants.js';
+import { systemClock } from '../src/lib/clock.js';
 import { ACTIVITY_EVENT_TYPES } from '../src/modules/activity/activity.types.js';
 import type { Role } from '../src/generated/global/index.js';
 
@@ -278,6 +279,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
       expect(exact24Res.status).toBe(201);
 
       // Overnight shift allowed
+      vi.spyOn(systemClock, 'now').mockReturnValue(new Date('2026-12-01T00:00:00.000Z'));
       const overnightRes = await request(app)
         .post(`/api/v1/teams/${teamId}/shifts`)
         .set('Authorization', `Bearer ${manager.token}`)
@@ -370,6 +372,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
 
   describe('Overlap, Past Shifts, Hard Delete, and Assignee Membership (Rulings 1, 2, 5)', () => {
     it('enforces half-open [startsAt, endsAt) overlap rules and rejects non-member or removed assignees', async () => {
+      vi.spyOn(systemClock, 'now').mockReturnValue(new Date('2026-12-01T00:00:00.000Z'));
       const { teamId, shardIndex, owner, manager, staffA, staffB } = await createTeamFixture(1);
       const outsider = await createVerifiedUser('s19-outsider');
       const shardDb = getShardClient(shardIndex, 'write');
@@ -499,7 +502,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
       expect(unassignRes.status).toBe(200);
       expect(unassignRes.body.data.assigneeUserId).toBeNull();
 
-      // Past shifts can be created, edited, and hard-deleted
+      // Past shifts can be created, but ended shifts (endsAt <= now) cannot be edited or deleted
       const pastCreate = await request(app)
         .post(`/api/v1/teams/${teamId}/shifts`)
         .set('Authorization', `Bearer ${owner.token}`)
@@ -518,15 +521,18 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
         .set('Authorization', `Bearer ${manager.token}`)
         .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
         .send({ title: 'Past Shift Amended' });
-      expect(pastPatch.status).toBe(200);
+      expect(pastPatch.status).toBe(400);
+      expect(pastPatch.body.error.code).toBe('VALIDATION_ERROR');
+      expect(pastPatch.body.error.message).toBe(SHIFT_ENDED_MESSAGE);
 
       const pastDelete = await request(app)
         .delete(`/api/v1/teams/${teamId}/shifts/${pastId}`)
         .set('Authorization', `Bearer ${manager.token}`)
         .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
-      expect(pastDelete.status).toBe(200);
-      expect(pastDelete.body.data).toEqual({ id: pastId, deleted: true });
-      expect(await shardDb.shift.findUnique({ where: { id: pastId } })).toBeNull();
+      expect(pastDelete.status).toBe(400);
+      expect(pastDelete.body.error.code).toBe('VALIDATION_ERROR');
+      expect(pastDelete.body.error.message).toBe(SHIFT_ENDED_MESSAGE);
+      expect(await shardDb.shift.findUnique({ where: { id: pastId } })).not.toBeNull();
 
       // Removed member can no longer be assigned on POST or PATCH
       const removeRes = await request(app)
@@ -688,8 +694,11 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
     it('writes SHIFT_CREATED, sparse SHIFT_UPDATED (preserving emails after removal), and SHIFT_DELETED in the same shard tx', async () => {
       const { teamId, shardIndex, owner, manager, staffA, staffB } = await createTeamFixture(0);
       const shardDb = getShardClient(shardIndex, 'read');
+      // Freeze clock mid-shift (in progress: startsAt <= now < endsAt) and advance by 1s per action for deterministic activity order
+      const clockSpy = vi.spyOn(systemClock, 'now');
+      clockSpy.mockReturnValue(new Date('2026-11-23T10:00:00.000Z'));
 
-      // 1. Create a past shift assigned to staffA with note (past so Phase 23 future-shift cleanup keeps staffB until delete)
+      // 1. Create an in-progress shift assigned to staffA with note
       const createRes = await request(app)
         .post(`/api/v1/teams/${teamId}/shifts`)
         .set('Authorization', `Bearer ${manager.token}`)
@@ -705,6 +714,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
       const shiftId = createRes.body.data.id as string;
 
       // 2. Edit title and assignee (staffA -> staffB); other fields unchanged
+      clockSpy.mockReturnValue(new Date('2026-11-23T10:00:01.000Z'));
       const patchRes = await request(app)
         .patch(`/api/v1/teams/${teamId}/shifts/${shiftId}`)
         .set('Authorization', `Bearer ${owner.token}`)
@@ -717,6 +727,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
       expect(patchRes.status).toBe(200);
 
       // Remove staffA and staffB later; stored payload emails must remain intact
+      clockSpy.mockReturnValue(new Date('2026-11-23T10:00:02.000Z'));
       await request(app)
         .delete(`/api/v1/teams/${teamId}/members/${staffA.userId}`)
         .set('Authorization', `Bearer ${owner.token}`)
@@ -729,6 +740,7 @@ describe('Phase 19: Shifts API, Shard Migration A, Activity Events & Calendar Ca
         .expect(200);
 
       // 3. Delete shift
+      clockSpy.mockReturnValue(new Date('2026-11-23T10:00:03.000Z'));
       await request(app)
         .delete(`/api/v1/teams/${teamId}/shifts/${shiftId}`)
         .set('Authorization', `Bearer ${manager.token}`)

@@ -5,6 +5,7 @@ import { buildCalendarVersionKey, bumpCacheVersion, type CacheOptions } from '..
 import { Clock, systemClock } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import type { TeamScope } from '../../lib/shard-routing.js';
+import { SHIFT_ENDED_MESSAGE } from '../shifts/shifts.constants.js';
 import { ShiftsRepository } from '../shifts/shifts.repository.js';
 import {
   DUPLICATE_PENDING_SWAP_MESSAGE,
@@ -207,6 +208,9 @@ export class SwapsService {
     if (result.kind === 'ALREADY_RESOLVED') {
       throw new AppError('ALREADY_RESOLVED', 409, SWAP_ALREADY_RESOLVED_MESSAGE);
     }
+    if (result.kind === 'SHIFT_ENDED') {
+      throw new AppError('VALIDATION_ERROR', 400, SHIFT_ENDED_MESSAGE);
+    }
     if (result.kind === 'NOT_ACCEPTED') {
       throw new AppError('SWAP_NOT_ACCEPTED', 409, 'The target has not accepted this swap yet.');
     }
@@ -358,6 +362,9 @@ export class SwapsService {
       throw new AppError('ALREADY_RESOLVED', 409, action === 'decline'
         ? 'This swap was already decided. Ask the requester to cancel if you accepted it.'
         : SWAP_ALREADY_RESOLVED_MESSAGE);
+    }
+    if (result.kind === 'SHIFT_ENDED') {
+      throw new AppError('VALIDATION_ERROR', 400, SHIFT_ENDED_MESSAGE);
     }
     if (result.kind === 'OVERLAP') throw new AppError('SHIFT_OVERLAP', 409, SWAP_TARGET_OVERLAP_MESSAGE);
     if (result.kind !== 'OK') throw new Error('Unexpected swap response');

@@ -8,8 +8,11 @@ import { RefreshControl, StyleSheet, View } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { DateTime } from 'luxon';
 import { ThemeProvider, componentTokens, lightColors } from '../src/theme';
+import { Button } from '../src/components/actions/Button';
 import { Icon } from '../src/components/core/Icon';
 import { Snackbar } from '../src/components/feedback/Snackbar';
+import { GradientBackground } from '../src/components/layout/GradientBackground';
+import { TopAppBar } from '../src/components/navigation/TopAppBar';
 import { DatePicker } from '../src/components/overlays/DatePicker';
 import { TimePicker } from '../src/components/overlays/TimePicker';
 import { RemovedNoticeHost } from '../src/components/rota/people/RemovedFromTeamDialog';
@@ -146,6 +149,10 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
   });
 
   beforeEach(() => {
+    jest.useFakeTimers({
+      now: FROZEN_NOW,
+      doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate', 'nextTick', 'setInterval', 'clearInterval'],
+    });
     jest.spyOn(shiftTimeModule, 'getTeamTodayDateKey').mockImplementation((tz) =>
       ORIGINAL_GET_TEAM_TODAY(tz, FROZEN_NOW),
     );
@@ -160,6 +167,7 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
   });
 
   afterEach(async () => {
+    jest.useRealTimers();
     await queryClient.cancelQueries();
     if (activeComponent) {
       await act(async () => {
@@ -1750,6 +1758,90 @@ describe('Phase 20: Schedule Screen, Pickers, Time Zone & Permissions', () => {
       const snackbarWrapStyle = StyleSheet.flatten(snackbarBox!.parent?.props.style);
       expect(snackbarWrapStyle.paddingHorizontal).toBe(16);
       expect(snackbarWrapStyle.bottom).toBe(16);
+    });
+
+    it('Polish Part 1: ShiftFormModal uses right circular Close button, plain background, no TopAppBar, and pinned bottom CTAs in Add and Edit modes', async () => {
+      jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint) => {
+        if (endpoint === '/api/v1/me') {
+          return buildMe(
+            'u_owner_1',
+            'olivia.owner@example.com',
+            'team_harbour',
+            'Harbour Bistro',
+            'OWNER',
+          );
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/members') {
+          return teamMembers;
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/shifts') {
+          return sampleShifts;
+        }
+        throw new Error(`Unexpected GET ${endpoint}`);
+      });
+
+      await renderScreen();
+
+      // Open New shift (Add mode)
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'schedule-add-shift-fab').props.onPress();
+      });
+
+      const addModal = activeComponent!.root.findByProps({ testID: 'shift-form-modal' });
+      const addModalHost = activeComponent!.root.find(
+        (n) => n.type === View && n.props.testID === 'shift-form-modal',
+      );
+      expect(addModal.findAllByType(TopAppBar)).toHaveLength(0);
+      expect(addModal.findAllByType(GradientBackground)).toHaveLength(0);
+      expect(StyleSheet.flatten(addModalHost.props.style).backgroundColor).toBe(lightColors.background);
+
+      const closeBtn = addModal.findByProps({ testID: 'shift-form-close' });
+      expect(closeBtn.props.accessibilityLabel).toBe('Close');
+      expect(StyleSheet.flatten(closeBtn.parent?.props.style)).toMatchObject({
+        flexDirection: 'row',
+        justifyContent: 'flex-end',
+      });
+      expect(StyleSheet.flatten(closeBtn.props.style({ pressed: false }))).toMatchObject({
+        width: 48,
+        height: 48,
+        borderWidth: 1,
+        borderColor: lightColors.outlineVariant,
+        backgroundColor: lightColors.cardSurface,
+      });
+
+      expect(addModal.findByProps({ testID: 'shift-form-title' }).props.children).toBe('New shift');
+      const addFooter = addModal.findByProps({ testID: 'shift-form-modal-footer' });
+      expect(addFooter.findByProps({ testID: 'shift-form-submit-button' }).props.children).toBe('Add shift');
+      expect(addFooter.findAllByProps({ testID: 'shift-form-delete-button' })).toHaveLength(0);
+
+      await act(async () => {
+        closeBtn.props.onPress();
+      });
+
+      // Open Edit shift
+      await act(async () => {
+        activeComponent!.root.findByProps({ testID: 'shift-card-sh_wed_owner' }).props.onPress();
+      });
+      await act(async () => {
+        findHostNode(activeComponent!.root, 'shift-detail-edit-button').props.onPress();
+      });
+
+      const editModal = activeComponent!.root.findByProps({ testID: 'shift-form-modal' });
+      expect(editModal.findAllByType(TopAppBar)).toHaveLength(0);
+      expect(editModal.findAllByType(GradientBackground)).toHaveLength(0);
+      expect(editModal.findByProps({ testID: 'shift-form-title' }).props.children).toBe('Edit shift');
+      expect(editModal.findByProps({ testID: 'shift-form-close' }).props.accessibilityLabel).toBe('Close');
+
+      const editFooter = editModal.findByProps({ testID: 'shift-form-modal-footer' });
+      const editFooterButtons = editFooter.findAllByType(Button);
+      expect(editFooterButtons.length).toBe(2);
+      expect(
+        editFooter.findByProps({ testID: 'shift-form-submit-button' }).props.children,
+      ).toBe('Save shift');
+      expect(
+        editFooter.findByProps({ testID: 'shift-form-delete-button' }).props.children,
+      ).toBe('Delete shift');
+      expect(StyleSheet.flatten(editFooter.findByProps({ testID: 'shift-form-footer-actions' }).props.style).gap).toBe(12);
     });
   });
 });

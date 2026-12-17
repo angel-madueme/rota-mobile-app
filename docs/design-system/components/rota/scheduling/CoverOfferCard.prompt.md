@@ -12,9 +12,9 @@ Outlined card (`cardSurface`, `1 dp` `outlineVariant`, `cardRadius` `16 dp`, `16
 4. Manager waiting line (`canManage === true`): `"Waiting for approval: <offererEmail> offered to cover"` (`bodySmall`, `onSurfaceVariant`). Hidden from Staff.
 5. Requested timestamp (`bodySmall`, `onSurfaceVariant`): `"Requested <ccc, d MMM yyyy> · <HH:mm>"` in `teamTimeZone`.
 6. Wrap-aware action row (max two `size="medium"` buttons, equal width horizontally, stacked full width with `Approve` first on wrap or `fontScale >= 1.3`, busy guard, no confirmation dialog):
-   - Manager or Owner (`canManage && !isOfferer`): `"Decline"` (outlined destructive) and `"Approve"` (filled, right/top).
-   - Manager or Owner who is also the offerer (`canManage && isOfferer`): `"Withdraw offer"` (outlined destructive) and `"Approve"` (filled, right/top).
-   - Staff offerer (`!canManage && isOfferer`): `"Withdraw offer"` (outlined destructive, full width).
+   - Manager or Owner (`canManage && !isOfferer`): `"Decline"` (outlined destructive) and `"Approve"` (filled, right/top; `"Approve"` hidden once `startsAt <= now`, leaving `"Decline"` full width).
+   - Manager or Owner who is also the offerer (`canManage && isOfferer`): `"Withdraw offer"` (outlined destructive) and `"Approve"` (filled, right/top; `"Approve"` hidden once `startsAt <= now`, leaving `"Withdraw offer"` full width).
+   - Staff offerer (`!canManage && isOfferer`): `"Withdraw offer"` (outlined destructive, full width, stays visible after `startsAt <= now`).
    - Resolved offers: no actions.
 
 Tokens: `cardSurface`, `outlineVariant`, `cardRadius`, `surfaceContainerLow`, `shape.medium`, `onSurface`, `onSurfaceVariant`, `shiftOfferPendingBg`, `shiftOfferPendingFg`, `buttonFilledBg`, `buttonFilledLabel`, `buttonDestructiveBg`, `buttonDestructiveLabel`.

@@ -5,6 +5,7 @@
  */
 
 import React, { useContext } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Tabs, useRouter, type Href } from 'expo-router';
 import { NavigationBar } from '../../components/navigation/NavigationBar';
 import {
@@ -12,6 +13,8 @@ import {
   RemovedNoticeHostContext,
 } from '../../components/rota/people/RemovedFromTeamDialog';
 import { Splash } from '../../components/brand/Splash';
+import { CircularProgress } from '../../components/feedback/CircularProgress';
+import { useTheme } from '../../theme';
 import { useAuthStore } from '../../lib/authStore';
 import { useTeamRouteSync } from '../../lib/useTeamRouteSync';
 
@@ -57,15 +60,27 @@ export function HomeTabBar({ state, navigation }: HomeTabBarProps): React.ReactE
 
 export default function HomeTabsLayout(): React.ReactElement {
   const { meData, isError } = useTeamRouteSync();
+  const { theme } = useTheme();
   const needsFirstRunCheck = useAuthStore((s) => s.needsFirstRunCheck);
+  const firstRunCheckSource = useAuthStore((s) => s.firstRunCheckSource);
   const hasParentNoticeHost = useContext(RemovedNoticeHostContext);
 
   // Hold briefly while resolving /me right after cold launch, login, or verification
   // so teamless users move to /start without flashing empty tabs first.
+  // Only cold launch keeps the Splash screen; sign-in transitions use a plain neutral spinner.
   if (needsFirstRunCheck && !meData && !isError) {
     return (
       <RemovedNoticeHost showDialog={!hasParentNoticeHost}>
-        <Splash isWaking={false} testID="home-loading-splash" />
+        {firstRunCheckSource === 'cold_start' ? (
+          <Splash isWaking={false} testID="home-loading-splash" />
+        ) : (
+          <View
+            testID="home-loading-spinner"
+            style={[styles.loadingWrap, { backgroundColor: theme.colors.background }]}
+          >
+            <CircularProgress size={48} />
+          </View>
+        )}
       </RemovedNoticeHost>
     );
   }
@@ -107,3 +122,11 @@ export default function HomeTabsLayout(): React.ReactElement {
     </RemovedNoticeHost>
   );
 }
+
+const styles = StyleSheet.create({
+  loadingWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.23 (see Appendix C) |
+| Version | 1.24 (see Appendix C) |
 | Owner | Angel |
 | Project | Rota mobile app |
 | Repo | `rota-mobile-app` (monorepo) |
@@ -335,6 +335,7 @@ Managers and Owners create, edit, and delete shifts.
 - Fields: title (for example "Kitchen"), start, end, optional assignee (a team member), optional note.
 - AC: End must be after start. Maximum shift length is 24 hours. Times are stored as UTC and displayed in the team time zone (D-14).
 - AC: Assigning a member who already has an overlapping shift returns `409 SHIFT_OVERLAP`.
+- AC: Ended shifts (`endsAt <= now`) are read-only and cannot be edited or deleted (`400 VALIDATION_ERROR`, `"This shift has ended."`). In-progress shifts (`startsAt <= now < endsAt`) remain editable and deletable.
 - AC: Every create, edit, and delete writes an activity event in the same transaction.
 
 **FR-SHIFT-02** (M) `Brief: F-03`
@@ -362,8 +363,9 @@ Only the target, in any role, accepts or declines a pending swap. Managers and O
 - AC: Approval before acceptance returns 409 SWAP_NOT_ACCEPTED (the target has not accepted yet). Manager rejection and requester cancellation remain allowed before and after acceptance while PENDING.
 - AC: Cards show at most two actions. Unaccepted targets get Decline/Accept before role actions. Accepted Manager/Owner targets get Reject/Approve. Other managers get Reject before acceptance and Reject/Approve after; manager requesters get Cancel before and Cancel/Approve after. Staff requesters get Cancel; other Staff get none. Show waiting/accepted copy and Declined by the resolving email. Main actions stay filled/right and stack first on label wrap or font scale >= 1.3.
 - AC: Approval changes the shift's assignee and writes activity events in one transaction.
-- AC: Approval re-checks overlap at approval time. If the target now has a conflict, the server returns `409 SHIFT_OVERLAP` and the request stays pending.
+- AC: Approval checks overlap again at approval time. If the target now has a conflict, the server returns `409 SHIFT_OVERLAP` and the request stays pending.
 - AC: Two managers approving at the same moment: exactly one succeeds. The other gets `409 ALREADY_RESOLVED`. This uses a version column with a conditional update.
+- AC: Pending swaps on ended shifts (`endsAt <= now`) cannot be accepted or approved (`400 VALIDATION_ERROR`, `"This shift has ended."`). Target decline, manager reject, and requester cancel remain allowed at any time.
 
 **FR-SWAP-03** (M) `Brief: ST-03`
 The app uses **optimistic updates with rollback** for requesting a swap.
@@ -373,8 +375,8 @@ The app uses **optimistic updates with rollback** for requesting a swap.
 ### 8.6a Shift cover
 
 **FR-COVER-01** (M) `Brief: M4-COVER`
-An assigned member can mark their own future shift as needing cover (`coverRequestedAt`) at least 1 hour before `startsAt`, and may cancel that cover request any time before `startsAt` while no offer is approved.
-- AC: Only the current assignee (any role) may mark or cancel cover (`403 FORBIDDEN` otherwise). Requests inside 1 hour or after start return `400 VALIDATION_ERROR`.
+An assigned member can mark their own future shift as needing cover (`coverRequestedAt`) at least 1 hour before `startsAt`, and may cancel that cover request at any time while no offer is approved.
+- AC: Only the current assignee (any role) may mark or cancel cover (`403 FORBIDDEN` otherwise). Cover requests inside 1 hour or after start return `400 VALIDATION_ERROR`; cancelling a cover request remains allowed at any time.
 - AC: The shift remains assigned to the requester until an offer is approved.
 - AC: Unassigned shifts (`assigneeUserId === null`) are already open without `coverRequestedAt`.
 
@@ -386,7 +388,7 @@ Any current team member except the shift assignee can offer to take an open shif
 **FR-COVER-03** (M) `Brief: M4-COVER`
 Only `OWNER` or `MANAGER` may approve or decline a pending cover offer (including offers on their own shifts). `STAFF` get `403 FORBIDDEN`.
 - AC: Approval runs inside one shard transaction under fixed lock order (`shift FOR UPDATE`, offerer advisory lock, offer `FOR UPDATE` + version bump), re-checking current offerer membership (`400`) and half-open overlap (`409 SHIFT_OVERLAP`), transferring `assigneeUserId`, clearing `coverRequestedAt`, writing `COVER_APPROVED`, and bumping `calver:<teamId>` post-commit (`rosterver:<teamId>` unchanged).
-- AC: Declining sets `DECLINED`, writes `COVER_DECLINED`, and keeps the shift open for subsequent offers.
+- AC: Declining sets `DECLINED`, writes `COVER_DECLINED`, and keeps the shift open for subsequent offers. Offer approval stays blocked once `startsAt <= now` (`"Shift has already started"`), while offer decline, offer withdrawal, and cover request cancellation remain allowed at any time.
 - AC: `GET /teams/:teamId/cover-offers?status=` shows all offers to `OWNER`/`MANAGER` and only own offers to `STAFF` (max 100 rows).
 
 **FR-COVER-04** (M) `Brief: M4-COVER`
@@ -1324,3 +1326,4 @@ Each item is tied to a spike or a deployment-time check, so the build never rest
 | 1.21 | 2026-12-14 | Add first-run choice screen, Your invites screen, pending invites endpoints (`GET /invites/pending`, `POST /invites/:inviteId/accept`), session-only skip into teamless tabs, and 503 note on `INTERNAL` in Section 11 (decision 0054). |
 | 1.22 | 2026-12-16 | Pre-M4 reconciliation: add 409 PLAN_NO_EXTRA_SEATS and 409 SEATS_EXCEED_TARGET to Section 11 error codes, and document the direct non-enveloped `/health` and `/api/v1/health` probe shape in Section 11. |
 | 1.23 | 2026-12-16 | Milestone 4 Shift Cover (Part A): add `FR-COVER-01` through `FR-COVER-04`, shard `cover_offers` and `shifts.coverRequestedAt`, cover endpoints and 5 conflict codes in Section 11, 5 Activity event types (`14` total), and Shift cover in Milestone 4 roadmap (decision record 0058). |
+| 1.24 | 2026-12-17 | Make ended shifts (`endsAt <= now`) read-only for shift edit/delete and swap accept/approve (`400 VALIDATION_ERROR`, `"This shift has ended."`), and allow cover request cancel, cover withdraw, and cover decline at any time while keeping cover approve blocked from `startsAt` (decision record 0061, amending 0058). |
