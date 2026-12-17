@@ -17,6 +17,7 @@ import { SheetActions } from '../src/components/overlays/SheetActions';
 import { RemovedNoticeHost } from '../src/components/rota/people/RemovedFromTeamDialog';
 import { resetRemovedNoticeStore } from '../src/lib/removedNoticeStore';
 import { ShiftCard } from '../src/components/rota/scheduling/ShiftCard';
+import { CoverOfferCard } from '../src/components/rota/scheduling/CoverOfferCard';
 import { ShiftDetailSheet } from '../src/components/rota/scheduling/ShiftDetailSheet';
 import { StatusBadge } from '../src/components/rota/scheduling/StatusBadge';
 import SwapsScreen from '../src/app/swaps';
@@ -220,6 +221,10 @@ describe('Shift Cover Part B (App)', () => {
   });
 
   beforeEach(() => {
+    jest.useFakeTimers({
+      now: FROZEN_NOW,
+      doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate', 'nextTick', 'setInterval', 'clearInterval'],
+    });
     jest.spyOn(shiftTimeModule, 'getTeamTodayDateKey').mockImplementation((tz) =>
       ORIGINAL_GET_TEAM_TODAY(tz, FROZEN_NOW),
     );
@@ -1237,6 +1242,80 @@ describe('Shift Cover Part B (App)', () => {
       expect(textForTestId(activeComponent!.root, 'swaps-snackbar')).toContain(
         'This team subscription is restricted. Only billing actions are available.',
       );
+    });
+
+    it('hides Approve on CoverOfferCard once startsAt <= now (in progress and ended) while keeping Decline and Withdraw offer', async () => {
+      const notStarted = new Date('2026-12-09T13:00:00.000Z'); // pendingOfferSample starts at 14:00
+      const startedInProgress = new Date('2026-12-09T14:00:00.000Z');
+      const ended = new Date('2026-12-09T23:00:00.000Z');
+      const labels = () =>
+        activeComponent!.root.findAllByType(Button).map((b) => String(b.props.children));
+
+      // Before start: Manager sees Decline + Approve; Manager-as-offerer sees Withdraw offer + Approve
+      await renderElement(
+        <CoverOfferCard
+          offer={pendingOfferSample}
+          teamTimeZone="America/New_York"
+          currentUserId="u_mgr_1"
+          resolveMemberEmail={(id) => `${id}@example.com`}
+          canManage
+          now={notStarted}
+        />,
+      );
+      expect(labels()).toEqual(['Decline', 'Approve']);
+
+      await renderElement(
+        <CoverOfferCard
+          offer={{ ...pendingOfferSample, offererUserId: 'u_mgr_1' }}
+          teamTimeZone="America/New_York"
+          currentUserId="u_mgr_1"
+          resolveMemberEmail={(id) => `${id}@example.com`}
+          canManage
+          now={notStarted}
+        />,
+      );
+      expect(labels()).toEqual(['Withdraw offer', 'Approve']);
+
+      // Once startsAt <= now (both started in progress and ended): Approve hidden, Decline and Withdraw offer stay full width
+      for (const clockTime of [startedInProgress, ended]) {
+        await renderElement(
+          <CoverOfferCard
+            offer={pendingOfferSample}
+            teamTimeZone="America/New_York"
+            currentUserId="u_mgr_1"
+            resolveMemberEmail={(id) => `${id}@example.com`}
+            canManage
+            now={clockTime}
+          />,
+        );
+        expect(labels()).toEqual(['Decline']);
+        expect(activeComponent!.root.findByType(Button).props.fullWidth).toBe(true);
+
+        await renderElement(
+          <CoverOfferCard
+            offer={{ ...pendingOfferSample, offererUserId: 'u_mgr_1' }}
+            teamTimeZone="America/New_York"
+            currentUserId="u_mgr_1"
+            resolveMemberEmail={(id) => `${id}@example.com`}
+            canManage
+            now={clockTime}
+          />,
+        );
+        expect(labels()).toEqual(['Withdraw offer']);
+        expect(activeComponent!.root.findByType(Button).props.fullWidth).toBe(true);
+
+        await renderElement(
+          <CoverOfferCard
+            offer={pendingOfferSample}
+            teamTimeZone="America/New_York"
+            currentUserId="u_staff_2"
+            resolveMemberEmail={(id) => `${id}@example.com`}
+            canManage={false}
+            now={clockTime}
+          />,
+        );
+        expect(labels()).toEqual(['Withdraw offer']);
+      }
     });
   });
 });

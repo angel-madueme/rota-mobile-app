@@ -3,6 +3,9 @@
  */
 
 import { ApiError } from '../src/lib/apiClient';
+import { mapCoverMutationError } from '../src/lib/coverErrors';
+import { mapShiftMutationError } from '../src/lib/shiftErrors';
+import { SHIFT_ENDED_COPY } from '../src/lib/shiftTime';
 import { mapSwapLoadError, mapSwapMutationError } from '../src/lib/swapErrors';
 
 describe('swapErrors', () => {
@@ -137,5 +140,43 @@ describe('swapErrors', () => {
       .toEqual({ kind:'conflict',message:'The offered team member has not accepted this swap yet.' });
     const result = mapSwapMutationError(new ApiError({ code:'ALREADY_RESOLVED',message:'ALREADY_RESOLVED',status:409 }), 'decline');
     expect(result).toMatchObject({ kind:'already_resolved',message:'This swap was already decided. If you accepted it, ask the requester to cancel.' });
+  });
+
+  it('maps 400 VALIDATION_ERROR "This shift has ended." consistently across shift, swap, and cover error mappers', () => {
+    const err = new ApiError({
+      code: 'VALIDATION_ERROR',
+      message: SHIFT_ENDED_COPY,
+      status: 400,
+    });
+    expect(mapShiftMutationError(err, 'edit')).toEqual({
+      kind: 'validation',
+      message: 'This shift has ended.',
+    });
+    expect(mapShiftMutationError(err, 'delete')).toEqual({
+      kind: 'validation',
+      message: 'This shift has ended.',
+    });
+    expect(mapSwapMutationError(err, 'accept')).toEqual({
+      kind: 'validation',
+      message: 'This shift has ended.',
+    });
+    expect(mapSwapMutationError(err, 'approve')).toEqual({
+      kind: 'validation',
+      message: 'This shift has ended.',
+    });
+    expect(mapCoverMutationError(err, 'approve')).toEqual({
+      kind: 'validation',
+      message: 'This shift has ended.',
+    });
+    // Non-ended cover 400 still uses plain copy without starting a sentence with "I" (uses "It is...")
+    expect(
+      mapCoverMutationError(
+        new ApiError({ code: 'VALIDATION_ERROR', message: 'Shift has already started', status: 400 }),
+        'approve',
+      ),
+    ).toEqual({
+      kind: 'validation',
+      message: 'It is too late to change cover for this shift.',
+    });
   });
 });

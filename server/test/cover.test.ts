@@ -493,8 +493,9 @@ describe('Shift Cover Part A: Migration, Permissions, Rules, Concurrency, Cleanu
         .delete(`/api/v1/teams/${teamId}/shifts/${shift61.id}/cover`)
         .set('Authorization', `Bearer ${freshStaffBToken}`)
         .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
-      expect(cancelStarted.status).toBe(400);
-      expect(cancelStarted.body.error.code).toBe('VALIDATION_ERROR');
+      expect(cancelStarted.status).toBe(200);
+      expect(cancelStarted.body.data.needsCover).toBe(false);
+      expect(cancelStarted.body.data.pendingCoverOffer).toBeNull();
 
       const detailAfterStart = await request(app)
         .get(`/api/v1/teams/${teamId}/shifts/${shift61.id}`)
@@ -502,6 +503,7 @@ describe('Shift Cover Part A: Migration, Permissions, Rules, Concurrency, Cleanu
         .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
       expect(detailAfterStart.status).toBe(200);
       expect(detailAfterStart.body.data.assigneeUserId).toBe(staffB.userId);
+      expect(detailAfterStart.body.data.needsCover).toBe(false);
     });
 
     it('supports open unassigned shifts, withdraw reopening, decline reopening, and manager self-cover approval with calver bump only', async () => {
@@ -1338,6 +1340,173 @@ describe('Shift Cover Part A: Migration, Permissions, Rules, Concurrency, Cleanu
         expect(res.body.error.code).toBe('RATE_LIMITED');
         expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
       }
+    });
+
+    it('allows cover withdraw, decline, and cancel cover request after shift start and end while keeping cover approve blocked from startsAt', async () => {
+      const { teamId, shardIndex, owner, manager, staffA, staffB } = await createTeamFixture(0);
+      const shardDb = getShardClient(shardIndex, 'read');
+      const fixedNow = new Date();
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(fixedNow);
+
+      // Shift 1 (+2h..+4h): withdraw & cancel-cover-after-end checks
+      const shift1 = await createShiftApi(teamId, owner.token, {
+        title: 'Withdraw & Cancel Cover',
+        startsAt: new Date(fixedNow.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+        endsAt: new Date(fixedNow.getTime() + 4 * 60 * 60 * 1000).toISOString(),
+        assigneeUserId: staffA.userId,
+      });
+      await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${shift1.id}/cover`)
+        .set('Authorization', `Bearer ${staffA.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({})
+        .expect(200);
+      const offerW1 = await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${shift1.id}/cover-offers`)
+        .set('Authorization', `Bearer ${staffB.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({})
+        .expect(201);
+
+      // Shift 2 (+6h..+8h): decline & approve-blocked-when-started checks (no overlap with shift1)
+      const shift2 = await createShiftApi(teamId, owner.token, {
+        title: 'Decline Started',
+        startsAt: new Date(fixedNow.getTime() + 6 * 60 * 60 * 1000).toISOString(),
+        endsAt: new Date(fixedNow.getTime() + 8 * 60 * 60 * 1000).toISOString(),
+        assigneeUserId: staffA.userId,
+      });
+      await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${shift2.id}/cover`)
+        .set('Authorization', `Bearer ${staffA.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({})
+        .expect(200);
+      const offerD1 = await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${shift2.id}/cover-offers`)
+        .set('Authorization', `Bearer ${staffB.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({})
+        .expect(201);
+
+      // Shift 3 (+10h..+12h): decline and cancel cover after end (no overlap with shift1 or shift2)
+      const shift3 = await createShiftApi(teamId, owner.token, {
+        title: 'Decline & Cancel Ended',
+        startsAt: new Date(fixedNow.getTime() + 10 * 60 * 60 * 1000).toISOString(),
+        endsAt: new Date(fixedNow.getTime() + 12 * 60 * 60 * 1000).toISOString(),
+        assigneeUserId: staffA.userId,
+      });
+      await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${shift3.id}/cover`)
+        .set('Authorization', `Bearer ${staffA.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({})
+        .expect(200);
+      const offerD2 = await request(app)
+        .post(`/api/v1/teams/${teamId}/shifts/${shift3.id}/cover-offers`)
+        .set('Authorization', `Bearer ${staffB.token}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({})
+        .expect(201);
+
+      // Advance clock to +6h30m (shift2 is in-progress: startsAt <= now < endsAt; shift1 is ended)
+      const inProgressTime = fixedNow.getTime() + 390 * 60 * 1000;
+      vi.setSystemTime(new Date(inProgressTime));
+      const signInProg = (u: { userId: string; sessionId: string }) =>
+        signAccessToken({ sub: u.userId, sid: u.sessionId }, secret, Math.floor(inProgressTime / 1000));
+
+      // Approve remains blocked from startsAt with "Shift has already started"
+      const approveInProg = await request(app)
+        .post(`/api/v1/teams/${teamId}/cover-offers/${offerD1.body.data.id}/approve`)
+        .set('Authorization', `Bearer ${signInProg(manager)}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({});
+      expect(approveInProg.status).toBe(400);
+      expect(approveInProg.body.error.code).toBe('VALIDATION_ERROR');
+      expect(approveInProg.body.error.message).toBe('Shift has already started');
+
+      // Withdraw & decline both succeed after start
+      const withdrawInProg = await request(app)
+        .post(`/api/v1/teams/${teamId}/cover-offers/${offerW1.body.data.id}/withdraw`)
+        .set('Authorization', `Bearer ${signInProg(staffB)}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({});
+      expect(withdrawInProg.status).toBe(200);
+      expect(withdrawInProg.body.data.status).toBe('CANCELLED');
+
+      const declineInProg = await request(app)
+        .post(`/api/v1/teams/${teamId}/cover-offers/${offerD1.body.data.id}/decline`)
+        .set('Authorization', `Bearer ${signInProg(manager)}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({});
+      expect(declineInProg.status).toBe(200);
+      expect(declineInProg.body.data.status).toBe('DECLINED');
+
+      // Advance clock past all endsAt (+13h)
+      const endedTime = fixedNow.getTime() + 13 * 60 * 60 * 1000;
+      vi.setSystemTime(new Date(endedTime));
+      const signEnded = (u: { userId: string; sessionId: string }) =>
+        signAccessToken({ sub: u.userId, sid: u.sessionId }, secret, Math.floor(endedTime / 1000));
+
+      // Cancel cover request on shift1 (which had its offer withdrawn earlier) clears needsCover
+      const cancelEndedShift1 = await request(app)
+        .delete(`/api/v1/teams/${teamId}/shifts/${shift1.id}/cover`)
+        .set('Authorization', `Bearer ${signEnded(staffA)}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(cancelEndedShift1.status).toBe(200);
+      expect(cancelEndedShift1.body.data.needsCover).toBe(false);
+      expect(cancelEndedShift1.body.data.pendingCoverOffer).toBeNull();
+
+      // Re-create offer on ended shift3 impossible, so test withdraw & decline on ended shift3 offerD2:
+      // Approve still blocked from startsAt with "Shift has already started"
+      const approveEnded = await request(app)
+        .post(`/api/v1/teams/${teamId}/cover-offers/${offerD2.body.data.id}/approve`)
+        .set('Authorization', `Bearer ${signEnded(owner)}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({});
+      expect(approveEnded.status).toBe(400);
+      expect(approveEnded.body.error.message).toBe('Shift has already started');
+
+      // Decline after endsAt succeeds
+      const declineEnded = await request(app)
+        .post(`/api/v1/teams/${teamId}/cover-offers/${offerD2.body.data.id}/decline`)
+        .set('Authorization', `Bearer ${signEnded(owner)}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({});
+      expect(declineEnded.status).toBe(200);
+      expect(declineEnded.body.data.status).toBe('DECLINED');
+
+      // Cancel cover request on shift3 after endsAt clears needsCover too
+      const cancelEndedShift3 = await request(app)
+        .delete(`/api/v1/teams/${teamId}/shifts/${shift3.id}/cover`)
+        .set('Authorization', `Bearer ${signEnded(staffA)}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()));
+      expect(cancelEndedShift3.status).toBe(200);
+      expect(cancelEndedShift3.body.data.needsCover).toBe(false);
+
+      // Withdraw on ended shift directly
+      const shift4 = await createShiftApi(teamId, signEnded(owner), {
+        title: 'Withdraw Ended',
+        startsAt: new Date(endedTime - 2 * 60 * 60 * 1000).toISOString(),
+        endsAt: new Date(endedTime - 30 * 60 * 1000).toISOString(),
+        assigneeUserId: null,
+      });
+      const offerEnded = await shardDb.coverOffer.create({
+        data: {
+          id: `cov_${nanoid(12)}`,
+          teamId,
+          shiftId: shift4.id,
+          offererUserId: staffB.userId,
+          status: 'PENDING',
+        },
+      });
+      const withdrawEnded = await request(app)
+        .post(`/api/v1/teams/${teamId}/cover-offers/${offerEnded.id}/withdraw`)
+        .set('Authorization', `Bearer ${signEnded(staffB)}`)
+        .set('X-Forwarded-For', forwardedHeader(nextTestIp()))
+        .send({});
+      expect(withdrawEnded.status).toBe(200);
+      expect(withdrawEnded.body.data.status).toBe('CANCELLED');
     });
   });
 });

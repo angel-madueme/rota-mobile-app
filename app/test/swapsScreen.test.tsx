@@ -237,6 +237,10 @@ describe('Phase 22: Swaps Screen, Request Swap & Optimistic Rollback', () => {
   };
 
   beforeEach(() => {
+    jest.useFakeTimers({
+      now: FROZEN_NOW,
+      doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate', 'nextTick', 'setInterval', 'clearInterval'],
+    });
     jest.spyOn(shiftTimeModule, 'getTeamTodayDateKey').mockImplementation((tz) =>
       ORIGINAL_GET_TEAM_TODAY(tz, FROZEN_NOW),
     );

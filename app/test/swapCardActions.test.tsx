@@ -175,4 +175,94 @@ describe('Swap card actions', () => {
     expect(buttons()).toHaveLength(0);
   });
 
+  it('hides Accept and Approve on ended shifts, shows "This shift has ended.", and keeps Decline, Reject, and Cancel (while keeping Accept/Approve while in progress)', async () => {
+    const shiftWindow = {
+      id: 'shift_win_1',
+      title: 'Evening Bar',
+      startsAt: '2026-12-09T09:00:00.000Z',
+      endsAt: '2026-12-09T17:00:00.000Z',
+      assigneeUserId: 'requester',
+    };
+    const inProgressNow = new Date('2026-12-09T12:00:00.000Z');
+    const exactEndNow = new Date('2026-12-09T17:00:00.000Z');
+
+    // In progress -> Accept and Approve stay visible, no ended text
+    await render(
+      <ThemeProvider>
+        <SwapCard
+          swap={{ ...swap, targetAcceptedAt: null, shift: shiftWindow }}
+          teamTimeZone="Africa/Lagos"
+          currentUserId="target"
+          canManage={false}
+          now={inProgressNow}
+          resolveMemberEmail={(id) => `${id}@example.com`}
+        />
+      </ThemeProvider>,
+    );
+    expect(labels()).toEqual(['Decline', 'Accept']);
+    expect(JSON.stringify(component.toJSON())).not.toContain('This shift has ended.');
+
+    await render(
+      <ThemeProvider>
+        <SwapCard
+          swap={{ ...swap, shift: shiftWindow }}
+          teamTimeZone="Africa/Lagos"
+          currentUserId="viewer"
+          canManage
+          now={inProgressNow}
+          resolveMemberEmail={(id) => `${id}@example.com`}
+        />
+      </ThemeProvider>,
+    );
+    expect(labels()).toEqual(['Reject', 'Approve']);
+    expect(JSON.stringify(component.toJSON())).not.toContain('This shift has ended.');
+
+    // Ended (endsAt === now): target sees only Decline + "This shift has ended."
+    await render(
+      <ThemeProvider>
+        <SwapCard
+          swap={{ ...swap, targetAcceptedAt: null, shift: shiftWindow }}
+          teamTimeZone="Africa/Lagos"
+          currentUserId="target"
+          canManage
+          now={exactEndNow}
+          resolveMemberEmail={(id) => `${id}@example.com`}
+        />
+      </ThemeProvider>,
+    );
+    expect(labels()).toEqual(['Decline']);
+    expect(JSON.stringify(component.toJSON())).toContain('This shift has ended.');
+
+    // Ended (accepted swap): manager sees only Reject + "This shift has ended."
+    await render(
+      <ThemeProvider>
+        <SwapCard
+          swap={{ ...swap, shift: shiftWindow }}
+          teamTimeZone="Africa/Lagos"
+          currentUserId="viewer"
+          canManage
+          now={exactEndNow}
+          resolveMemberEmail={(id) => `${id}@example.com`}
+        />
+      </ThemeProvider>,
+    );
+    expect(labels()).toEqual(['Reject']);
+    expect(JSON.stringify(component.toJSON())).toContain('This shift has ended.');
+
+    // Ended (requester manager): sees only Cancel + "This shift has ended."
+    await render(
+      <ThemeProvider>
+        <SwapCard
+          swap={{ ...swap, shift: shiftWindow }}
+          teamTimeZone="Africa/Lagos"
+          currentUserId="requester"
+          canManage
+          now={exactEndNow}
+          resolveMemberEmail={(id) => `${id}@example.com`}
+        />
+      </ThemeProvider>,
+    );
+    expect(labels()).toEqual(['Cancel']);
+    expect(JSON.stringify(component.toJSON())).toContain('This shift has ended.');
+  });
 });
