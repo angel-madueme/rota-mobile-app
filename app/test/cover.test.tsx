@@ -423,11 +423,16 @@ describe('Shift Cover Part B (App)', () => {
   });
 
   describe('2. ShiftDetailSheet Button Matrix, Cut-Off, Header Icons & Stacking', () => {
-    it('shows the exact button matrix for assigned person, other staff, manager, and owner', async () => {
-      const getSheetButtonLabels = () =>
-        activeComponent!.root.findAllByType(Button).map((b) => String(b.props.children));
+    it('shows the exact button matrix and primary/secondary variants for assigned person, other staff, manager, and owner with no tonal purple', async () => {
+      const getSheetButtonShapes = () =>
+        activeComponent!.root.findAllByType(Button).map((b) => ({
+          label: String(b.props.children),
+          variant: b.props.variant,
+          destructive: Boolean(b.props.destructive),
+          size: b.props.size,
+        }));
 
-      // Assigned person, no cover requested (>= 60m) -> Ask for cover + Request swap
+      // Assigned person, no cover requested (>= 60m) -> Ask for cover (outlined) + Request swap (filled)
       await renderElement(
         <ShiftDetailSheet
           shift={baseShift}
@@ -444,9 +449,12 @@ describe('Shift Cover Part B (App)', () => {
           onNotFound={jest.fn()}
         />,
       );
-      expect(getSheetButtonLabels()).toEqual(['Ask for cover', 'Request swap']);
+      expect(getSheetButtonShapes()).toEqual([
+        { label: 'Ask for cover', variant: 'outlined', destructive: false, size: 'sheet' },
+        { label: 'Request swap', variant: 'filled', destructive: false, size: 'sheet' },
+      ]);
 
-      // Assigned person, cover requested, no offer -> Cancel cover request
+      // Assigned person, cover requested, no offer -> Cancel cover request (outlined)
       await renderElement(
         <ShiftDetailSheet
           shift={{ ...baseShift, needsCover: true }}
@@ -463,9 +471,11 @@ describe('Shift Cover Part B (App)', () => {
           onNotFound={jest.fn()}
         />,
       );
-      expect(getSheetButtonLabels()).toEqual(['Cancel cover request']);
+      expect(getSheetButtonShapes()).toEqual([
+        { label: 'Cancel cover request', variant: 'outlined', destructive: false, size: 'sheet' },
+      ]);
 
-      // Assigned non-manager with pending offer -> Cancel cover request
+      // Assigned non-manager with pending offer -> Cancel cover request (outlined)
       await renderElement(
         <ShiftDetailSheet
           shift={{
@@ -490,9 +500,11 @@ describe('Shift Cover Part B (App)', () => {
           onNotFound={jest.fn()}
         />,
       );
-      expect(getSheetButtonLabels()).toEqual(['Cancel cover request']);
+      expect(getSheetButtonShapes()).toEqual([
+        { label: 'Cancel cover request', variant: 'outlined', destructive: false, size: 'sheet' },
+      ]);
 
-      // Other staff, open unassigned shift -> Offer to cover
+      // Other staff, open unassigned shift -> Offer to cover (filled)
       await renderElement(
         <ShiftDetailSheet
           shift={{ ...baseShift, assigneeUserId: null, needsCover: false }}
@@ -508,9 +520,11 @@ describe('Shift Cover Part B (App)', () => {
           onNotFound={jest.fn()}
         />,
       );
-      expect(getSheetButtonLabels()).toEqual(['Offer to cover']);
+      expect(getSheetButtonShapes()).toEqual([
+        { label: 'Offer to cover', variant: 'filled', destructive: false, size: 'sheet' },
+      ]);
 
-      // Other staff who made the pending offer -> Withdraw offer
+      // Other staff who made the pending offer -> Withdraw offer (outlined)
       await renderElement(
         <ShiftDetailSheet
           shift={{
@@ -535,7 +549,9 @@ describe('Shift Cover Part B (App)', () => {
           onNotFound={jest.fn()}
         />,
       );
-      expect(getSheetButtonLabels()).toEqual(['Withdraw offer']);
+      expect(getSheetButtonShapes()).toEqual([
+        { label: 'Withdraw offer', variant: 'outlined', destructive: false, size: 'sheet' },
+      ]);
 
       // Someone else's pending offer viewed by non-manager -> no footer buttons, Offer pending badge only
       await renderElement(
@@ -562,10 +578,10 @@ describe('Shift Cover Part B (App)', () => {
           onNotFound={jest.fn()}
         />,
       );
-      expect(getSheetButtonLabels()).toEqual([]);
+      expect(getSheetButtonShapes()).toEqual([]);
       expect(textForTestId(activeComponent!.root, 'shift-detail-cover-badge')).toContain('Offer pending');
 
-      // Manager viewing a pending offer (even on their own shift) -> Decline and Approve + Waiting copy
+      // Manager viewing a pending offer (even on their own shift) -> Decline (outlined) and Approve (filled) + Waiting copy
       await renderElement(
         <ShiftDetailSheet
           shift={{
@@ -591,12 +607,15 @@ describe('Shift Cover Part B (App)', () => {
           onNotFound={jest.fn()}
         />,
       );
-      expect(getSheetButtonLabels()).toEqual(['Decline', 'Approve']);
+      expect(getSheetButtonShapes()).toEqual([
+        { label: 'Decline', variant: 'outlined', destructive: false, size: 'sheet' },
+        { label: 'Approve', variant: 'filled', destructive: false, size: 'sheet' },
+      ]);
       expect(textForTestId(activeComponent!.root, 'shift-detail-cover-offer-waiting')).toContain(
         'Waiting for approval: sam.staff@example.com offered to cover',
       );
 
-      // Manager who is ALSO the offerer -> Withdraw offer and Approve
+      // Manager who is ALSO the offerer -> Withdraw offer (outlined) and Approve (filled)
       await renderElement(
         <ShiftDetailSheet
           shift={{
@@ -621,9 +640,12 @@ describe('Shift Cover Part B (App)', () => {
           onNotFound={jest.fn()}
         />,
       );
-      expect(getSheetButtonLabels()).toEqual(['Withdraw offer', 'Approve']);
+      expect(getSheetButtonShapes()).toEqual([
+        { label: 'Withdraw offer', variant: 'outlined', destructive: false, size: 'sheet' },
+        { label: 'Approve', variant: 'filled', destructive: false, size: 'sheet' },
+      ]);
 
-      // Owner viewing a pending offer -> Decline and Approve
+      // Owner viewing a pending offer -> Decline (outlined) and Approve (filled)
       await renderElement(
         <ShiftDetailSheet
           shift={{
@@ -648,7 +670,10 @@ describe('Shift Cover Part B (App)', () => {
           onNotFound={jest.fn()}
         />,
       );
-      expect(getSheetButtonLabels()).toEqual(['Decline', 'Approve']);
+      expect(getSheetButtonShapes()).toEqual([
+        { label: 'Decline', variant: 'outlined', destructive: false, size: 'sheet' },
+        { label: 'Approve', variant: 'filled', destructive: false, size: 'sheet' },
+      ]);
     });
 
     it('enforces the 59-minute and 61-minute cut-off for Ask for cover', async () => {
@@ -671,7 +696,8 @@ describe('Shift Cover Part B (App)', () => {
         />,
       );
       expect(activeComponent!.root.findAllByProps({ testID: 'shift-detail-ask-cover-button' })).toHaveLength(0);
-      expect(activeComponent!.root.findByProps({ testID: 'shift-detail-request-swap-button' })).toBeDefined();
+      const cutOffSwapBtn = activeComponent!.root.findByProps({ testID: 'shift-detail-request-swap-button' });
+      expect(cutOffSwapBtn.props.variant).toBe('filled');
 
       const start61 = new Date(FROZEN_NOW.getTime() + 61 * 60 * 1000).toISOString();
       const end61 = new Date(FROZEN_NOW.getTime() + 301 * 60 * 1000).toISOString();
@@ -794,6 +820,54 @@ describe('Shift Cover Part B (App)', () => {
       );
       expect(activeComponent!.root.findAllByProps({ testID: 'shift-detail-edit-button' })).toHaveLength(0);
       expect(activeComponent!.root.findAllByProps({ testID: 'shift-detail-delete-button' })).toHaveLength(0);
+
+      // Ended shift (endsAt <= now): both header Edit and Delete buttons stay hidden for Owner/Manager
+      const endedShift: Shift = {
+        ...baseShift,
+        startsAt: new Date(FROZEN_NOW.getTime() - 4 * 60 * 60 * 1000).toISOString(),
+        endsAt: new Date(FROZEN_NOW.getTime() - 1 * 60 * 1000).toISOString(),
+      };
+      await renderElement(
+        <ShiftDetailSheet
+          shift={endedShift}
+          teamId="team_harbour"
+          teamTimeZone="America/New_York"
+          currentUserId="u_owner_1"
+          assigneeEmail="alex.staff@example.com"
+          canManage
+          now={FROZEN_NOW}
+          onClose={jest.fn()}
+          onEdit={jest.fn()}
+          onDeleted={jest.fn()}
+          onNotFound={jest.fn()}
+        />,
+      );
+      expect(activeComponent!.root.findAllByProps({ testID: 'shift-detail-edit-button' })).toHaveLength(0);
+      expect(activeComponent!.root.findAllByProps({ testID: 'shift-detail-delete-button' })).toHaveLength(0);
+
+      // In-progress shift (startsAt <= now < endsAt): both header Edit and Delete buttons stay visible for Owner/Manager
+      const inProgressShift: Shift = {
+        ...baseShift,
+        startsAt: new Date(FROZEN_NOW.getTime() - 30 * 60 * 1000).toISOString(),
+        endsAt: new Date(FROZEN_NOW.getTime() + 90 * 60 * 1000).toISOString(),
+      };
+      await renderElement(
+        <ShiftDetailSheet
+          shift={inProgressShift}
+          teamId="team_harbour"
+          teamTimeZone="America/New_York"
+          currentUserId="u_mgr_1"
+          assigneeEmail="alex.staff@example.com"
+          canManage
+          now={FROZEN_NOW}
+          onClose={jest.fn()}
+          onEdit={jest.fn()}
+          onDeleted={jest.fn()}
+          onNotFound={jest.fn()}
+        />,
+      );
+      expect(activeComponent!.root.findByProps({ testID: 'shift-detail-edit-button' })).toBeDefined();
+      expect(activeComponent!.root.findByProps({ testID: 'shift-detail-delete-button' })).toBeDefined();
     });
 
     it('never renders more than two footer buttons and stacks them with 12 dp gap at font scale 1.3', async () => {

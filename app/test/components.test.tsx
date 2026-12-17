@@ -22,6 +22,7 @@ import {
   Screen,
   KeyboardAwareScreen,
 } from '../src/components';
+import { Snackbar } from '../src/components/feedback/Snackbar';
 import { ThemeProvider, componentTokens, shape } from '../src/theme';
 import { lightColors, darkColors } from '../src/theme/colors';
 import { SheetActions } from '../src/components/overlays/SheetActions';
@@ -614,6 +615,53 @@ describe('Base Components Render Tests', () => {
         closeBtn.props.onPress();
       });
       expect(onCloseMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('centers leading icon, left-aligned body text, and close button vertically for one-line and wrapped messages in Alert and Snackbar', async () => {
+      let component: renderer.ReactTestRenderer | undefined;
+      for (const msg of [
+        'Short error',
+        'A much longer error message that wraps cleanly across two or more lines inside the banner.',
+      ]) {
+        await act(async () => {
+          component = renderer.create(
+            <ThemeProvider>
+              <View style={{ flex: 1 }}>
+                <Alert testID="centered-alert" tone="error" onClose={jest.fn()}>
+                  {msg}
+                </Alert>
+                <Snackbar testID="centered-snackbar" open message={msg} onClose={jest.fn()} />
+              </View>
+            </ThemeProvider>
+          );
+        });
+
+        const alertRoot = component!.root.find(
+          (n) => n.type === View && n.props.testID === 'centered-alert',
+        );
+        expect(StyleSheet.flatten(alertRoot.props.style).alignItems).toBe('center');
+        const alertIcons = alertRoot.findAllByType(Icon);
+        expect(alertIcons.length).toBe(2);
+        expect(StyleSheet.flatten(alertIcons[0].props.style)?.marginTop).toBeUndefined();
+        const closeBtn = alertRoot.findByProps({ accessibilityLabel: 'Dismiss' });
+        expect(StyleSheet.flatten(closeBtn.props.style)).toMatchObject({
+          alignItems: 'center',
+          justifyContent: 'center',
+        });
+        const alertMsg = alertRoot.findByType(Text);
+        expect(StyleSheet.flatten(alertMsg.parent?.props.style).flex).toBe(1);
+        expect(StyleSheet.flatten(alertMsg.props.style).textAlign).not.toBe('center');
+
+        const snackbarBox = component!.root
+          .findAllByProps({ testID: 'centered-snackbar' })
+          .find((node) => node.type === View);
+        expect(StyleSheet.flatten(snackbarBox!.props.style).alignItems).toBe('center');
+        const snackbarMsg = snackbarBox!.findByType(Text);
+        expect(StyleSheet.flatten(snackbarMsg.props.style)).toMatchObject({
+          includeFontPadding: false,
+          textAlignVertical: 'center',
+        });
+      }
     });
   });
 

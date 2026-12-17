@@ -298,6 +298,61 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
       expect(redirectEl.props.href).toBe('/home/schedule');
     });
 
+    it('shows Splash only on cold start and shows plain spinner without Splash during sign-in while still routing teamless users to /start', async () => {
+      jest.spyOn(apiClient, 'get').mockImplementation(() => new Promise(() => {}));
+
+      // Cold start -> Splash holds while /me resolves
+      await act(async () => {
+        useAuthStore.setState({
+          activeTeamId: null,
+          needsFirstRunCheck: true,
+          firstRunCheckSource: 'cold_start',
+          firstRunSkippedUserId: null,
+        });
+      });
+      await renderWithTheme(<HomeTabsLayout />);
+      expect(activeComponent!.root.findByProps({ testID: 'home-loading-splash' })).toBeDefined();
+      expect(activeComponent!.root.findAllByProps({ testID: 'home-loading-spinner' })).toHaveLength(0);
+
+      await act(async () => {
+        activeComponent?.unmount();
+        queryClient.clear();
+        mockRouter.replace.mockClear();
+      });
+
+      // Sign-in transition (login, verification link, magic link) -> plain spinner, never Splash
+      await act(async () => {
+        await useAuthStore.getState().setSession({
+          accessToken: 'acc_signin',
+          refreshToken: 'ref_signin',
+          user: { id: 'u_owner_1', email: 'olivia.owner@example.com' },
+        });
+      });
+      await renderWithTheme(<HomeTabsLayout />);
+      expect(activeComponent!.root.findByProps({ testID: 'home-loading-spinner' })).toBeDefined();
+      expect(activeComponent!.root.findAllByProps({ testID: 'home-loading-splash' })).toHaveLength(0);
+
+      // Clean settle with teamless /me -> routes cleanly to /start
+      await act(async () => {
+        activeComponent?.unmount();
+        queryClient.clear();
+        mockRouter.replace.mockClear();
+      });
+      jest.spyOn(apiClient, 'get').mockResolvedValue({
+        user: { id: 'u_owner_1', email: 'olivia.owner@example.com', emailVerifiedAt: '2026-12-01T00:00:00.000Z', createdAt: '' },
+        memberships: [],
+      });
+      await act(async () => {
+        await useAuthStore.getState().setSession({
+          accessToken: 'acc_teamless',
+          refreshToken: 'ref_teamless',
+          user: { id: 'u_owner_1', email: 'olivia.owner@example.com' },
+        });
+      });
+      await renderWithTheme(<HomeTabsLayout />);
+      expect(mockRouter.replace).toHaveBeenCalledWith('/start');
+    });
+
     it('routes /home tabs container to /start when first-run check is pending, keeps tabs when skipped, and sets activeTeamId when memberships exist', async () => {
       useAuthStore.setState({
         activeTeamId: null,
