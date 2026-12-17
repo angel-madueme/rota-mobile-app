@@ -12,6 +12,7 @@ import {
   type SwapActivityPayload,
   type SwapCancelledPayload,
 } from '../activity/activity.types.js';
+import { hasShiftEnded } from '../shifts/shifts.constants.js';
 import {
   SHARD_TRANSACTION_OPTIONS,
   ShiftsRepository,
@@ -62,6 +63,7 @@ export type ApproveSwapRepoResult =
   | { kind: 'NOT_ACCEPTED' }
   | { kind: 'NOT_FOUND' }
   | { kind: 'ALREADY_RESOLVED' }
+  | { kind: 'SHIFT_ENDED' }
   | { kind: 'TARGET_NOT_MEMBER' }
   | { kind: 'OVERLAP' }
   | { kind: 'OK'; swap: SwapRecord; shift: SwapShiftSummaryRecord };
@@ -401,6 +403,9 @@ export class SwapsRepository {
       if (lockedSwap.status !== 'PENDING') {
         return { kind: 'ALREADY_RESOLVED' };
       }
+      if (hasShiftEnded(lockedShift.endsAt, params.now)) {
+        return { kind: 'SHIFT_ENDED' };
+      }
       if (!lockedSwap.targetAcceptedAt) {
         return { kind: 'NOT_ACCEPTED' };
       }
@@ -614,7 +619,7 @@ export class SwapsRepository {
     actorId: string; actorEmail: string; requesterEmail: string; targetEmail: string;
     eventId: string; action: 'accept' | 'decline'; now: Date;
   }): Promise<
-    | { kind: 'NOT_FOUND' | 'NOT_TARGET' | 'ALREADY_RESOLVED' | 'OVERLAP' }
+    | { kind: 'NOT_FOUND' | 'NOT_TARGET' | 'ALREADY_RESOLVED' | 'SHIFT_ENDED' | 'OVERLAP' }
     | { kind: 'OK'; swap: SwapRecord; shift: SwapShiftSummaryRecord | null }
   > {
     const shard = getShardClient(params.scope.shardIndex, 'write');
@@ -627,6 +632,9 @@ export class SwapsRepository {
       if (!swap) return { kind: 'NOT_FOUND' };
       if (swap.targetUserId !== params.actorId) return { kind: 'NOT_TARGET' };
       if (swap.status !== 'PENDING') return { kind: 'ALREADY_RESOLVED' };
+      if (params.action === 'accept' && shift && hasShiftEnded(shift.endsAt, params.now)) {
+        return { kind: 'SHIFT_ENDED' };
+      }
       // Idempotency precedes overlap: a retry must not re-decide an accepted request.
       if (swap.targetAcceptedAt) {
         return params.action === 'accept'

@@ -15,6 +15,7 @@ import type { CoverOfferStatus } from '../../generated/shard/index.js';
 import type { TeamScope } from '../../lib/shard-routing.js';
 import {
   NON_MEMBER_ASSIGNEE_MESSAGE,
+  SHIFT_ENDED_MESSAGE,
   SHIFT_OVERLAP_MESSAGE,
 } from './shifts.constants.js';
 import {
@@ -291,6 +292,10 @@ export class ShiftsService {
       throw new AppError('NOT_FOUND', 404, 'Shift not found');
     }
 
+    if (result.kind === 'SHIFT_ENDED') {
+      throw new AppError('VALIDATION_ERROR', 400, SHIFT_ENDED_MESSAGE);
+    }
+
     if (result.kind === 'INVALID_TIME_RANGE') {
       throw new AppError('VALIDATION_ERROR', 400, result.message);
     }
@@ -368,6 +373,10 @@ export class ShiftsService {
 
     if (result.kind === 'NOT_FOUND') {
       throw new AppError('NOT_FOUND', 404, 'Shift not found');
+    }
+
+    if (result.kind === 'SHIFT_ENDED') {
+      throw new AppError('VALIDATION_ERROR', 400, SHIFT_ENDED_MESSAGE);
     }
 
     await bumpCacheVersion(buildCalendarVersionKey(scope.teamId), this.cacheOptions);

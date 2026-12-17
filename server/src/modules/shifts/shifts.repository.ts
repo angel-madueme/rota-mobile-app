@@ -7,7 +7,7 @@ import type {
   Shift,
 } from '../../generated/shard/index.js';
 import type { PrismaClient as GlobalPrismaClient } from '../../generated/global/index.js';
-import { SHIFT_OVERLAP_LOOKBACK_MS } from './shifts.constants.js';
+import { SHIFT_OVERLAP_LOOKBACK_MS, hasShiftEnded } from './shifts.constants.js';
 import {
   ACTIVITY_EVENT_TYPES,
   type ActivityEventPayload,
@@ -89,12 +89,14 @@ export type CreateShiftRepoResult =
 
 export type UpdateShiftRepoResult =
   | { kind: 'NOT_FOUND' }
+  | { kind: 'SHIFT_ENDED' }
   | { kind: 'INVALID_TIME_RANGE'; message: string }
   | { kind: 'OVERLAP' }
   | { kind: 'OK'; shift: ShiftRecord };
 
 export type DeleteShiftRepoResult =
   | { kind: 'NOT_FOUND' }
+  | { kind: 'SHIFT_ENDED' }
   | { kind: 'OK'; id: string };
 
 function toShiftRecord(row: Shift): ShiftRecord {
@@ -599,6 +601,9 @@ export class ShiftsRepository {
       if (!locked) {
         return { kind: 'NOT_FOUND' };
       }
+      if (hasShiftEnded(locked.endsAt, params.now)) {
+        return { kind: 'SHIFT_ENDED' };
+      }
 
       const nextTitle = params.patch.title !== undefined ? params.patch.title : locked.title;
       const nextStartsAt =
@@ -748,6 +753,9 @@ export class ShiftsRepository {
       const locked = await this.lockShiftForUpdate(tx, params.scope.teamId, params.shiftId);
       if (!locked) {
         return { kind: 'NOT_FOUND' };
+      }
+      if (hasShiftEnded(locked.endsAt, params.now)) {
+        return { kind: 'SHIFT_ENDED' };
       }
 
       await this.cancelPendingSwapOnShiftInTx(tx, {
