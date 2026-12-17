@@ -15,13 +15,13 @@ Outlined card (`cardSurface`, `1 dp` `outlineVariant`, `cardRadius` `16 dp`, `16
 For PENDING cards, target identity takes precedence until acceptance:
 
 - Target in any role, not yet accepted: Decline and Accept.
-- Owner/Manager target after acceptance: Reject and Approve.
-- Uninvolved Owner/Manager: Reject before acceptance, Reject and Approve after.
-- Owner/Manager requester: Cancel before acceptance, Cancel and Approve after.
+- Owner/Manager target after acceptance: Reject and Approve (or Reject only if shift has ended).
+- Uninvolved Owner/Manager: Reject before acceptance, Reject and Approve after (or Reject only if shift has ended).
+- Owner/Manager requester: Cancel before acceptance, Cancel and Approve after (or Cancel only if shift has ended).
 - Staff requester: Cancel only. Other Staff, including an accepted target: no actions.
 - Resolved swaps: no actions.
 
-Show `"Waiting for <email> to accept"` before acceptance and `"<email> accepted, waiting for approval"` after. REJECTED cards show `"Declined by <email>"`, using resolvedByUserId and the roster's Former team member fallback.
+When a `PENDING` swap's shift has ended (`endsAt <= now`), `"Accept"` and `"Approve"` are hidden, `"This shift has ended."` is displayed (`bodySmall`, `onSurfaceVariant`), and `"Decline"`, `"Reject"`, and `"Cancel"` remain available under the same two-button rules. Otherwise, show `"Waiting for <email> to accept"` before acceptance and `"<email> accepted, waiting for approval"` after. REJECTED cards show `"Declined by <email>"`, using resolvedByUserId and the roster's Former team member fallback.
 
 Never show three buttons. Two buttons share equal width. Accept or Approve is filled/right; Decline, Reject or Cancel is outlined with existing destructive text. Stack full width with the main action first on label wrap or font scale >= 1.3. Keep the wrap-aware Button mode and busy guard. Actions run directly with no confirmation dialog. A manager says Reject; a target says Decline.
 
