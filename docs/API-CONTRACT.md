@@ -129,11 +129,13 @@ Rate limits are enforced in Redis using an atomic Lua script (`checkRateLimit`).
 | `POST /api/v1/auth/password-reset/request` | 1 hour | 20 requests | 5 requests per email | **Fail closed (503)** |
 | `POST /api/v1/auth/password-reset/check` | 1 hour | 20 requests | — | **Fail closed (503)** |
 | Authenticated User (`authChain`) | 1 minute | — | 600 requests per `userId` | Fail open |
+| `GET /api/v1/me` | 1 minute | 300 requests (general middleware) | 600 requests per `userId` | Fail open |
 | General Global Middleware | 1 minute | 300 requests | — | Fail open |
 
 *Note: `POST /api/v1/auth/magic-link/verify` and `POST /api/v1/auth/password-reset/confirm` rely on the general IP limiter (300 req/min) and the high entropy of 256-bit secret tokens.*
 
 ### 3.2 Client Response on Rate Limiting
+`GET /api/v1/me` uses the shared authenticated limit and returns `429 RATE_LIMITED` (too many requests) with `Retry-After` when exceeded.
 - **HTTP Status**: `429 Too Many Requests`.
 - **Response Header**: `Retry-After: <seconds>` (indicates remaining TTL until the window resets).
 - **Body**:
@@ -1131,7 +1133,7 @@ Removes an active non-owner member from the team (`OWNER` only). Executes first 
 ### 10.1 Shard Routing, Validation Pipeline & Rate Limits
 - **Source of truth**: All shift data lives on team shards (`rota_shard_0` / `rota_shard_1`) routed via `team.shardIndex` stored on the team row in `rota_global` (Decision `0047`).
 - **Pipeline**: All shift routes execute `requireAuthChain()` (`requireAuth()` + `perUserRateLimit()` at `600/min` per user), `validateParams`, `requireTeamContext()` (attaching `req.teamContext.scope = { teamId, shardIndex }`), `requireRole('MANAGER')` on mutations, and `validateQuery` / `validateBody`. Unverified callers without team membership receive `404 NOT_FOUND` (Decision `0047`).
-- **Rate-limit alignment (Phase 19)**: All authenticated endpoints in `teams.routes.ts` (`POST /teams`, `GET /teams/:teamId`, `PATCH /teams/:teamId`, `GET /teams/:teamId/members`) and `invites.routes.ts` (`POST /teams/:teamId/invites`, `GET /teams/:teamId/invites`, `DELETE /teams/:teamId/invites/:inviteId`, `POST /invites/accept`) now execute `...requireAuthChain()`, enforcing the `600/min` per-user limit. Public `POST /api/v1/invites/preview` does not require a signed-in user and keeps IP rate limiting only. `GET /api/v1/me` currently remains on `requireAuth()` without `perUserRateLimit()`.
+- **Rate-limit alignment (Phase 19)**: All authenticated endpoints in `teams.routes.ts` (`POST /teams`, `GET /teams/:teamId`, `PATCH /teams/:teamId`, `GET /teams/:teamId/members`) and `invites.routes.ts` (`POST /teams/:teamId/invites`, `GET /teams/:teamId/invites`, `DELETE /teams/:teamId/invites/:inviteId`, `POST /invites/accept`) now execute `...requireAuthChain()`, enforcing the `600/min` per-user limit. Public `POST /api/v1/invites/preview` does not require a signed-in user and keeps IP rate limiting only.
 
 ### 10.2 Endpoints Specification
 

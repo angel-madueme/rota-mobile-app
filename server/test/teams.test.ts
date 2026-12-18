@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import { nanoid } from 'nanoid';
 import { app } from '../src/app.js';
@@ -192,6 +192,46 @@ describe('Milestone 2 Server Core: Teams, Roles, and Isolation Tests', () => {
       const res = await request(app).get('/api/v1/me');
       expect(res.status).toBe(401);
       expect(res.body.error.code).toBe('UNAUTHENTICATED');
+    });
+
+    it('enforces perUserRateLimit (600/min, 601st returns 429 RATE_LIMITED with Retry-After) on GET /api/v1/me', async () => {
+      const user = await createTestUser({ emailVerified: true });
+      const key = `ratelimit:id:user:${user.userId.toLowerCase()}`;
+
+      await redis.set(key, '599', 'EX', 60);
+
+      const okRes = await request(app)
+        .get('/api/v1/me')
+        .set('Authorization', `Bearer ${user.token}`);
+      expect(okRes.status).toBe(200);
+      expect(await redis.get(key)).toBe('600');
+
+      const limitedRes = await request(app)
+        .get('/api/v1/me')
+        .set('Authorization', `Bearer ${user.token}`);
+      expect(limitedRes.status).toBe(429);
+      expect(limitedRes.body).toEqual({
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many requests for this account. Please try again later.',
+        },
+      });
+      expect(Number(limitedRes.headers['retry-after'])).toBeGreaterThan(0);
+    });
+
+    it('fails open on GET /api/v1/me when Redis is unavailable', async () => {
+      const user = await createTestUser({ emailVerified: true });
+      const evalSpy = vi.spyOn(redis, 'eval').mockRejectedValue(new Error('Redis unavailable'));
+
+      try {
+        const res = await request(app)
+          .get('/api/v1/me')
+          .set('Authorization', `Bearer ${user.token}`);
+        expect(res.status).toBe(200);
+        expect(res.body.data.user.id).toBe(user.userId);
+      } finally {
+        evalSpy.mockRestore();
+      }
     });
   });
 
