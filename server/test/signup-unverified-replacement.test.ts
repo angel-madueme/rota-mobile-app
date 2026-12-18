@@ -16,6 +16,9 @@ import { generalIpRateLimit } from '../src/middleware/rateLimit.js';
 import { errorHandler } from '../src/middleware/errorHandler.js';
 
 describe('Phase 16c: Unverified Sign-Up Replacement & Hijack Prevention', () => {
+  // Multi-request security scenarios perform real cost-12 bcrypt work. Their
+  // explicit 30-second budgets allow CPU contention without mocking password
+  // verification or changing the server's transaction deadlines.
   const db = getGlobal('write');
   const redis = getRedis();
 
@@ -224,7 +227,7 @@ describe('Phase 16c: Unverified Sign-Up Replacement & Hijack Prevention', () => 
     } finally {
       await redis.del(...keysToCleanup);
     }
-  });
+  }, 30_000);
 
   it('never changes password or revokes sessions for an existing verified user', async () => {
     const app = createTestApp();
@@ -325,7 +328,7 @@ describe('Phase 16c: Unverified Sign-Up Replacement & Hijack Prevention', () => 
     } finally {
       await redis.del(...keysToCleanup);
     }
-  });
+  }, 30_000);
 
   it('invalidates every outstanding VERIFY_EMAIL and MAGIC token for the unverified account on replacement', async () => {
     const app = createTestApp();
@@ -461,7 +464,7 @@ describe('Phase 16c: Unverified Sign-Up Replacement & Hijack Prevention', () => 
     } finally {
       await redis.del(...keysToCleanup);
     }
-  });
+  }, 30_000);
 
   it('revokes all sessions and refresh tokens of an unverified account on replacement', async () => {
     const app = createTestApp();
@@ -553,7 +556,7 @@ describe('Phase 16c: Unverified Sign-Up Replacement & Hijack Prevention', () => 
     } finally {
       await redis.del(...keysToCleanup);
     }
-  });
+  }, 30_000);
 
   it('returns identical status and body shape for (a) brand-new email, (b) existing unverified email, and (c) existing verified email', async () => {
     const app = createTestApp();
@@ -624,7 +627,7 @@ describe('Phase 16c: Unverified Sign-Up Replacement & Hijack Prevention', () => 
     } finally {
       await redis.del(...keysToCleanup);
     }
-  });
+  }, 30_000);
 
   it('rolls back atomically if creating the new verification token fails during replacement', async () => {
     const email = `test-p16c-atomicity-${Date.now()}-${nanoid(6)}@example.com`.toLowerCase();
@@ -737,7 +740,7 @@ describe('Phase 16c: Unverified Sign-Up Replacement & Hijack Prevention', () => 
       vi.restoreAllMocks();
       await redis.del(...keysToCleanup);
     }
-  });
+  }, 30_000);
 
   it('includes the expected ignore notice in both HTML and plain-text VERIFY_EMAIL emails', async () => {
     const expectedLine = 'If you did not sign up for Rota, you can safely ignore this email.';
@@ -1069,5 +1072,5 @@ describe('Phase 16c: Unverified Sign-Up Replacement & Hijack Prevention', () => 
       vi.restoreAllMocks();
       await redis.del(...keysToCleanup);
     }
-  });
+  }, 30_000);
 });

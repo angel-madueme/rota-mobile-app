@@ -705,11 +705,13 @@ function TeamScreenContent({
                         {index > 0 ? <Divider /> : null}
                         <View testID={`pending-invite-row-${invite.id}`} style={styles.inviteRow}>
                           <ListItem
+                            testID={`pending-invite-listitem-${invite.id}`}
                             headline={invite.email}
                             supporting={`Expires ${formatInviteExpiryDate(invite.expiresAt)}`}
                             lines={2}
                             trailing={
                               <StatusBadge
+                                testID={`pending-invite-role-badge-${invite.id}`}
                                 status={invite.role === 'MANAGER' ? 'manager' : 'staff'}
                               />
                             }

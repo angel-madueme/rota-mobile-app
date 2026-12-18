@@ -598,6 +598,47 @@ describe('Phase 15: Team Tab, Roster, Invites, Tabs & Settings', () => {
         jest.restoreAllMocks();
       }
     });
+
+    it('vertically centers the pending invite role pill against the two-line invite row', async () => {
+      jest.spyOn(apiClient, 'get').mockImplementation(async (endpoint: string) => {
+        if (endpoint === '/api/v1/me') {
+          return buildMe('u_owner_1', 'olivia.owner@example.com', 'team_harbour', 'Harbour Bistro', 'OWNER');
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/members') {
+          return sampleMembers;
+        }
+        if (endpoint === '/api/v1/teams/team_harbour/invites') {
+          return sampleInvites;
+        }
+        throw new Error(`Unexpected endpoint: ${endpoint}`);
+      });
+
+      await renderWithTheme(<TeamScreen />);
+
+      const listItemNodes = activeComponent!.root.findAllByProps({
+        testID: `pending-invite-listitem-${sampleInvites[0].id}`,
+      });
+      const listItemHost = listItemNodes.find((node) => typeof node.type === 'string');
+      expect(listItemHost).toBeDefined();
+      const rowStyle = StyleSheet.flatten(listItemHost!.props.style);
+      expect(rowStyle.flexDirection).toBe('row');
+      expect(rowStyle.alignItems).toBe('center');
+
+      const trailingNodes = activeComponent!.root.findAllByProps({
+        testID: `pending-invite-listitem-${sampleInvites[0].id}-trailing`,
+      });
+      const trailingWrap = trailingNodes.find((node) => typeof node.type === 'string');
+      expect(trailingWrap).toBeDefined();
+      const trailingStyle = StyleSheet.flatten(trailingWrap!.props.style);
+      expect(trailingStyle.alignItems).toBe('center');
+      expect(trailingStyle.justifyContent).toBe('center');
+      expect(trailingStyle.alignSelf).toBeUndefined();
+
+      const badge = activeComponent!.root.findByProps({
+        testID: `pending-invite-role-badge-${sampleInvites[0].id}`,
+      });
+      expect(badge).toBeDefined();
+    });
   });
 
   describe('4. Invite Sheet Flow, Double-Tap Lock, and All Error Cases', () => {

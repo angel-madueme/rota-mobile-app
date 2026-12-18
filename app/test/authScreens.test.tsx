@@ -109,9 +109,17 @@ jest.mock('expo-linking', () => ({
 describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
   let mockFetch: jest.Mock;
   let activeComponent: renderer.ReactTestRenderer | undefined;
+  const originalQueryDefaults = queryClientModule.queryClient.getDefaultOptions();
 
   beforeAll(() => {
     process.env.EXPO_PUBLIC_API_URL = 'https://api.rota.test';
+    // Logout can detach a query before its observer unmounts. That orphan can
+    // schedule a 24-hour GC timer after clear(), keeping Jest alive.
+    // This suite clears explicitly, so it does not need timed garbage collection.
+    queryClientModule.queryClient.setDefaultOptions({
+      ...originalQueryDefaults,
+      queries: { ...originalQueryDefaults.queries, gcTime: Infinity },
+    });
   });
 
   beforeEach(async () => {
@@ -159,6 +167,10 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
     });
   });
 
+  afterAll(() => {
+    queryClientModule.queryClient.setDefaultOptions(originalQueryDefaults);
+  });
+
   afterEach(async () => {
     if (activeComponent) {
       await act(async () => {
@@ -166,6 +178,9 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       });
       activeComponent = undefined;
     }
+    await queryClientModule.queryClient.cancelQueries();
+    queryClientModule.queryClient.clear();
+    jest.useRealTimers();
   });
 
   describe('1. Auth Gate (IndexScreen)', () => {
@@ -362,6 +377,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       // 2. With safe-area top inset (e.g. 38dp notch/status bar)
       await act(async () => {
+        activeComponent?.unmount();
         activeComponent = renderer.create(
           <ThemeProvider>
             <SafeAreaInsetsContext.Provider
@@ -1857,6 +1873,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       });
       mockSearchParams = { token: '' };
       await act(async () => {
+        activeComponent?.unmount();
         activeComponent = renderer.create(
           <ThemeProvider>
             <MagicScreen />
@@ -1874,6 +1891,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
       });
       mockSearchParams = { token: 'invalid!token@123' };
       await act(async () => {
+        activeComponent?.unmount();
         activeComponent = renderer.create(
           <ThemeProvider>
             <MagicScreen />
@@ -3485,6 +3503,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       // Signup: in-screen TopAppBar has onNav (back arrow), but NO title ("Rota" text removed)
       await act(async () => {
+        activeComponent?.unmount();
         activeComponent = renderer.create(
           <ThemeProvider>
             <SignUpScreen />
@@ -3500,6 +3519,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       // CheckEmail: in-screen TopAppBar has onNav (back arrow), but NO title ("Rota" text removed)
       await act(async () => {
+        activeComponent?.unmount();
         activeComponent = renderer.create(
           <ThemeProvider>
             <CheckEmailScreen />
@@ -3515,6 +3535,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       // VerifyEmailNeeded: in-screen TopAppBar has onNav (back arrow), but NO title ("Rota" text removed)
       await act(async () => {
+        activeComponent?.unmount();
         activeComponent = renderer.create(
           <ThemeProvider>
             <VerifyEmailNeededScreen />
@@ -3530,6 +3551,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       // Reset: in-screen TopAppBar with arrow only (Decision 0028)
       await act(async () => {
+        activeComponent?.unmount();
         activeComponent = renderer.create(
           <ThemeProvider>
             <ResetScreen />
@@ -3543,6 +3565,7 @@ describe('Sub-Phase 10b-1 & 10b-2 Auth Screens & Auth Gate', () => {
 
       // Magic: in-screen TopAppBar with arrow only (Decision 0028)
       await act(async () => {
+        activeComponent?.unmount();
         activeComponent = renderer.create(
           <ThemeProvider>
             <MagicScreen />

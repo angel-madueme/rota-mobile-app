@@ -144,9 +144,11 @@ export function ListItem({
         >
           {trailing}
         </Text>
-      ) : (
-        trailing
-      )}
+      ) : trailing !== undefined && trailing !== null ? (
+        <View testID={testID ? `${testID}-trailing` : undefined} style={styles.trailing}>
+          {trailing}
+        </View>
+      ) : null}
 
       {trailingIcon ? (
         <Icon name={trailingIcon} size={24} color={theme.colors.onSurfaceVariant} />
@@ -256,6 +258,10 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     gap: 2,
+  },
+  trailing: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   horizontalDivider: {
     height: 1,
