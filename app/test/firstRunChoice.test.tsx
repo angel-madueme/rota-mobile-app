@@ -293,8 +293,10 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
 
       await act(async () => {
         activeComponent?.unmount();
-        queryClient.clear();
       });
+      // Flush observer cleanup before clearing so detached queries cannot
+      // schedule GC timers after they have been removed from the cache.
+      queryClient.clear();
       activeComponent = undefined;
 
       jest.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
@@ -315,8 +317,8 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
 
       await act(async () => {
         activeComponent?.unmount();
-        queryClient.clear();
       });
+      queryClient.clear();
       activeComponent = undefined;
 
       jest.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
@@ -428,9 +430,9 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
       // Also verify caller return to /home/team and hardware back on Your invites
       await act(async () => {
         activeComponent?.unmount();
-        queryClient.clear();
         mockRouter.replace.mockClear();
       });
+      queryClient.clear();
       activeComponent = undefined;
       mockSearchParams = { from: 'team' };
       let invitesBackCb: (() => boolean) | undefined;
@@ -453,10 +455,10 @@ describe('Phase First-Run Choice, Your Invites, GradientBackground & Teamless Ta
 
       await act(async () => {
         activeComponent?.unmount();
-        queryClient.clear();
         mockRouter.replace.mockClear();
         useAuthStore.setState({ firstRunSkippedUserId: 'u_new_1' });
       });
+      queryClient.clear();
       activeComponent = undefined;
 
       jest.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
